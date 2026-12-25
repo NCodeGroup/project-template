@@ -67,6 +67,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $repoRoot 'template/.template/Publish-Release.ps1'
 $failures = [Collections.Generic.List[string]]::new()

@@ -28,7 +28,7 @@ Every repository's figures go to the private planning repository.
 
 A plan pull request is a merged pull request from the repository's own branch, by one of its own people, whose description closes an issue that holds a `Plan snapshot.` comment, or an `Autopilot: Plan snapshot.` comment, which a run whose every comment starts with `Autopilot:` posts.
 
-- **Template version:** `_commit` in `.copier-answers.yml` at the merge commit, up to its first dash; in a repository without that file, such as the template's own, the newest release published before the merge.
+- **Template version:** `_commit` in `.copier-answers.yml` at the merge commit, up to its first dash; in a repository without that file, or whose file has no `_commit`, such as the template's own, the newest release published before the merge.
 - **`plan-issue`, re-planned steps:** the steps on the description's `Re-planned steps:` line, which `/ship-plan` writes, and each `Re-plan step <N>` commit in the pull request, each step once.
 - **`review-plan-diff`, review findings:** NCode Review's findings on the pull request, its marked review comments and its summary findings, which the review before it didn't catch.
 - **`address-feedback`, rounds:** the `/review` requests that end each round of `/address-feedback`.

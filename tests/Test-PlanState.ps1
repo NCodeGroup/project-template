@@ -22,6 +22,7 @@
 [CmdletBinding()]
 param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-plan-state-test-$PID"))
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -2106,6 +2107,75 @@ try {
         $r = Test-State (Get-State $pRepo) @{ landed = 'yes'; pr = '10 MERGED'; merge = $pLandings[$how]; next = 'finish-plan' }
         Check "push: a plan whose pull request from the push branch merged $how is landed" $r.Ok $r.Detail
     }
+
+    # A plan whose commits its pull request holds under other ids, on a default branch that gained a file since: neither
+    # HEAD nor its tree is in the request, only the patches of its commits.
+    Push-Location $pRepo
+    try {
+        Invoke-Git switch -q --no-track -c worktree-sixth origin/main
+        Invoke-Git commit -q --allow-empty -m 'Plan: Sixth'
+    }
+    finally { Pop-Location }
+    Add-Commit $pRepo 'sixth.txt' 'Plan step 1: Sixth'
+    $pSixth = Get-Head $pRepo
+    Push-Location $pRepo
+    try { Invoke-Git switch -q --no-track -c sixth-copy origin/main }
+    finally { Pop-Location }
+    Add-Commit $pRepo 'other.txt' 'Another change'
+    $pOtherChange = Get-Head $pRepo
+    Push-Location $pRepo
+    try { Invoke-Git cherry-pick $pSixth | Out-Null }
+    finally { Pop-Location }
+    $pCopy = Get-Head $pRepo
+    Push-Location $pRepo
+    try {
+        $pMerge11 = (Invoke-Git commit-tree "${pCopy}^{tree}" -p $pOtherChange -p $pCopy -m 'Merge pull request #11' | Out-String).Trim()
+        Invoke-Git push -q origin "${pMerge11}:refs/heads/main"
+        Invoke-Git push -q -f origin "${pCopy}:refs/heads/claude/test-abc1"
+        Invoke-Git switch -q worktree-sixth
+    }
+    finally { Pop-Location }
+    Set-PushRequests @((New-PushRequest 11 'closed' $pCopy $pMerge11), (New-PushRequest 9 'closed' $pFourth $pSquash))
+    $r = Test-State (Get-State $pRepo) @{ landed = 'yes'; pr = '11 MERGED'; merge = $pMerge11 }
+    Check 'push-patches: a plan whose commits a merged pull request holds under other ids is landed' $r.Ok $r.Detail
+
+    Add-Commit $pRepo 'late.txt' 'Plan step 2: Late'
+    $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-'; merge = '-' }
+    Check 'push-patches: a plan with a commit no merged pull request holds is not landed' $r.Ok $r.Detail
+
+    Push-Location $pRepo
+    try {
+        Invoke-Git reset -q --hard $pSixth
+        Invoke-Git merge -q --no-ff --no-commit $pOtherChange
+        Write-Text (Join-Path $pRepo 'resolution.txt') "resolution`n"
+        Invoke-Git add resolution.txt
+        Invoke-Git commit -q -m 'Merge main'
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-' }
+    Check 'push-patches: a merge commit of the plan''s own, whose changes no patch shows, leaves the plan not landed' $r.Ok $r.Detail
+
+    # The request's commit writes the same words with another indentation, which changes what a YAML or Python file means.
+    Push-Location $pRepo
+    try {
+        Invoke-Git switch -q --no-track -c worktree-seventh origin/main
+        Write-Text (Join-Path $pRepo 'seventh.yml') "job:`n  step: 1`n"
+        Invoke-Git add seventh.yml
+        Invoke-Git commit -q -m 'Plan step 1: Seventh'
+        Invoke-Git switch -q --no-track -c seventh-copy origin/main
+        Write-Text (Join-Path $pRepo 'seventh.yml') "job:`nstep: 1`n"
+        Invoke-Git add seventh.yml
+        Invoke-Git commit -q -m 'Plan step 1: Seventh, not indented'
+        $pIndent = Get-Head $pRepo
+        $pMerge12 = (Invoke-Git commit-tree "${pIndent}^{tree}" -p $pMerge11 -p $pIndent -m 'Merge pull request #12' | Out-String).Trim()
+        Invoke-Git push -q origin "${pMerge12}:refs/heads/main"
+        Invoke-Git push -q -f origin "${pIndent}:refs/heads/claude/test-abc1"
+        Invoke-Git switch -q worktree-seventh
+    }
+    finally { Pop-Location }
+    Set-PushRequests @((New-PushRequest 12 'closed' $pIndent $pMerge12), (New-PushRequest 11 'closed' $pCopy $pMerge11))
+    $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-'; merge = '-' }
+    Check 'push-patches: a plan whose commit differs from the merged pull request''s only in indentation is not landed' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 
@@ -2265,6 +2335,9 @@ $ruleText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'workflow/templat
 $ruleText = $ruleText.Substring(0, $ruleText.IndexOf('A folder named `scripts`'))
 $folderText = $ruleText.Substring(0, $ruleText.IndexOf('at any depth'))
 $rulePaths = @(@([regex]::Matches($folderText, '`([^`]+)`') | ForEach-Object { "deep/$($_.Groups[1].Value)/f.txt" }) + @([regex]::Matches($ruleText.Substring($folderText.Length), '`([^`]+)`') | ForEach-Object { "deep/$($_.Groups[1].Value -replace '^\*', 'any')" }))
+# Template sources: the first four render a protected file, the last three an ordinary one.
+$ppSources = 'template/.devcontainer/Dockerfile.jinja', 'template/Directory.Packages.props.JINJA', 'template/agents.md.jinja', 'template/src/App.csproj.jinja',
+    'template/README.md.jinja', 'template/Dockerfile.jinja.txt', 'template/props.jinja'
 Push-Location $ppRepo
 try {
     Invoke-Git remote add origin $ppOrigin
@@ -2298,6 +2371,9 @@ try {
     Invoke-Git switch -q -c rules main
     Add-PathCommit $rulePaths 'Plan step 1: Change every protected name'
     $ppRules = @((Get-ProtectedPaths 'main') -split ', ')
+    Invoke-Git switch -q -c sources main
+    Add-PathCommit $ppSources 'Plan step 1: Change template sources'
+    $ppSourceState = (Get-State $ppRepo -NoFetch)['protected-paths']
 }
 finally { Pop-Location }
 # Get-ProtectedPaths' git calls fail on purpose above (no-such-branch): don't let their exit code leak into the summary.
@@ -2313,6 +2389,8 @@ Check 'protected-paths: -ProtectedPathsList prints the one bullet - none when th
 $ppUnknownErr = if (Test-Path -LiteralPath $ppErrFile) { Get-Content -Raw -LiteralPath $ppErrFile } else { '' }
 Check 'protected-paths: -ProtectedPathsList prints nothing on standard output, says why on standard error and exits 1 when the list is unknown' ($ppUnknownExit -eq 1 -and $ppUnknownList.Count -eq 0 -and "$ppUnknownErr".Contains('protected-paths is unknown')) "exit $ppUnknownExit; out: $($ppUnknownList -join ' | '); err: $ppUnknownErr"
 Check 'protected-paths: every folder and file name the protected-path rule in _protected-paths.md lists counts' ($rulePaths.Count -gt 30 -and $ppRules.Count -eq $rulePaths.Count -and -not @($rulePaths | Where-Object { $_ -notin $ppRules }).Count) "missing: $(@($rulePaths | Where-Object { $_ -notin $ppRules }) -join ', ')"
+$ppSourcesWant = $ppSources[0..3] -join ', '
+Check 'protected-paths: a template source of a protected file counts by its name without .jinja, ignoring case, under its real path, and one of an ordinary file doesn''t' ($ppSourceState -ceq $ppSourcesWant) "answer='$ppSourceState'"
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Plan state tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }

@@ -116,7 +116,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Adds nvs to `~/.bashrc` and makes `nvs.ps1` the `nvs` command in the PowerShell profile, never dot-sourcing it, which opens nvs's menu (idempotent, replacing an earlier version's block between the `# >>> nvs (project-template) >>>` markers)
   - Installs the `.node-version` release and links it
 - `.template/Use-Node.ps1` (Node.js, when `uses_node`): Dot-sourced: accepts the `node` on `PATH` when it is the `.node-version` release, as in GitHub CI and Copilot's cloud agent, else selects it through nvs without a profile, and fails naming `Initialize-Nvs.ps1` when neither works; it is the `prelude` a new project's `AGENTS.md` names
-- `.template/use-node.sh` (Node.js, when `uses_node`): The same for bash, sourced in each Bash call, with the same rule and message
+- `.template/use-node.sh` (Node.js, when `uses_node`): The same for bash and zsh, sourced in each Bash call, with the same rule and message
 - `.template/install-nvs.sh` (Node.js, when `uses_node`): The one nvs installer outside Windows: clones nvs at the v1.7.1 tag and checks its commit, does nothing when nvs is there, and edits no profile; `Initialize-Nvs.ps1` and `.claude/hooks/ensure-nvs.sh` run it
 - `.template/Initialize-DevContainer.ps1`: The dev container's setup
   - `.devcontainer/devcontainer.json` runs it once the container is created
@@ -290,8 +290,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `-Landing` exits 1 unless the gate is complete and no `merge-gate` issue is open, for the landing stage
   - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
   - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
-- `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced and a text appended, in the shapes the plan format gives them
-  - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return, a path outside the root or a line that opens an edit before a fenced block in a shape the plan format doesn't give fails it, and a step that fails writes nothing
+- `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced, a text appended, a file moved and a file deleted, in the shapes the plan format gives them
+  - `--check` writes nothing and prints what each edit would do, such as `would append to <path>`
+  - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return, a path outside the root or a line that opens an edit before a fenced block in a shape the plan format doesn't give, or that names no file, fails it, and a step that fails writes nothing
   - The planning commands' dry run applies each step with it, so every planner applies a step's text the same way
 - `.template/check-default-branch.mjs`: Checks a commit of the default branch for Stop the Line and prints its state, `commit=<id>`, its failed and running runs, and each workflow that watches it with no run, `waiting`, `missing` or `unreadable` ([ADR-0918](../template/docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md))
   - It runs `git fetch origin` first, prints `state=runs`, `state=waits` or `state=stopped` on its first line and exits 0, 20 or 21 to match

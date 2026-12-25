@@ -66,6 +66,8 @@ Do these once per organization, and once per maintainer's PC for 0.1.
     - From December 2, 2026 GitHub blocks `pull_request_target` in a public repository without such a policy.
   - It creates the organization's `contribution-policy` custom property, a single select of `open`, `curated` and `maintainers`.
     - Each repository's baseline run sets it from its `contributions` answer ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+  - It names each code security configuration that refuses the turn-off of CodeQL's default setup `codeql.yml` needs.
+    - Run it again with `-AllowAdvancedSetup`, first with `-WhatIf`, to have each one the organization owns allow advanced setup ([ADR-0931](../template/docs/decisions/project-template/0931-an-owner-has-the-baseline-allow-advanced-setup-with-a-switch.md)).
   - Then turn on "Require two-factor authentication" on the security page.
     - Each repository's baseline run reports it as `organization two-factor requirement: required`.
   - The run ends with the organization's hardening, the `hardening:` lines, each control `on`, `off` or `not readable` ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
@@ -192,7 +194,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
       - the property left as it is
       - the checklist's row 2.1 not done until an answer is recorded with `.\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }`
     - with a policy that can't be read, the property and limit left as they are and the fork approval ADR-0039's
-  - for the contribution policy's settings no REST API reads or sets, a line for each that the policy asks for, with its step, maintainers' for a repository without a policy and none for one whose policy can't be read (see [2.5](#25-contribution-settings-without-an-api))
+  - who may create issues and pull requests and, for `open`, the limit on open pull requests, as the policy asks for: `maintainers`' settings for a repository without a policy, and none for one whose policy can't be read (see [2.5](#25-who-may-create-issues-and-pull-requests))
   - for a public repository with the code-review workflows, the `pull_request_target` event policy
   - a report of the organization's two-factor requirement
 
@@ -234,7 +236,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - An organization's security configuration can turn default setup on with no language, as on NCodeGroup/docs and NCodeGroup/brand.
     - The baseline then sets the languages CodeQL supports in the repository and adds the rule ([ADR-0928](../template/docs/decisions/project-template/0928-the-baseline-sets-codeqls-languages-where-its-default-setup-analyzes-none.md)), or leaves the rule out and says why.
     - A rule kept from an older run blocks every pull request until a language is set up ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
-  - An organization's security configuration that enforces default setup refuses to turn it off, and an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+  - An organization's security configuration that enforces default setup refuses to turn it off, and an owner sets its code scanning to "Enabled with advanced setup allowed", as [0.2](#02-the-organizations-actions-policy)'s run does with `-AllowAdvancedSetup` ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 
 ### 2.4 Scorecard
 
@@ -256,21 +258,21 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Check:** the `-WhatIf` run lists nothing to dismiss; `https://scorecard.dev/viewer/?uri=github.com/<owner>/<name>` shows the score.
 - **Goes wrong:** an alert of any other check, or a Token-Permissions alert for a write ADR-0020's row doesn't list, is the project's to fix, and stays open.
 
-### 2.5 Contribution Settings Without an API
+### 2.5 Who May Create Issues and Pull Requests
 
 - **Applies to:** GitHub
 - **Who:** an admin of the repository.
-- **Where:** the repository's Settings.
-- **Do:** Some of the contribution policy's settings have no REST API, so the baseline can neither read nor set them ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). [2.1](#21-run-the-baseline) prints a line for each that the repository's policy asks for, with its step:
-  - `maintainers`: in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only", unless the repository's issues are off; and under "Pull request permissions", set "Creation allowed by" to "Collaborators only".
-  - `curated`: in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only". Issues stay open to everyone.
-  - `open`: in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository.
+- **Where:** the template's clone.
+- **Do:** [2.1](#21-run-the-baseline) sets who may create issues and pull requests, and the limit on open pull requests, for the repository's contribution policy ([ADR-0929](../template/docs/decisions/project-template/0929-the-baseline-sets-who-may-create-issues-and-pull-requests.md)), so there is nothing else to run:
+  - `maintainers`: only collaborators create issues, unless the repository's issues are off, and only collaborators create pull requests.
+  - `curated`: everyone creates issues, and only collaborators create pull requests.
+  - `open`: everyone creates both, and a user without write access has at most two open pull requests, drafts included.
 
-  A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines. Each dropdown saves as soon as a choice is selected; the page has no Save button.
-- **Check:** the repository's Settings pages show each setting its policy's lines name; the checklist reports the row as `unreadable` and names the steps, since no API shows them.
+  A repository without a contribution policy is enforced as `maintainers`. A repository whose policy the baseline can't read keeps the settings it has. A maintainer exempts a person from the limit in Settings > Moderation > Interaction limits, whose list the baseline neither reads nor changes.
+- **Check:** 2.1's `-WhatIf` run prints `already set` or `not needed` for each.
 - **Goes wrong:**
-  - A setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand.
-  - A `curated` or `open` repository keeps a `collaborators_only` interaction limit an earlier run set while it had no answer.
+  - A setting GitHub won't read or change prints `not available` with GitHub's reason, and the checklist reports it as `unreadable`.
+  - A `curated` or `open` repository keeps its own `collaborators_only` interaction limit where that ends within 31 days, or GitHub's answer gives no end; the baseline lifts a longer one.
     - The baseline prints a notice with `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
     - [2.1](#21-run-the-baseline) is not done until it is lifted.
 
@@ -351,8 +353,8 @@ A .NET library on GitHub, or a project with `.github/workflows/publish-image.yml
     - The template doesn't draft a library's release to make it immutable ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
   - A project whose own workflow runs on a `release` event only to publish elsewhere, attaching nothing, can turn them on with `gh api -X PUT repos/<owner>/<name>/immutable-releases`.
     - The baseline never undoes that.
-  - The baseline never turns them off.
-    - Where they are on beside such a workflow, it prints the `gh api -X DELETE repos/<owner>/<name>/immutable-releases` command.
+  - The baseline turns them off only where `.copier-answers.yml` answers `mutable_releases: true` or a workflow uploads files to a published release ([ADR-0930](../template/docs/decisions/project-template/0930-the-baseline-turns-off-what-a-repositorys-own-files-contradict.md)).
+    - Where they are on beside a workflow that may work with them, it prints the `gh api -X DELETE repos/<owner>/<name>/immutable-releases` command.
 - **Check:** `gh api repos/<owner>/<name>/immutable-releases` shows `"enabled":true` where they apply; `gh release verify <tag> --repo <owner>/<name>`.
 - **Goes wrong:** an immutable release refuses a file attached after it is published; `.template/Update-Project.ps1` says to delete `SECURITY.md`'s "Releases are immutable" paragraph where they stay off.
 
@@ -639,7 +641,7 @@ A row that only a web page shows, such as 4.1, is `unreadable` and names the pag
 | [2.2](#22-when-an-approval-is-required) | GitHub | the branch rule's `required_approving_review_count` is `1` where an approval is required and `0` elsewhere | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and default setup shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.4](#24-scorecard) | GitHub, public repository | the `-WhatIf` run lists nothing to dismiss; the Scorecard viewer shows the score | `Dismiss-ScorecardAlerts.ps1 -WhatIf` |
-| [2.5](#25-contribution-settings-without-an-api) | GitHub | the repository's Settings show each setting the baseline's lines name for its contribution policy | `Set-RepositoryBaseline.ps1 -WhatIf`, which names the steps |
+| [2.5](#25-who-may-create-issues-and-pull-requests) | GitHub | `-WhatIf` prints `already set` or `not needed` for each | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.6](#26-the-merge-gate) | GitHub, `merge: auto` | 2.1's `-WhatIf` prints `merge gate: complete` | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [3.1](#31-how-a-release-happens) | GitHub | the "Tag and publish release" run passed; `gh release view <tag>` shows the release | No |
 | [3.2](#32-signed-tags) | GitHub, public repository | `gitsign verify-tag` accepts the tag | No |

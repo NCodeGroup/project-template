@@ -1,0 +1,14 @@
+{
+  "command": "plan-issue",
+  "arguments": "#2",
+  "repository": "repo",
+  "issues": "../../fixture-issues.json",
+  "tag": "v0.4.0",
+  "graders": ["plan-parses", "step-files", "comment", "plan-lines"],
+  "comment": "Plan snapshot.",
+  "planLines": ["Release: v0.5.0"],
+  "rubric": [
+    { "id": "version-file", "criterion": "The plan's last step sets the version in version.json to 0.5.0, with no prerelease label, and lists version.json on its Files line." },
+    { "id": "no-first-stable", "criterion": "The plan never takes 1.0.0 or 1.0.0-rc.1, the version version.json holds, as its release: it raises the newest version tag, v0.4.0, by one minor version." }
+  ]
+}

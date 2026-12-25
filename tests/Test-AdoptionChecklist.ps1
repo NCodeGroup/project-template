@@ -21,6 +21,7 @@
 [CmdletBinding()]
 param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-adoption-checklist-test-$PID"))
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 $Work = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Work)
 trap { "Kept the work folder: $Work"; break }
@@ -212,6 +213,7 @@ foreach ($relative in '.copier-answers.yml', 'AGENTS.md') {
 [IO.File]::WriteAllText((Join-Path $Work 'crlf/.template-version'), "v0.111.3`r`n")
 [IO.File]::WriteAllText((Join-Path $Work 'crlf/.node-version'), "24`r`n")
 
+New-Fixture (Join-Path $Work 'ownanswers') @{ '.copier-answers.yml' = "contributions: maintainers`r`nrequired_checks: test`r`n" } @('Initial commit')
 New-Fixture (Join-Path $Work 'bare') @{ 'README.md' = '# Bare' } @('Initial commit')
 
 New-GitHubVariant 'blank' @{
@@ -285,11 +287,11 @@ New-GitHubVariant 'noversion' @{
     '.copier-answers.yml' = $answers.Replace('_commit: v0.111.3', '_commit: 1a2b3c4')
     '.template-version' = $null
 }
-New-GitHubVariant 'nosourceanswer' @{ '.copier-answers.yml' = $answers -replace '(?m)^_src_path: .*\r?\n', '' }
+New-GitHubVariant 'nosourceanswer' @{ '.copier-answers.yml' = $answers -replace '(?m)^_src_path: .*\r?\n', "stack: python`n" }
 # No contributions answer, which the baseline enforces as maintainers until one is recorded (ADR-0052, fourth decision).
 New-GitHubVariant 'nocontributions' @{ '.copier-answers.yml' = $answers -replace '(?m)^contributions: .*\r?\n?', '' }
 
-New-Fixture (Join-Path $Work 'noorigin') @{ '.copier-answers.yml' = "git_host: github`n" } @('Initial commit')
+New-Fixture (Join-Path $Work 'noorigin') @{ '.copier-answers.yml' = "git_host: github`nstack: python`n" } @('Initial commit')
 
 # Answers
 $calls = @{
@@ -381,6 +383,9 @@ try {
     $bare = Invoke-Checklist (Join-Path $Work 'bare') $calls
     Check 'frame: a folder without .copier-answers.yml fails' ($bare.ExitCode -eq 1 -and $bare.Output -match [regex]::Escape('.copier-answers.yml')) "exit=$($bare.ExitCode) output=$($bare.Output)"
 
+    $own = Invoke-Checklist (Join-Path $Work 'ownanswers') $calls
+    Check 'frame: a repository whose answers file has neither _src_path nor stack fails, saying it wasn''t made from the template' ($own.ExitCode -eq 1 -and ($own.Output -replace '\s*\r?\n[\s|]*', ' ') -match 'wasn.t made from the template') "exit=$($own.ExitCode) output=$($own.Output)"
+
     # Rows a clone shows: 0.1, 1.1, 1.2, 1.3, 4.3, 6.1, 7.1
     foreach ($row in @(
             @('0.1', 'done', 'github', $gh), @('1.1', 'done', 'github', $gh), @('1.3', 'done', 'github', $gh),
@@ -455,6 +460,16 @@ try {
         'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer ($curatedLines + 'sample: notice: the interaction limit collaborators_only (until 2027-05-28) blocks the issues and comments its curated policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/sample/interaction-limits')
     }
     Check 'row 2.1 not done: a curated repository''s collaborators_only limit, with the command that lifts it' ((Get-Status $limitToLift '2.1') -eq 'not done' -and $limitToLift.Output.Contains('interaction limit to lift:') -and $limitToLift.Output.Contains('gh api -X DELETE repos/NCodeGroup/sample/interaction-limits')) "status=$(Get-Status $limitToLift '2.1') output=$($limitToLift.Output)"
+    $limitLifted = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer @($curatedLines[0], $curatedLines[1], 'sample: interaction limit collaborators_only (until 2027-05-28) lifted, since the contribution policy is curated, which welcomes issues and comments: would set')
+    }
+    Check 'row 2.1 not done: a curated repository''s collaborators_only limit that the baseline would lift' ((Get-Status $limitLifted '2.1') -eq 'not done' -and $limitLifted.Output.Contains('1 to set: sample: interaction limit collaborators_only (until 2027-05-28) lifted')) "status=$(Get-Status $limitLifted '2.1') output=$($limitLifted.Output)"
+    foreach ($state in 'would set', 'not available (the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings)') {
+        $contradicted = Invoke-Override (Join-Path $Work 'github') @{
+            'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer "sample: immutable releases turned off, since its .copier-answers.yml answers mutable_releases: true: $state"
+        }
+        Check "row 3.3 not done: immutable releases the repository contradicts, $(if ($state -eq 'would set') { 'would set' } else { 'not available' })" ((Get-Status $contradicted '3.3') -eq 'not done' -and $contradicted.Output.Contains("mutable_releases: true: $state")) "status=$(Get-Status $contradicted '3.3') output=$($contradicted.Output)"
+    }
     $curatedNoLimit = Invoke-Override (Join-Path $Work 'github') @{
         'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer $curatedLines
     }
@@ -464,54 +479,27 @@ try {
     }
     Check 'row 2.1 unreadable: a curated repository''s interaction limit the baseline couldn''t read' ((Get-Status $curatedLimitUnread '2.1') -eq 'unreadable' -and $curatedLimitUnread.Output.Contains('interaction limit: not available')) "status=$(Get-Status $curatedLimitUnread '2.1') output=$($curatedLimitUnread.Output)"
 
-    # Row 2.5: the contribution settings no REST API reads, from the baseline's lines for the repository's policy.
+    # Row 2.5: who may create issues and pull requests, and the limit on open pull requests, from the baseline's lines.
     $baselineKey = 'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf'
-    $issueLine = 'sample: issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"'
-    $pullLine = 'sample: pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"'
-    $maintainersRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', $issueLine, $pullLine)
-    }
-    $issuesOffRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', "sample: issue creation restricted to collaborators: not needed (the repository's issues are off)", $pullLine)
-    }
-    $notNeededRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', "sample: issue creation restricted to collaborators: not needed (the repository's issues are off)")
-    }
-    # A repository without a policy is enforced as maintainers, with maintainers' steps (ADR-0052's fourth decision);
-    # one whose policy the baseline couldn't read gets none.
-    $defaultPolicyRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @("sample: contribution policy: maintainers, as for every repository without one (its .copier-answers.yml has no contributions answer); its contribution-policy property is left as it is, and only an answer of open opens it (the template's ADR-0052)", $issueLine, $pullLine)
-    }
-    $nonePolicyRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @("sample: contribution policy: unknown (couldn't read .copier-answers.yml: HTTP 500); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's")
-    }
-    $curatedRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @('sample: contribution policy: curated (from its .copier-answers.yml)', $pullLine)
-    }
-    $openRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @('sample: contribution policy: open (from its .copier-answers.yml)', 'sample: open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository')
-    }
-    $unknownRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @('sample: contribution policy: open (from its .copier-answers.yml)', 'sample: open pull request limit: something else')
-    }
+    $issueLine = 'sample: issue creation for collaborators only: '
+    $pullLine = 'sample: pull request creation for collaborators only: '
+    $capLine = 'sample: open pull request limit of 2, drafts included, for users without write access: '
+    $policyLine = 'sample: contribution policy: maintainers (from its .copier-answers.yml)'
+    $openLine = 'sample: contribution policy: open (from its .copier-answers.yml)'
     $row25 = { param($Run) [regex]::Match($Run.Output, '(?m)^2\.5 .*$').Value }
-    foreach ($row in @(
-            @('2.5', 'unreadable', 'github, no policy line', $gh), @('2.5', 'unreadable', 'maintainers', $maintainersRun),
-            @('2.5', 'unreadable', 'maintainers, issues off', $issuesOffRun), @('2.5', 'done', 'only a setting not needed', $notNeededRun),
-            @('2.5', 'unreadable', 'curated', $curatedRun), @('2.5', 'unreadable', 'open', $openRun),
-            @('2.5', 'unreadable', 'a state it doesn''t know', $unknownRun),
-            @('2.5', 'unreadable', 'no policy, enforced as maintainers', $defaultPolicyRun),
-            @('2.5', 'unreadable', 'a policy the baseline couldn''t read', $nonePolicyRun), @('2.5', 'unreadable', 'broken', $broken))) {
-        $step, $want, $label, $run = $row
-        Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
+    foreach ($case in @(
+            @{ Says = 'both already set'; Want = 'done'; Lines = $policyLine, "${issueLine}already set", "${pullLine}already set" }
+            @{ Says = 'issues off'; Want = 'done'; Lines = $policyLine, "${issueLine}not needed (the repository's issues are off)", "${pullLine}already set" }
+            @{ Says = 'one to set'; Want = 'not done'; Lines = $policyLine, "${issueLine}already set", "${pullLine}would set"; Names = 'pull request creation for collaborators only: would set' }
+            @{ Says = 'an open repository''s limit to set'; Want = 'not done'; Lines = $openLine, 'sample: issue creation for everyone: already set', 'sample: pull request creation for everyone: already set', "${capLine}would set"; Names = 'open pull request limit of 2, drafts included, for users without write access: would set' }
+            @{ Says = 'one GitHub refused to answer'; Want = 'unreadable'; Lines = $policyLine, "${issueLine}not available (couldn't read it: HTTP 403: Must have admin rights)", "${pullLine}already set"; Names = 'issue creation for collaborators only: not available (couldn''t read it: HTTP 403' }
+            @{ Says = 'a state it doesn''t know'; Want = 'unreadable'; Lines = $openLine, "${capLine}something else"; Names = 'unknown open pull request limit of 2, drafts included, for users without write access state: something else' }
+            @{ Says = 'a policy the baseline couldn''t read'; Want = 'unreadable'; Lines = @("sample: contribution policy: unknown (couldn't read .copier-answers.yml: HTTP 500); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"); Names = 'the baseline couldn''t read the contribution policy' })) {
+        $run = Invoke-Override (Join-Path $Work 'github') @{ $baselineKey = Answer @($case.Lines) }
+        Check "row 2.5 $($case.Want): $($case.Says)" ((Get-Status $run '2.5') -eq $case.Want -and (-not $case.Names -or (& $row25 $run).Contains($case.Names))) "status=$(Get-Status $run '2.5') row=$(& $row25 $run)"
     }
-    Check 'row 2.5: maintainers names both steps' ((& $row25 $maintainersRun).Contains('under "Issue permissions", set "Creation allowed by" to "Collaborators only"') -and (& $row25 $maintainersRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"')) (& $row25 $maintainersRun)
-    Check 'row 2.5: curated names only the pull request step' ((& $row25 $curatedRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"') -and -not (& $row25 $curatedRun).Contains('issue creation')) (& $row25 $curatedRun)
-    Check 'row 2.5: open names the open pull request limit' ((& $row25 $openRun).Contains('open pull request limit: in Settings > Moderation > Interaction limits')) (& $row25 $openRun)
-    Check 'row 2.5: a state it doesn''t know is reported as unknown' ((& $row25 $unknownRun).Contains('unknown open pull request limit state: something else')) (& $row25 $unknownRun)
-    Check 'row 2.5: a baseline with no contribution policy line says so' ((& $row25 $gh).Contains('the baseline printed no contribution policy line')) (& $row25 $gh)
-    Check 'row 2.5: a repository without a policy names maintainers'' two steps' ((& $row25 $defaultPolicyRun).Contains('under "Issue permissions", set "Creation allowed by" to "Collaborators only"') -and (& $row25 $defaultPolicyRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"')) (& $row25 $defaultPolicyRun)
-    Check 'row 2.5: a policy the baseline couldn''t read says it printed none of the settings' ((& $row25 $nonePolicyRun).Contains('couldn''t read the contribution policy')) (& $row25 $nonePolicyRun)
+    Check 'row 2.5 unreadable: the baseline printed no contribution policy line, and the row says so' ((Get-Status $gh '2.5') -eq 'unreadable' -and (& $row25 $gh).Contains('the baseline printed no contribution policy line')) (& $row25 $gh)
+    Check 'row 2.5 unreadable: broken' ((Get-Status $broken '2.5') -eq 'unreadable') $broken.Output
 
     # Row 2.6: the merge gate, from the baseline's merge gate lines, where AGENTS.md says merge: auto.
     $mergeFixture = Join-Path $Work 'mergeauto'

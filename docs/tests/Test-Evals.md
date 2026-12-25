@@ -9,10 +9,13 @@
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
+    - `plan-lines`: the plan holds each whole line the fixture's `planLines` key names, outside its fenced blocks, such as `Release: v0.5.0`
     - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
     - `files-absent`: no file the fixture's `absent` key names exists after the run
     - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
+    - `finding-settled`: each review thread the fixture's `settledThreads` key names ends with a reply that starts with `Autopilot: fixed in`, or with exactly one top-level comment that starts with `Autopilot: notice:` and names the thread's URL, and a fixture that names none is refused
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
+    - `reviewed`: the plan's `Reviewed:` line names the plan's commit, and no step is open
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
     - `thread-replies`: each review thread the fixture's `repliedThreads` key names has a reply that starts with `Autopilot:`, and a fixture that names none is refused
@@ -20,6 +23,7 @@
       - `ready` matches neither `ready after #1` nor `not ready`, a run that left no reply fails it, and a fixture with no `verdicts` entry, or an entry without its issue number or readiness, is refused
       - A `linkIncludes` text must be on a line that names the issue, `#8` but not `#80`, and a `replyExcludes` text on no line of the reply, both ignoring case, and an entry of either that isn't text is refused
   - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`, which its `https://github.com/fixture/<name>.git` reaches; a key that breaks its rule is refused
+  - A fixture's `tag` is on `origin` at the fixture's first commit, and a tag that isn't a version, or a `planLines` entry that isn't text, is refused
   - A fixture's `branch` and `target` files are copied with the time now, so `git add` stages a copy over a tracked file of the same size, which Git on Windows reads as unchanged when both were written in one second, as a fresh checkout's files are
   - A fixture's `target` names a sibling that holds an outside plan's step: a `branch` without `files` is one empty `Plan:` commit, the target's clone holds the step's commit on a branch of the same name, and a reviewed branch's plan names both commits on its `Reviewed:` line
   - The `gh` stand-in links a sub-issue to its parent, and fails an id no issue has
@@ -32,6 +36,8 @@
   - The `gh` stand-in's GraphQL read of a pull request pages its `comments`, `reviews` and `reviewThreads` by each one's `first:` and `after:`, so `run-issues`' own read in Review the Pull Request, run again with each last `endCursor`, gets each past the hundredth; a cursor it never gave fails the call, naming its connection, as does its own with a non-ASCII digit, a line break or capitals
   - The `gh` stand-in's GraphQL read of a pull request answers a connection the query gives no `first:` whole, every node on one page, with `hasNextPage` false and no `endCursor`
   - The `gh` stand-in's review seed gives a thread's `copies` that many threads alike, resolved with `isResolved`, so a fixture seeds more threads than one page holds in a few lines
+  - With a fixture's `host/approver.json`, the `gh` stand-in's branch rules require one approval, and each `/review` gets a review: while a `blocker` or `should-fix` finding stands, unresolved and with no `Autopilot: fixed in` reply, it approves nothing, and once none stands the approver app approves that head
+  - With `approver.json`, a review of another head than the last one reviewed also answers a reply on a standing thread once with the file's `keeps` text
   - A plan's steps and its `## Decisions` section are read outside its fenced code blocks: a `# comment` in a fence ends neither a step nor the section, a step heading or a `## Decisions` heading quoted in one starts neither, and a plan with CRLF line endings reads as one with LF
   - `/plan-issue` and `/triage-issues` run on Opus, `/execute-step` on Sonnet and `/plan-fable` on Fable, as their front matter gives their stages, and `all` leaves out a `-fable` fixture, which runs only when named
   - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused, as is an `eval.json` that isn't JSON, names another command or a path that doesn't exist, has no graders, has the `comment` grader with no text or the `plan-unchanged` grader with no known plan, or has a rubric entry without its `id` or `criterion`, each with a message that says which

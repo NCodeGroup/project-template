@@ -315,6 +315,28 @@ if ($bash) {
 }
 else { Skip 'use-node.sh reports an empty .node-version' $noBash }
 
+# --- use-node.sh in zsh ---
+# zsh sets no BASH_SOURCE, so the script finds its own folder another way there. Each check starts in /, where a lookup
+# from the current folder finds no .node-version, with the options a careful script sets.
+$zsh = if ($IsWindows) { $null } else { Get-Command zsh -ErrorAction Ignore }
+$noZsh = if ($IsWindows) { 'the zsh checks run on Linux and macOS' } else { 'zsh not found' }
+$zshOptions = '-f', '-o', 'errexit', '-o', 'nounset', '-o', 'pipefail', '-c'
+if ($zsh) {
+    $root = New-Fixture 'zsh' '' 'nvs() { PATH="$NVS_STUB:$PATH"; }'
+    $stubDir = Join-Path $root 'stub'
+    $zshEnv = @{ NVS_HOME = (Join-Path $root 'nvs'); NVS_STUB = $stubDir; PATH = $basePath }
+    $zshSource = "cd /; . '$(Join-Path $root '.template/use-node.sh')'"
+    $out = Invoke-WithEnv $zshEnv { Invoke-Child $zsh.Source @zshOptions "$zshSource; command -v node; typeset -m '_nvs_*'" }
+    Check 'zsh: use-node.sh selects the .node-version node from another folder and leaves no variable behind' ($LASTEXITCODE -eq 0 -and $out.Trim() -eq (Join-Path $stubDir 'node')) $out
+    [IO.File]::WriteAllText((Join-Path $root '.node-version'), '')
+    $out = Invoke-WithEnv $zshEnv { Invoke-Child $zsh.Source @zshOptions "$zshSource; echo went on" }
+    Check 'zsh: use-node.sh fails naming the project''s own .node-version when it is empty' ($LASTEXITCODE -ne 0 -and $out -like '*No Node.js version in */zsh/.template/../.node-version*' -and $out -notlike '*went on*') $out
+}
+else {
+    Skip 'zsh: use-node.sh selects the .node-version node from another folder and leaves no variable behind' $noZsh
+    Skip 'zsh: use-node.sh fails naming the project''s own .node-version when it is empty' $noZsh
+}
+
 # --- This repository's own prelude, tests/Use-Node.ps1, warns where the template's Use-Node.ps1 throws ---
 # A fixture holds <root>/tests/Use-Node.ps1, which reads <root>/.node-version. The child dot-sources it with
 # $ErrorActionPreference Stop, then prints its output, whether it threw, its $LASTEXITCODE, whether a variable of its

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ const replace = (path, find, text, shape = 'replace:') => `- Change: In ${q}${pa
 const create = (path, text, options) => `- Change: Create ${q}${path}${q} with:\n\n${block(text, options)}\n`;
 const whole = (path, text) => `- Change: Replace the whole of ${q}${path}${q} with:\n\n${block(text)}\n`;
 const append = (path, text) => `- Change: Append to ${q}${path}${q}:\n\n${block(text)}\n`;
+const move = (from, to) => `- Change: Move ${q}${from}${q} to ${q}${to}${q}:\n`;
+const remove = (path) => `- Change: Delete ${q}${path}${q}:\n`;
 const step = (number, ...edits) => `### [ ] ${number}. Step ${number}\n- Files: x\n${edits.join('\n')}\n`;
 const plan = (...steps) => `# Plan: Test\n\n## Steps\n\n${steps.join('\n')}\n## Review checklist\n`;
 
@@ -314,13 +316,164 @@ test('a line that opens an edit in another shape fails with its verb after the p
   }
 });
 
-test('--check writes nothing and prints each edit', () => {
-  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), create('b.txt', 'x'))), { 'a.txt': 'one\n' }, ['1', '--check']);
+test('a line that opens an edit but names no file fails, names the line and writes nothing', () => {
+  const openers = [
+    'In the same file, replace:',
+    'Then, in the same file, after its first line, add:',
+    'Then in the same file, replace:',
+    'And in the same file, replace:',
+    'Also in this file, add:',
+    'In that file, put:',
+    'Replace:',
+    'Then replace every:',
+    'Append:',
+  ];
+  for (const opener of openers) {
+    const other = `- Change: ${opener}\n\n${block('two')}\n\n  with:\n\n${block('TWO')}\n`;
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\ntwo\n' });
+    try {
+      assert.equal(result.status, 1, `an edit that names no file is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\ntwo\n');
+    } finally { done(result); }
+  }
+});
+
+test('a line that asks for a move or a delete in another form fails, although no fenced block follows it', () => {
+  for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`]) {
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), `- Change: ${opener}\n`)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
+    try {
+      assert.equal(result.status, 1, `a move or delete in another form is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\n');
+      assert.equal(result.has('b.txt'), true);
+    } finally { done(result); }
+  }
+});
+
+test('a script moved onto a path the step deleted keeps its executable bit', { skip: process.platform === 'win32' && 'Windows has no executable bit' }, () => {
+  const result = run(plan(step(1, remove('tools/run.sh'), move('run.sh', 'tools/run.sh'))), { 'run.sh': 'exit 0\n', 'tools/run.sh': 'exit 1\n' }, ['1', '--check']);
+  try {
+    chmodSync(join(result.dir, 'run.sh'), 0o755);
+    const applied = spawnSync(process.execPath, [script, '1'], { cwd: result.dir, encoding: 'utf8' });
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(statSync(join(result.dir, 'tools/run.sh')).mode & 0o100, 0o100);
+    assert.equal(result.read('tools/run.sh'), 'exit 0\n');
+  } finally { done(result); }
+});
+
+test('a line that speaks of a file without naming it but asks for no edit is no edit', () => {
+  const prose = [
+    `- The text in the same file now reads:\n\n${block('words')}\n`,
+    `- Run the script that adds the rows and replaces:\n\n${block('npm run rows')}\n`,
+  ];
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose)), { 'a.txt': 'one\n' });
   try {
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'step 1: replaced in a.txt\nstep 1: created b.txt\n');
+    assert.equal(result.read('a.txt'), 'ONE\n');
+  } finally { done(result); }
+});
+
+test('Move takes a file to a new folder byte for byte, and later edits of the step reach it there', () => {
+  const bytes = Buffer.from([0x00, 0xff, 0x0d, 0x0a, 0x80]);
+  const result = run(plan(step(1, move('data.bin', 'fixtures/data.bin'), move('a.txt', 'sub/b.txt'), replace('sub/b.txt', 'one', 'ONE'))), { 'data.bin': bytes, 'a.txt': 'one\r\ntwo\r\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: moved data.bin to fixtures/data.bin\nstep 1: moved a.txt to sub/b.txt\nstep 1: replaced in sub/b.txt\n');
+    assert.deepEqual(readFileSync(join(result.dir, 'fixtures/data.bin')), bytes);
+    assert.equal(result.read('sub/b.txt'), 'ONE\r\ntwo\r\n');
+    assert.equal(result.has('data.bin'), false);
+    assert.equal(result.has('a.txt'), false);
+  } finally { done(result); }
+});
+
+test('a moved script keeps its executable bit', { skip: process.platform === 'win32' && 'Windows has no executable bit' }, () => {
+  const result = run(plan(step(1, move('run.sh', 'tools/run.sh'))), { 'run.sh': 'exit 0\n' }, ['1', '--check']);
+  try {
+    chmodSync(join(result.dir, 'run.sh'), 0o755);
+    const applied = spawnSync(process.execPath, [script, '1'], { cwd: result.dir, encoding: 'utf8' });
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(statSync(join(result.dir, 'tools/run.sh')).mode & 0o100, 0o100);
+  } finally { done(result); }
+});
+
+test('Delete removes a file, and Create may write that path again in the same step', () => {
+  const result = run(plan(step(1, remove('a.txt'), remove('b.txt'), create('b.txt', 'new'))), { 'a.txt': 'one\n', 'b.txt': 'old\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: deleted a.txt\nstep 1: deleted b.txt\nstep 1: created b.txt\n');
+    assert.equal(result.has('a.txt'), false);
+    assert.equal(result.read('b.txt'), 'new\n');
+  } finally { done(result); }
+});
+
+test('a move or a delete that can not apply fails and changes nothing', () => {
+  const cases = [
+    [[move('gone.txt', 'b.txt')], 'step 1: gone.txt: the file does not exist\n'],
+    [[remove('gone.txt')], 'step 1: gone.txt: the file does not exist\n'],
+    [[remove('a.txt'), remove('a.txt')], 'step 1: a.txt: the file does not exist\n'],
+    [[move('a.txt', 'c.txt')], 'step 1: a.txt: the file c.txt exists\n'],
+    [[move('a.txt', '../out.txt')], 'step 1: a.txt: ../out.txt: the path holds a .. segment\n'],
+    [[remove('../a.txt')], 'step 1: ../a.txt: the path holds a .. segment\n'],
+    [[remove('c.txt'), move('gone.txt', 'b.txt')], 'step 1: gone.txt: the file does not exist\n'],
+  ];
+  for (const [edits, message] of cases) {
+    const result = run(plan(step(1, ...edits)), { 'a.txt': 'one\n', 'c.txt': 'three\n' });
+    try {
+      assert.equal(result.status, 1, message);
+      assert.equal(result.stderr, message);
+      assert.equal(result.stdout, '');
+      assert.deepEqual(readdirSync(result.dir).sort(), ['PLAN.md', 'a.txt', 'c.txt']);
+    } finally { done(result); }
+  }
+});
+
+test('a move or a delete before a fenced block fails, since it takes none', () => {
+  for (const [edit, name] of [[move('a.txt', 'b.txt'), 'move'], [remove('a.txt'), 'delete']]) {
+    const result = run(plan(step(1, `${edit}\n${block('git status')}\n`)), { 'a.txt': 'one\n' });
+    try {
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, new RegExp(`^step 1: a\\.txt: line \\d+ opens a ${name}, which takes no fenced block\\n$`));
+      assert.equal(result.read('a.txt'), 'one\n');
+    } finally { done(result); }
+  }
+});
+
+test('a move or a delete of a link fails', (t) => {
+  const result = run(plan(step(1, remove('link.txt'))), { 'a.txt': 'one\n' }, ['1', '--check']);
+  try {
+    try { symlinkSync(join(result.dir, 'a.txt'), join(result.dir, 'link.txt')); } catch (error) {
+      if (error.code === 'EPERM') { t.skip('this session may not create a symbolic link'); return; }
+      throw error;
+    }
+    const applied = spawnSync(process.execPath, [script, '1'], { cwd: result.dir, encoding: 'utf8' });
+    assert.equal(applied.status, 1);
+    assert.equal(applied.stderr, "step 1: link.txt: the path is a link, which a delete doesn't take\n");
     assert.equal(result.read('a.txt'), 'one\n');
+  } finally { done(result); }
+});
+
+test('--check writes nothing and prints what each edit would do', () => {
+  const edits = [replace('a.txt', 'one', 'ONE'), replace('a.txt', 'two', 'TWO', 'replace every:'), create('b.txt', 'x'), whole('c.txt', 'new'), append('a.txt', 'three'), move('d.txt', 'e.txt'), remove('f.txt')];
+  const files = { 'a.txt': 'one\ntwo\ntwo\n', 'c.txt': 'old\n', 'd.txt': 'd\n', 'f.txt': 'f\n' };
+  const result = run(plan(step(1, ...edits)), files, ['1', '--check']);
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.trimEnd().split('\n'), [
+      'step 1: would replace in a.txt',
+      'step 1: would replace 2 in a.txt',
+      'step 1: would create b.txt',
+      'step 1: would replace the whole of c.txt',
+      'step 1: would append to a.txt',
+      'step 1: would move d.txt to e.txt',
+      'step 1: would delete f.txt',
+    ], '--check names an edit as made though it writes nothing');
+    assert.equal(result.read('a.txt'), files['a.txt']);
+    assert.equal(result.read('c.txt'), files['c.txt']);
+    assert.equal(result.read('d.txt'), files['d.txt']);
+    assert.equal(result.read('f.txt'), files['f.txt']);
     assert.equal(result.has('b.txt'), false);
+    assert.equal(result.has('e.txt'), false);
   } finally { done(result); }
 });
 

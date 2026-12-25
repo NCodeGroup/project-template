@@ -36,10 +36,11 @@
     - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
     - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, `Get-RequiredContexts` adds each entry once, matching case, and a CRLF answers file gives the same checks as an LF one
+    - Answers with neither `_src_path` nor `stack` require only the checks they name, LF or CRLF, beside a required check a workflow still names, and answers with one of the two keep the template's jobs
     - A comma written twice in the `required_checks` answer is a comma in a check's name, which is required whole once a workflow defines its job; `Get-RequiredContexts` reads each other comma as a separator, and an answer Copier folds onto an indented second line whole, from an LF or a CRLF answers file
     - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
     - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
-    - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so
+    - Where immutable releases are on already, the answer turns them off, also beside a workflow that can't be read, and answers it can't read leave them on, with a line that says so
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
     - It updates the ruleset it made when `-RequireChecks` is given
@@ -89,16 +90,20 @@
     - It exits 1 when it can't read the policies or is refused, or the token setting or the fork approval policy fails, saying for a refusal that asks to upgrade the organization's plan that it needs GitHub Team or above and to run it per repository, and otherwise naming the `admin:org` scope
   - Also with `-OrganizationPolicy`, code security configurations and hardening:
     - It names each organization code security configuration that enables CodeQL's default setup without allowing advanced setup, and reports a refused read, writing nothing
+    - It reads every page of them by the cursor of the answer before it, and reports a page it can't read as the whole list not read, naming and changing none
+    - With `-AllowAdvancedSetup` it has each one the organization owns allow advanced setup, sending its other code scanning options as it read them, and writes nothing for one that allows it, for GitHub's own or an enterprise's, which it still names, or with `-WhatIf`
+    - It then fails the run where GitHub refuses the read or the write, a 409 saying to try again later, where the configuration can't be read again or still doesn't allow it, and where its default setup or enforcement changed, which it names
     - Then it reports each hardening control on, off and not readable
     - It lists the apps, outside collaborators and blocked users, reading every page of each list and reporting an answer of the wrong shape as not readable
     - It names each public repository, archived ones and forks aside, without a contribution policy, a `SECURITY.md`, its own or the organization's, or the baseline's pull request rule, or with one it can't read, writing nothing and leaving the exit code
   - `-All` and parameters:
     - It skips archived repositories and forks with `-All`
-    - It rejects missing and conflicting parameters
+    - It rejects missing and conflicting parameters, `-AllowAdvancedSetup` without `-OrganizationPolicy` among them
   - Immutable releases:
     - It turns on immutable releases, except in a repository with `release-provenance.yml` or a workflow that runs on a `release` event or uploads release assets, read from a listing of `.github/workflows`, or one it can't read, or with `-SkipImmutableReleases`, which it reports
     - It turns them on where only a job is named `release`
-    - It prints a notice with the command that turns them off where they are already on and a workflow runs on a `release` event or uploads release assets
+    - Where they are already on, it turns them off for a workflow that uploads files to a published release, in a `-WhatIf` run without a write, and says why where GitHub refuses or the organization enforces them
+    - It keeps them, with a notice and the command that turns them off, for a workflow that only runs on a `release` event or whose upload may go to a draft, such as one created with flags from a variable
   - CodeQL workflows:
     - It gives a repository whose default branch has a workflow that runs CodeQL on pull requests the code-scanning rule and turns its default setup off before it writes the ruleset, failing the repository with nothing changed when GitHub refuses
     - It reports the turn-off as set, already set, would set or not available where it leaves the ruleset alone
@@ -109,13 +114,17 @@
     - It mirrors an answer into the property where it differs
     - It sets the interaction limit on every run for `maintainers` and prints its expiry
     - It sets fork approval for every outside contributor for `maintainers` and `curated`
-    - It keeps ADR-0039's approval and the limit for `open`
+    - It keeps ADR-0039's approval for `open`
+    - It lifts an `open` or `curated` repository's own `collaborators_only` limit that ends more than 31 days away, prints a notice with the command for a shorter one or one without an end, and leaves any other limit alone
     - It enforces a repository with no answer, an unknown or mis-cased answer, no answers file and no known property, or a user's repository without an answers file as `maintainers`, with the limit and strict fork approval, its property unwritten, with the reason, even where the property says `open` beside an answers file without the answer
     - It leaves one with an unreadable answers file or an unreadable property with its property and limit as they are, and ADR-0039's approval, with the reason
     - With `-WhatIf` it reads the limit and says already set where it is in place, would set for none, another limit or the organization's, and not available for an answer that isn't JSON or a read that fails
     - It says a user's repository has no property to set
     - It reads a CRLF answers file
-    - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
+    - It sets who may create issues and pull requests as the policy says, `maintainers`' settings for a repository without a policy and none for one whose policy can't be read, writing only what differs and no issue setting with the issues off
+    - An `open` repository gets the limit of two open pull requests, drafts included, keeps a stricter one and has a limit that leaves drafts out count them
+    - Each of those that GitHub won't read or refuses, a GraphQL errors list included, is reported with the reason and the next one is tried; a `-WhatIf` run sends none and says what it would set
+    - A repository without a policy gets no sign-off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
   - The merge gate:
     - It adds a merge queue that merges one pull request at a time with a merge commit, when it patches, rewrites or creates "Protect main", to a `merge: auto` repository once each required check runs on `merge_group`, and to a public `merge: person` one only once its `.template/Test-MergeGate.ps1` names ADR-0904, and says why where it adds none

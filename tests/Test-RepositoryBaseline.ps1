@@ -72,7 +72,8 @@
     its own or the organization's, or the baseline's pull request rule, writing nothing and leaving the exit code;
     that immutable releases stay off, with the reason, where a workflow runs on a release event or uploads release
     assets, can't be read, or -SkipImmutableReleases is given; that a repository whose releases are already
-    immutable gets a notice with the command that turns them off where a workflow needs them off;
+    immutable has them turned off where a workflow uploads files to a published release, and gets a notice with the
+    command where a workflow may work with them;
     that -All skips archived repositories and forks;
     that a workflow that runs CodeQL on pull requests gets the code-scanning rule and CodeQL's default setup turned
     off before the ruleset is written, a refusal failing the repository with nothing changed, while a ruleset left
@@ -99,7 +100,7 @@
     is read as none, while answers that are not JSON are still reported as such; a security advisory's temporary private
     fork, private and named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, is left alone with one line by -All and
     -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
-    draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
+    draft release before publishing it, gets immutable releases and no notice, while a
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
     for its plan. It gets every other setting, each reported, delete branch on merge among them, but auto-merge, which
     it reports as not available and off and writes nothing for, with -WhatIf too, and the merge gate as unenforceable,
@@ -203,15 +204,36 @@ function Out-Pages([string]$Key, $Items) {
     if ($paginate) { ConvertTo-Json -InputObject $pages -Depth 8 } else { ConvertTo-Json -InputObject $pages[0] -Depth 8 }
 }
 # Answers with a status and a body; with --include the status line and a header come first, as gh prints them. A status
-# of 300 or more exits 1, as gh does.
-function Out-Answer([int]$Status, [string]$Body) {
-    if ($include) { "HTTP/2.0 $Status Status"; 'Content-Type: application/json'; '' }
+# of 300 or more exits 1, as gh does. $Link is the Link header of an answer that has a next page.
+function Out-Answer([int]$Status, [string]$Body, [string]$Link = '') {
+    if ($include) { "HTTP/2.0 $Status Status"; 'Content-Type: application/json'; if ($Link) { "Link: $Link" }; '' }
     if ($Body) { $Body }
     if ($Status -ge 300) { exit 1 }
     exit 0
 }
 if ($rest[0] -eq '-X') { $method = $rest[1]; $rest = @($rest[2..($rest.Count - 1)]) }
 $path = $rest[0]
+# GraphQL, which reads and sets who may create issues: creation.issues is ALL or COLLABORATORS_ONLY, error for an answer
+# with an errors list, missing for one without the policy, or fail:<code>. A query leaves no BODY line, since it changes
+# nothing. writeFails.issueCreationPolicy refuses the mutation: a status, error for an errors list, or stuck for an
+# answer that still gives the old policy.
+if ($path -eq 'graphql') {
+    $sent = Get-Content -Raw -LiteralPath $rest[[array]::IndexOf($rest, '--input') + 1] | ConvertFrom-Json -AsHashtable
+    $change = $sent.query.StartsWith('mutation')
+    $name = if ($change) { "$($sent.variables.id)".Substring(2) } else { $sent.variables.name }
+    $repo = $data.repos[$name]
+    $state = "$($repo.creation.issues)"
+    if ($change) {
+        Add-Content -LiteralPath (Join-Path $PSScriptRoot 'bodies.log') -Value (ConvertTo-Json -Compress -Depth 20 -InputObject @{ method = $method; path = "graphql $name"; body = $sent })
+        Add-Content -LiteralPath $log -Value "BODY $method graphql $name"
+        $fails = "$($repo.writeFails.issueCreationPolicy)"
+        $state = if ($fails -eq 'error') { $fails } elseif ($fails -eq 'stuck') { $state } elseif ($fails) { "fail:$fails" } else { $sent.variables.policy }
+    }
+    if ($state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused the query"}' }
+    if ($state -eq 'error') { Out-Answer 200 '{"data":{"repository":null},"errors":[{"type":"FORBIDDEN","message":"Stand-in has no access"}]}' }
+    $found = @{ id = "R_$name"; issueCreationPolicy = if ($state -eq 'missing') { $null } else { $state } }
+    Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @{ data = if ($change) { @{ updateRepository = @{ repository = $found } } } else { @{ repository = $found } } })
+}
 if ($method -ne 'GET') {
     # A change. A body sent with --input is logged as BODY <method> <path> and kept in bodies.log, one JSON line each.
     # writeFails (what is changed -> status) refuses it: the key is the path after the repository's, for a
@@ -226,17 +248,18 @@ if ($method -ne 'GET') {
         if ($sent.security_and_analysis) { $key = @($sent.security_and_analysis.Keys)[0] }
         elseif ($sent.ContainsKey('allow_auto_merge')) { $key = 'allow_auto_merge' }
         elseif ($sent.ContainsKey('web_commit_signoff_required')) { $key = 'web_commit_signoff_required' }
+        elseif ($sent.ContainsKey('pull_request_creation_policy')) { $key = 'pull_request_creation_policy' }
     }
     if ($key -eq 'code-scanning/default-setup' -and $repo.switchFails) { exit 1 }
     $org = if ($path -match '^orgs/([^/]+)/') { $data.orgs[$Matches[1]] }
-    $refused = if ($org -and $path -like '*/properties/schema/*') { $org.propertyWriteFail } elseif ($repo -and $repo.writeFails) { $repo.writeFails[$key] } elseif ($org -and $path -like '*/actions/permissions/workflow') { $org.workflowWriteFail } elseif ($org -and $path -like '*/actions/permissions/fork-pr-contributor-approval') { $org.forkApprovalWriteFail } elseif ($org) { $org.writeFail }
+    $refused = if ($org -and $path -like '*/properties/schema/*') { $org.propertyWriteFail } elseif ($org -and $path -like '*/code-security/configurations/*') { $org.codeSecurityWriteFail } elseif ($repo -and $repo.writeFails) { $repo.writeFails[$key] } elseif ($org -and $path -like '*/actions/permissions/workflow') { $org.workflowWriteFail } elseif ($org -and $path -like '*/actions/permissions/fork-pr-contributor-approval') { $org.forkApprovalWriteFail } elseif ($org) { $org.writeFail }
     $message = if ($org.message) { $org.message } else { "Stand-in refused $key" }
     if ($refused) { Out-Answer ([int]$refused) (ConvertTo-Json -Compress -InputObject @{ message = $message }) }
     if ($key -eq 'interaction-limits') { Out-Answer 200 '{"limit":"collaborators_only","origin":"repository","expires_at":"2027-05-28T12:00:00Z"}' }
     if ($rest -contains '--input') { Out-Answer 200 '{}' } else { Out-Answer 204 '' }
 }
 # The security settings' reads: on, off, readApproves (the workflow token read-only, but Actions may approve pull
-# requests) or fail:<code>, as GitHub answers each.
+# requests), enforced (immutable releases the organization enforces) or fail:<code>, as GitHub answers each.
 if ($path -match '^repos/[^/]+/([^/]+)/(actions/permissions/workflow|actions/permissions/fork-pr-contributor-approval|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|immutable-releases)$') {
     $key = $Matches[2]
     $state = "$($data.repos[$Matches[1]].security[$key])"
@@ -247,8 +270,17 @@ if ($path -match '^repos/[^/]+/([^/]+)/(actions/permissions/workflow|actions/per
         'actions/permissions/fork-pr-contributor-approval' { if ($state -eq 'notjson') { Out-Answer 200 'not json' }; if ($state -eq 'none') { Out-Answer 200 '{}' }; Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state }) }
         'vulnerability-alerts' { if ($on) { Out-Answer 204 '' } else { Out-Answer 404 '{"message":"Vulnerability alerts are disabled."}' } }
         'automated-security-fixes' { if ($on) { Out-Answer 200 '{"enabled":true,"paused":false}' } else { Out-Answer 404 '{"message":"Not Found"}' } }
+        'immutable-releases' { Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ enabled = $on -or $state -eq 'enforced'; enforced_by_owner = $state -eq 'enforced' }) }
         default { Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ enabled = $on }) }
     }
+}
+# The limit on open pull requests: creation.cap is its answer, or notjson, empty or fail:<code>.
+if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits/pulls/creation-cap$') {
+    $cap = $data.repos[$Matches[1]].creation.cap
+    if ("$cap".StartsWith('fail:')) { Out-Answer ([int]"$cap".Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    if ($cap -eq 'notjson') { Out-Answer 200 'not json' }
+    if ($cap -eq 'empty') { Out-Answer 200 '{}' }
+    Out-Answer 200 (ConvertTo-Json -Compress -InputObject $cap)
 }
 # An organization's default workflow token: workflow is on (read-only, Actions not approving; the default), write (a
 # write token), readApproves (read-only, but Actions may approve pull requests) or fail:<code>; one not in orgs is 404.
@@ -278,6 +310,8 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
 if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
     $limit = "$($data.repos[$Matches[1]].limit)"
     if ($limit.StartsWith('fail:')) { Out-Answer ([int]$limit.Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    # ends:<hours> is the repository's own collaborators_only limit that ends that many hours from now.
+    if ($limit.StartsWith('ends:')) { Out-Answer 200 "{`"limit`":`"collaborators_only`",`"origin`":`"repository`",`"expires_at`":`"$([DateTime]::UtcNow.AddHours([int]$limit.Substring(5)).ToString('yyyy-MM-ddTHH:mm:ssZ'))`"}" }
     switch ($limit) {
         '' { Out-Answer 200 '{}' }
         'notjson' { Out-Answer 200 'not json' }
@@ -440,14 +474,43 @@ if ($path -match '^repos/[^/]+/([^/]+)/actions/runs\?head_sha=([^&]+)') {
     Out-Pages 'workflow_runs' @($data.repos[$Matches[1]].workflowRuns[$Matches[2]] | Where-Object { $_ }); exit 0
 }
 # An organization's code security configurations: codeSecurity is the list it answers (none when it has no such field),
-# fail:<code> or notjson (a 200 whose body is not JSON); one not in orgs is 404.
+# fail:<code>, notjson (a 200 whose body is not JSON) or object (an object where a list belongs); one not in orgs is
+# 404. As GitHub does, it pages the list by cursor alone: the Link header of a page that has a next one gives that
+# page's cursor, any other cursor is refused with 422, and a page number changes nothing. codeSecurityNext, when set,
+# is what goes wrong after the first page: fail:<code> refuses the next one, and nocursor leaves its cursor out.
 if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     $org = $data.orgs[$Matches[1]]
+    $query = "$($Matches[2])"
     if (-not $org) { Out-Answer 404 '{"message":"Not Found"}' }
     $state = $org.codeSecurity
     if ($state -is [string] -and $state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     if ($state -is [string] -and $state -eq 'notjson') { Out-Answer 200 'not json' }
-    Out-Answer 200 (ConvertTo-Json -InputObject @($state | Where-Object { $_ }) -Depth 10 -Compress)
+    if ($state -is [string] -and $state -eq 'object') { Out-Answer 200 '{"name":"Everything"}' }
+    $items = @($state | Where-Object { $_ })
+    $size = if ($query -cmatch '[?&]per_page=([0-9]+)(&|\z)') { [int]$Matches[1] } else { 30 }
+    $start = if ($query -cmatch '[?&]after=cursor%3A([0-9]+)%3D(&|\z)') { [int]$Matches[1] } elseif ($query -cmatch '[?&]after=') { -1 } else { 0 }
+    if ($start -lt 0) { Out-Answer 422 '{"message":"Stand-in knows no such cursor"}' }
+    $next = "$($org.codeSecurityNext)"
+    if ($start -and $next.StartsWith('fail:')) { Out-Answer ([int]$next.Substring(5)) '{"message":"Stand-in refused the next page"}' }
+    $after = if ($next -ne 'nocursor') { "&after=cursor%3A$($start + $size)%3D" }
+    $url = 'https://api.github.com/organizations/1/code-security/configurations?per_page='
+    $links = @(if ($start) { "<$url$size&before=cursor%3A$start%3D>; rel=`"prev`"" }; if ($start + $size -lt $items.Count) { "<$url$size$after>; rel=`"next`"" })
+    Out-Answer 200 (ConvertTo-Json -InputObject @($items | Select-Object -Skip $start -First $size) -Depth 10 -Compress) ($links -join ', ')
+}
+# One configuration by its id: as the list has it, or, once a change to it was sent, with that change in it and with the
+# fields codeSecurityAfter gives, or fail:<code> or notjson there.
+if ($path -match '^orgs/([^/]+)/code-security/configurations/([0-9]+)$') {
+    $org = $data.orgs[$Matches[1]]; $id = [int]$Matches[2]
+    $config = @($org.codeSecurity | Where-Object { $_.id -eq $id })[0]
+    if (-not $config) { Out-Answer 404 '{"message":"Not Found"}' }
+    $after = $org.codeSecurityAfter
+    if ("$after".StartsWith('fail:')) { Out-Answer ([int]"$after".Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    if ($after -eq 'notjson') { Out-Answer 200 'not json' }
+    $bodies = Join-Path $PSScriptRoot 'bodies.log'
+    $sent = @(if (Test-Path -LiteralPath $bodies) { Get-Content -LiteralPath $bodies | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable } | Where-Object { $_.path -eq $path } })
+    foreach ($change in $sent) { foreach ($field in $change.body.Keys) { $config[$field] = $change.body[$field] } }
+    if ($after) { foreach ($field in $after.Keys) { $config[$field] = $after[$field] } }
+    Out-Answer 200 (ConvertTo-Json -InputObject $config -Depth 10 -Compress)
 }
 # The organization's hardening reads. Each key is the answer's data: installations (app slugs), outside and blocks (logins),
 # actions and selectedActions (the answer's fields), publicRepos (name, archived, fork and default_branch each),
@@ -465,8 +528,8 @@ if ($path -match '^orgs/([^/]+)/(installations|outside_collaborators|actions/per
     if ($value -is [string] -and $value -eq 'notjson') { Out-Answer 200 'not json' }
     if ($value -is [string] -and $value -eq 'nokey') { Out-Answer 200 '{"total_count":0}' }
     if ($value -is [string] -and $value -eq 'object') { Out-Answer 200 '{"login":"someone"}' }
-    $size = if ($query -match '[?&]per_page=(\d+)') { [int]$Matches[1] } else { 30 }
-    $page = if ($query -match '[?&]page=(\d+)') { [int]$Matches[1] } else { 1 }
+    $size = if ($query -cmatch '[?&]per_page=([0-9]+)(&|\z)') { [int]$Matches[1] } else { 30 }
+    $page = if ($query -cmatch '[?&]page=([0-9]+)(&|\z)') { [int]$Matches[1] } else { 1 }
     if ($key -in 'actions', 'selectedActions') { Out-Answer 200 (ConvertTo-Json -Compress -Depth 8 -InputObject $value) }
     if ($key -eq 'installations') { $items = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ app_slug = $_ } }) }
     elseif ($key -in 'outside', 'blocks') { $items = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ login = $_ } }) }
@@ -552,9 +615,13 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
 # $RulesetRefusal makes the stand-in refuse every read of the rulesets list with HTTP 403: upgrade for the message GitHub
 # Free gives a private repository, forbidden for one that asks for no upgrade. $DeleteBranch is the repository's
-# delete_branch_on_merge, off unless it says otherwise.
+# delete_branch_on_merge, off unless it says otherwise. $Creation says who may create issues (issues) and pull requests
+# (pulls, '' to leave it out of the answer) and gives the limit on open pull requests (cap), as a new repository has
+# them unless it says otherwise: everyone, and no limit.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @()) {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @(), [hashtable]$Creation = @{}) {
+    $creationNow = @{ issues = 'ALL'; pulls = 'all'; cap = @{ enabled = $false; max_open_pull_requests = 1; include_drafts = $false } }
+    foreach ($key in $Creation.Keys) { $creationNow[$key] = $Creation[$key] }
     $full = @{}
     $summaries = @()
     $id = 100
@@ -567,13 +634,14 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
     if ($null -ne $AutoMerge) { $info.allow_auto_merge = $AutoMerge }
     if ($null -ne $WebSignOff) { $info.web_commit_signoff_required = $WebSignOff }
     $info.delete_branch_on_merge = $DeleteBranch
+    if ($creationNow.pulls) { $info.pull_request_creation_policy = $creationNow.pulls }
     if ($OwnerType) { $info.owner = @{ type = $OwnerType } }
     if ($null -ne $HasIssues) { $info.has_issues = [bool]$HasIssues }
     @{ info = $info
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit; gateIssues = $GateIssues }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit; gateIssues = $GateIssues; creation = $creationNow }
 }
 $mfCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  markdown:`n    name: Markdown checks`n    runs-on: ubuntu-latest`n"
 $mfReview = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
@@ -589,15 +657,15 @@ function New-ManifestRepo([hashtable]$Files = @{}, $Rulesets = @()) {
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
-# $SignOffRead fail:<code> refuses its read. $RulesetReadFail and $Limit pass to New-Repo.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}, [string]$CodeQL = 'configured') {
+# $SignOffRead fail:<code> refuses its read. $RulesetReadFail, $Limit and $Creation pass to New-Repo.
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}, [string]$CodeQL = 'configured', [hashtable]$Creation = @{}) {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
     $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' }) + @($ExtraWorkflows.Keys)
     $texts = @{ '.copier-answers.yml' = $text }
     foreach ($key in $ExtraWorkflows.Keys) { $texts[$key] = $ExtraWorkflows[$key] }
     if ($SignOff) { $texts['.github/workflows/sign-off.yml'] = if ($SignOffRead) { $SignOffRead } else { Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/sign-off.yml') } }
-    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit -CodeQL $CodeQL -Languages $(if ($CodeQL -eq 'configured') { @('actions', 'csharp') } else { @() })
+    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit -Creation $Creation -CodeQL $CodeQL -Languages $(if ($CodeQL -eq 'configured') { @('actions', 'csharp') } else { @() })
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 # The complete "Protect main" of section 14, with a merge queue unless -NoQueue: every part of the merge gate that a Python
@@ -720,10 +788,24 @@ $uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    s
 $draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $draftNeverPublished = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
 $publishedThenUpload = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --title v1.0.0`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
+# Each creates a draft, so its upload reaches no published release: the flag on a continuation line or in its short
+# form, the draft created when none is there yet, and the upload's words in a step's name.
+$draftContinued = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 \`n            --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftShortFlag = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 -d`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftCreatedIfMissing = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release view v1.0.0 || gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
+$uploadInStepName = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - name: A draft, so never gh release upload after publishing`n        run: echo done`n"
+# Flags from a variable may hold --draft, so these uploads may go to a draft too.
+$draftFromArray = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create `"`$TAG`" `"`${flags[@]}`"`n          gh release upload `"`$TAG`" dist/app.tgz`n"
+$draftFromVariable = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft=`"`$DRAFT`"`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftFromWord = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create `"`$TAG`" `$FLAGS`n          gh release upload `"`$TAG`" dist/app.tgz`n"
+# An upload a condition runs, to a release published with a title from a variable.
+$uploadBehindIf = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create `$TAG --title `$TITLE`n          if ! gh release upload `$TAG dist/app.tgz; then exit 1; fi`n"
+# An open repository's limit on open pull requests, as the baseline sets it, for one that needs no change there.
+$cappedAtTwo = @{ cap = @{ enabled = $true; max_open_pull_requests = 2; include_drafts = $true } }
 $repos = @{
     # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
     # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
-    fresh = New-Repo -Properties 'open' -WebSignOff $true
+    fresh = New-Repo -Creation $cappedAtTwo -Properties 'open' -WebSignOff $true
     freshApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     freshNotApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml.Replace('approve: true', 'approve: false') }
     extendedAlready = New-Repo -Suite 'extended'
@@ -851,7 +933,7 @@ $repos = @{
     # Security settings: every one on already; a private repository, where private vulnerability reporting can't be
     # read; settings the API refuses to change; a workflow token setting it won't read; and some on, some off. complete
     # and partial are open by their property, with web sign-off on, so only the settings these tests name change.
-    complete = New-Repo -CodeQL 'not-configured' -Languages @() -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
+    complete = New-Repo -Creation $cappedAtTwo -CodeQL 'not-configured' -Languages @() -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
     private = New-Repo -Visibility 'private' -Security @{ 'private-vulnerability-reporting' = 'fail:422' }
     refused = New-Repo -WriteFails @{ 'actions/permissions/workflow' = 409; 'secret_scanning_push_protection' = 422; 'automated-security-fixes' = 422; 'allow_auto_merge' = 403 }
     workflowUnreadable = New-Repo -Security @{ 'actions/permissions/workflow' = 'fail:403' }
@@ -869,10 +951,14 @@ $repos = @{
         '.github/workflows/tag-release.yml' = (Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/tag-release.yml.jinja')) }
     releaseUnreadable = New-Repo -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     # Immutable releases already on, beside a workflow on a release event, beside one the contents API sends without text, and where .github/workflows can't be listed.
+    releaseUploadEnforced = New-Repo -Security @{ 'immutable-releases' = 'enforced' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish }
+    releaseUploadRefused = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish } -WriteFails @{ 'immutable-releases' = 409 }
+    releaseActionImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = "on:`n  push:`n    tags: ['v*']`njobs:`n  a:`n    runs-on: x`n    steps:`n      - uses: softprops/action-gh-release@v2`n" }
+    releaseActionOnRelease = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = "on:`r`n  release:`r`n    types: [published]`r`njobs:`r`n  a:`r`n    runs-on: x`r`n    steps:`r`n      - uses: softprops/action-gh-release@v2`r`n" }
     releaseAssetsImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = "on:`n  release:`n    types: [published]`n" }
     immutableUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     immutableListUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('fail:500')
-    partial = New-Repo -Properties 'open' -WebSignOff $true -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
+    partial = New-Repo -Creation $cappedAtTwo -Properties 'open' -WebSignOff $true -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
     # Auto-merge: an answer that leaves allow_auto_merge out, as GitHub's does for someone who can't change it.
     autoMergeUnread = New-Repo -AutoMerge $null
     autoPaged = New-Repo -Pulls @((New-Pull 21 'sha21' '2026-10-01T10:00:00Z'), (New-Pull 22 'sha22' '2026-10-02T10:00:00Z'), (New-Pull 23 'sha23' ''), (New-Pull 24 'sha24' '2026-10-03T10:00:00Z'), (New-Pull 25 'sha25' '2026-10-04T10:00:00Z'), (New-Pull 26 'sha26' ''), (New-Pull 30 'sha30' '2026-10-25T10:00:00Z')) -CheckRuns @{ sha25 = @((New-CheckRun 1 'first-page-job')); sha30 = @((New-CheckRun 1 'paged-build')) } -WorkflowRuns @{ sha25 = $prWorkflowRuns; sha30 = $prWorkflowRuns }
@@ -957,8 +1043,11 @@ $repos = @{
     # A curated or open repository's interaction limit, which the baseline never lifts (the template's ADR-0052): its own
     # collaborators_only limit, with and without an expiry, the organization's, another limit, one it can't read and an
     # answer that isn't JSON.
-    cpCuratedLimited = New-ContributionRepo 'curated' -Limit 'collaborators_only'
-    cpOpenLimited = New-ContributionRepo 'open' -Limit 'collaborators_only'
+    cpCuratedLimited = New-ContributionRepo 'curated' -Limit 'ends:4320'
+    cpOpenLimited = New-ContributionRepo 'open' -Limit 'ends:745'
+    cpCuratedLimitedShort = New-ContributionRepo 'curated' -Limit 'ends:743'
+    cpOpenLimitedShort = New-ContributionRepo 'open' -Limit 'ends:24'
+    cpCuratedLimitRefused = New-ContributionRepo 'curated' -Limit 'ends:4320' -WriteFails @{ 'interaction-limits' = 403 }
     cpCuratedOrgLimit = New-ContributionRepo 'curated' -Limit 'organization'
     cpCuratedOtherLimit = New-ContributionRepo 'curated' -Limit 'existing_users'
     cpCuratedLimitUnread = New-ContributionRepo 'curated' -Limit 'fail:403'
@@ -967,6 +1056,19 @@ $repos = @{
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
     cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
+    ccMaintainersSet = New-ContributionRepo 'maintainers' -Creation @{ issues = 'COLLABORATORS_ONLY'; pulls = 'collaborators_only' }
+    ccCuratedClosed = New-ContributionRepo 'curated' -Creation @{ issues = 'COLLABORATORS_ONLY' }
+    ccOpenClosed = New-ContributionRepo 'open' -Creation @{ issues = 'COLLABORATORS_ONLY'; pulls = 'collaborators_only' }
+    ccOpenSet = New-ContributionRepo 'open' -Creation $cappedAtTwo
+    ccOpenStricter = New-ContributionRepo 'open' -Creation @{ cap = @{ enabled = $true; max_open_pull_requests = 1; include_drafts = $true } }
+    ccOpenLooser = New-ContributionRepo 'open' -Creation @{ cap = @{ enabled = $true; max_open_pull_requests = 3; include_drafts = $true } }
+    ccOpenNoDrafts = New-ContributionRepo 'open' -Creation @{ cap = @{ enabled = $true; max_open_pull_requests = 1; include_drafts = $false } }
+    ccOpenUnread = New-ContributionRepo 'open' -Creation @{ issues = 'fail:502'; pulls = ''; cap = 'fail:403' }
+    ccOpenOddAnswers = New-ContributionRepo 'open' -Creation @{ issues = 'missing'; cap = 'notjson' }
+    ccOpenEmptyCap = New-ContributionRepo 'open' -Creation @{ issues = 'error'; cap = 'empty' }
+    ccOpenRefused = New-ContributionRepo 'open' -Creation @{ issues = 'COLLABORATORS_ONLY'; pulls = 'collaborators_only' } -WriteFails @{ issueCreationPolicy = 'error'; pull_request_creation_policy = 422; 'interaction-limits/pulls/creation-cap' = 403 }
+    ccMaintainersRefused = New-ContributionRepo 'maintainers' -WriteFails @{ issueCreationPolicy = 502 }
+    ccMaintainersStuck = New-ContributionRepo 'maintainers' -WriteFails @{ issueCreationPolicy = 'stuck' }
     cpAnswersFailed = New-Repo -Workflows @('fail:500')
     cpAnswersNoText = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $null }
     cpPropertyFailed = New-Repo -Properties 'fail:403'
@@ -1065,6 +1167,23 @@ $repos = @{
     # A draft that is never published, and an upload to a release created without --draft.
     rrDraftNeverPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftNeverPublished }
     rrPublishedThenUpload = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $publishedThenUpload }
+    rrDraftContinued = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftContinued }
+    rrDraftShortFlag = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftShortFlag }
+    rrDraftCreatedIfMissing = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftCreatedIfMissing }
+    rrUploadInStepName = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadInStepName }
+    rrDraftFromArray = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftFromArray }
+    rrDraftFromVariable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftFromVariable }
+    rrDraftFromWord = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftFromWord }
+    rrUploadBehindIf = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadBehindIf }
+}
+# An organization whose one code security configuration, enforced, enables CodeQL's default setup with $Options.
+# $WriteFail is the status a change to it gets, and $After what a read after the change answers (see the stand-in).
+# $Others adds that many configurations with default setup off: before it, or, with $Next, which is what goes wrong
+# after the first page (see the stand-in), after it.
+function New-ScanningOrg([AllowNull()]$Options = @{ allow_advanced = $false; other = 'kept' }, [string]$TargetType = 'organization', [int]$WriteFail = 0, $After = $null, [int]$Others = 0, [string]$Next = '') {
+    $own = @{ id = 7; name = 'Everything'; target_type = $TargetType; enforcement = 'enforced'; code_scanning_default_setup = 'enabled'; code_scanning_options = $Options }
+    $off = @(for ($i = 1; $i -le $Others; $i++) { @{ id = 1000 + $i; name = "Configuration $i"; target_type = 'organization'; code_scanning_default_setup = 'disabled' } })
+    @{ policies = @(); codeSecurityWriteFail = $WriteFail; codeSecurityAfter = $After; codeSecurityNext = $Next; codeSecurity = if ($Next) { @($own) + $off } else { $off + @($own) } }
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -1096,6 +1215,24 @@ $orgs = @{
         @{ name = 'Everything'; enforcement = 'enforced'; code_scanning_default_setup = 'enabled'; code_scanning_options = @{ allow_advanced = $false } }
         @{ name = 'Open'; code_scanning_default_setup = 'enabled'; code_scanning_options = @{ allow_advanced = $true } }
         @{ name = 'Off'; code_scanning_default_setup = 'disabled' }) }
+    orgAdvanced = New-ScanningOrg
+    orgAdvancedAlready = New-ScanningOrg -Options @{ allow_advanced = $true }
+    orgAdvancedNoOptions = New-ScanningOrg -Options $null
+    orgAdvancedGlobal = New-ScanningOrg -TargetType 'global'
+    orgAdvancedEnterprise = New-ScanningOrg -TargetType 'enterprise'
+    orgAdvanced204 = New-ScanningOrg -WriteFail 204
+    orgAdvanced400 = New-ScanningOrg -WriteFail 400
+    orgAdvanced403 = New-ScanningOrg -WriteFail 403
+    orgAdvanced409 = New-ScanningOrg -WriteFail 409
+    orgAdvancedSetupChanged = New-ScanningOrg -After @{ code_scanning_default_setup = 'not_set' }
+    orgAdvancedEnforcementChanged = New-ScanningOrg -After @{ enforcement = 'unenforced' }
+    orgAdvancedIgnored = New-ScanningOrg -After @{ code_scanning_options = @{ allow_advanced = $false } }
+    orgAdvancedReadFails = New-ScanningOrg -After 'fail:502'
+    orgAdvancedReadNotJson = New-ScanningOrg -After 'notjson'
+    orgAdvancedPages = New-ScanningOrg -Others 200
+    orgAdvancedPageRefused = New-ScanningOrg -Others 100 -Next 'fail:502'
+    orgAdvancedNoCursor = New-ScanningOrg -Others 100 -Next 'nocursor'
+    orgScanningObject = @{ policies = @(); codeSecurity = 'object' }
     orgScanningNone = @{ policies = @(); codeSecurity = @() }
     orgScanningRefused = @{ policies = @(); codeSecurity = 'fail:403' }
     orgScanningNotJson = @{ policies = @(); codeSecurity = 'notjson' }
@@ -1176,12 +1313,18 @@ $repos.mfOwnChecksCrlf = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnsw
 # the rulesets on pull_request, and no workflow defines Benchmark gate yet.
 $mfCommaReference = $mfReference.Replace('Reference tests (ubuntu-latest)', 'Test the baseline, the rulesets')
 $repos.mfCommaCheck = New-ManifestRepo (@{ '.copier-answers.yml' = $mfAnswers + "required_checks: Test the baseline,, the rulesets, Benchmark gate`n"; '.github/workflows/reference.yml' = $mfCommaReference } + $mfBoth)
-# The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
-# run says so.
+# The mutable_releases answer keeps immutable releases off, and turns off ones that are on already; where the answers
+# can't be read, the run says so.
 $mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
+# A repository not made from the template: its answers file has neither _src_path nor stack, and names one check.
+$ownAnswersCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  test:`n    runs-on: ubuntu-latest`n"
+$ownAnswers = "# Written for the baseline alone.`ncontributions: maintainers`nrequired_checks: test`n"
+$repos.mfOwnAnswers = New-Repo -Workflows @('.copier-answers.yml', '.github/workflows/ci.yml') -WorkflowText @{ '.copier-answers.yml' = $ownAnswers; '.github/workflows/ci.yml' = $ownAnswersCi }
+$repos.mfOwnAnswersRuled = New-Repo -Workflows @('.copier-answers.yml', '.github/workflows/ci.yml') -WorkflowText @{ '.copier-answers.yml' = $ownAnswers; '.github/workflows/ci.yml' = $ownAnswersCi } -Rulesets @(New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build-and-test')
 $repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers }
 $repos.mfMutableCrlf = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers.Replace("`n", "`r`n") }
 $repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableOnBadWorkflow = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml', '.github/workflows/big.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers; '.github/workflows/big.yml' = $null }
 $repos.mfMutableUnreadable = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 $repos.mfMutableOnUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 # The required_checks answer names Reference tests (ubuntu-latest), whose job reference.yml defines on pull_request
@@ -1869,9 +2012,30 @@ try {
     Check 'security: -SkipImmutableReleases leaves releases mutable, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output -match [regex]::Escape('fresh: immutable releases: not available (-SkipImmutableReleases leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
 
     $r = Invoke-Baseline @('-Repo', 'releaseAssetsImmutable')
-    Check 'security: immutable releases already on beside a workflow on a release event stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: immutable releases: already set') -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, but these workflows run on a release event') -and $r.Output -match [regex]::Escape('gh api -X DELETE repos/NCodeGroup/releaseAssetsImmutable/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'security: immutable releases already on beside a workflow on a release event stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: immutable releases: already set') -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, and these workflows run on a release event') -and $r.Output -match [regex]::Escape('gh api -X DELETE repos/NCodeGroup/releaseAssetsImmutable/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'releaseAssetsImmutable', '-WhatIf')
-    Check 'security: the notice about immutable releases is printed with -WhatIf too' ($r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, but these workflows run on a release event')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'security: the notice about immutable releases is printed with -WhatIf too' ($r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, and these workflows run on a release event')) "$($r.Changes -join '|') $($r.Output)"
+
+    # Ones a workflow contradicts are turned off (ADR-0930): the line names the workflows, and stands for the state.
+    $offLabel = 'immutable releases turned off, since these workflows upload files to a published release, which an immutable release refuses: .github/workflows/attach.yml'
+    foreach ($case in @(
+            @{ Name = 'rrUploadAfterPublish'; State = 'set'; Sends = $true; Says = 'an upload after the release is published turns them off' }
+            @{ Name = 'rrPublishedThenUpload'; State = 'set'; Sends = $true; Says = 'an upload to a release created without --draft turns them off' }
+            @{ Name = 'releaseActionOnRelease'; State = 'set'; Sends = $true; Says = 'an upload action a release event starts, in a CRLF file, turns them off' }
+            @{ Name = 'rrUploadBehindIf'; State = 'set'; Sends = $true; Says = 'an upload a condition runs turns them off' }
+            @{ Name = 'releaseUploadRefused'; State = 'not available (HTTP 409: Stand-in refused immutable-releases)'; Sends = $true; Says = 'a refused turn-off is reported and the run goes on' }
+            @{ Name = 'releaseUploadEnforced'; State = 'not available (the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings)'; Sends = $false; Says = 'ones the organization enforces are named and nothing is sent' })) {
+        $deletes = "api -X DELETE repos/NCodeGroup/$($case.Name)/immutable-releases"
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "mutable releases: $($case.Name): $($case.Says)" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): ${offLabel}: $($case.State)") -and ($r.Changes -contains $deletes) -eq $case.Sends -and -not $r.Output.Contains("$($case.Name): immutable releases: ") -and -not $r.Output.Contains('notice: immutable releases') -and $r.Output.Contains("$($case.Name): allow auto-merge: ")) "$($r.Changes -join '|') $($r.Output)"
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-WhatIf')
+        $state = if ($case.Sends) { 'would set' } else { $case.State }
+        Check "mutable releases: $($case.Name) -WhatIf sends nothing and says what a run would do" ($r.Changes.Count -eq 0 -and $r.Output.Contains("$($case.Name): ${offLabel}: $state")) "$($r.Changes -join '|') $($r.Output)"
+    }
+    foreach ($name in 'releaseActionImmutable', 'rrDraftNeverPublished', 'rrDraftContinued', 'rrDraftShortFlag', 'rrDraftCreatedIfMissing', 'rrUploadInStepName', 'rrDraftFromArray', 'rrDraftFromVariable', 'rrDraftFromWord') {
+        $r = Invoke-Baseline @('-Repo', $name)
+        Check "mutable releases: $name, whose upload may go to a draft, keeps immutable releases, with the notice" (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("${name}: immutable releases: already set") -and $r.Output.Contains("${name}: notice: immutable releases are on, and these workflows") -and $r.Output.Contains("gh api -X DELETE repos/NCodeGroup/$name/immutable-releases")) "$($r.Changes -join '|') $($r.Output)"
+    }
 
     $r = Invoke-Baseline @('-Repo', 'immutableUnreadable')
     Check 'security: immutable releases already on beside a workflow that can''t be read say so, and the run still succeeds' ($r.ExitCode -eq 0 -and $r.Output -match [regex]::Escape("immutableUnreadable: couldn't read the workflows to check them against its immutable releases (couldn't read .github/workflows/big.yml")) "$($r.ExitCode) $($r.Output)"
@@ -2085,7 +2249,8 @@ try {
     }
 
     # 7g. -OrganizationPolicy also reads the organization's code security configurations and reports the ones that refuse
-    # the turn-off of CodeQL's default setup; it writes nothing for them and never changes the exit code.
+    # the turn-off of CodeQL's default setup; without -AllowAdvancedSetup it writes nothing for them and never changes
+    # the exit code.
     $scanPrefix = 'organization orgScanning: code security configurations: '
     $scanLine = "${scanPrefix}'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
     $base = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
@@ -2100,9 +2265,61 @@ try {
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanningNotJson')
     Check 'org code scanning: an answer that is not JSON is reported, leaves the exit code and writes nothing for it' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningNotJson: code security configurations: not available (an answer that is not JSON)') -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and -not @($r.Bodies | Where-Object { $_.path -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanningMany')
-    Check 'org code scanning: an answer of 100 configurations says it read the first 100 and that any beyond them aren''t named' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningMany: code security configurations: read the first 100 configurations; any beyond them aren''t named')) $r.Output
+    $reads = @(Get-Content -LiteralPath $calls | Where-Object { $_ -match 'code-security/configurations' })
+    Check 'org code scanning: 100 configurations, a full page with no next one, are read with one call' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningMany: code security configurations: none enables') -and $reads.Count -eq 1 -and $reads[0].EndsWith('?per_page=100')) "$($reads -join ' | ') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvancedPages')
+    $reads = @(Get-Content -LiteralPath $calls | Where-Object { $_ -match 'code-security/configurations' } | ForEach-Object { $_ -replace '^.*configurations', '' })
+    Check 'org code scanning: every page is read by the cursor the answer before it gives, and a configuration on the last page is named' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains("organization orgAdvancedPages: code security configurations: 'Everything' enables") -and ($reads -join ' ') -ceq '?per_page=100 ?per_page=100&after=cursor%3A100%3D ?per_page=100&after=cursor%3A200%3D') "$($reads -join ' | ') $($r.Output)"
+    foreach ($case in @(
+            @{ Name = 'orgAdvancedPageRefused'; Why = 'HTTP 502: Stand-in refused the next page' }
+            @{ Name = 'orgAdvancedNoCursor'; Why = 'the answer names a next page without its cursor' }
+            @{ Name = 'orgScanningObject'; Why = 'the answer is not a list' })) {
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Name)
+        Check "org code scanning: $($case.Name), whose list can't be read whole, is reported as not available and names no configuration" ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains("organization $($case.Name): code security configurations: not available ($($case.Why)); run it as") -and -not $r.Output.Contains("'Everything' enables")) $r.Output
+    }
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanning', '-WhatIf')
     Check 'org code scanning: -WhatIf prints the same line and writes nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains($scanLine) -and $r.Changes.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+
+    # With -AllowAdvancedSetup, the run also has each configuration the organization owns allow advanced setup
+    # (ADR-0931). Body is what it sends, or $null for nothing; Line follows the label; Exit is the exit code. Named is
+    # what the report says of the configurations where nothing is sent.
+    $everythingNamed = "'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
+    $noneNamed = "none enables CodeQL's default setup without allowing advanced setup"
+    $kept = '{"allow_advanced":true,"other":"kept"}'
+    $denied = '; run it as an administrator or security manager of the organization, with a token that has the write:org scope'
+    foreach ($case in @(
+            @{ Name = 'orgAdvanced'; Body = $kept; Line = 'set'; Exit = 0; Says = 'is set, keeping its other options' }
+            @{ Name = 'orgAdvancedPages'; Body = $kept; Line = 'set'; Exit = 0; Says = 'after two full pages is set' }
+            @{ Name = 'orgAdvancedNoOptions'; Body = '{"allow_advanced":true}'; Line = 'set'; Exit = 0; Says = 'without options is set' }
+            @{ Name = 'orgAdvancedAlready'; Body = $null; Line = $null; Exit = 0; Named = $noneNamed; Says = 'that allows it already gets no write' }
+            @{ Name = 'orgAdvancedGlobal'; Body = $null; Line = $null; Exit = 0; Named = $everythingNamed; Says = 'of GitHub''s own is named and not written' }
+            @{ Name = 'orgAdvancedEnterprise'; Body = $null; Line = $null; Exit = 0; Named = $everythingNamed; Says = 'of an enterprise is named and not written' }
+            @{ Name = 'orgAdvanced204'; Body = $kept; Line = 'set'; Exit = 0; Says = 'GitHub answers with 204 is read again and set' }
+            @{ Name = 'orgAdvanced400'; Body = $kept; Line = "not available (HTTP 400: Stand-in refused )$denied"; Exit = 1; Says = 'refused with 400 fails the run' }
+            @{ Name = 'orgAdvanced403'; Body = $kept; Line = "not available (HTTP 403: Stand-in refused )$denied"; Exit = 1; Says = 'refused with 403 names the scope and fails the run' }
+            @{ Name = 'orgAdvanced409'; Body = $kept; Line = 'not available (HTTP 409: Stand-in refused ); GitHub is still at other configuration work: try again later'; Exit = 1; Says = 'refused with 409 says to try again later and fails the run' }
+            @{ Name = 'orgAdvancedSetupChanged'; Body = $kept; Line = "FAILED: the update also changed code_scanning_default_setup from 'enabled' to 'not_set'; set it back in the organization's settings"; Exit = 1; Says = 'whose default setup changed fails the run, naming it' }
+            @{ Name = 'orgAdvancedEnforcementChanged'; Body = $kept; Line = "FAILED: the update also changed enforcement from 'enforced' to 'unenforced'; set it back in the organization's settings"; Exit = 1; Says = 'whose enforcement changed fails the run, naming it' }
+            @{ Name = 'orgAdvancedIgnored'; Body = $kept; Line = "not available (GitHub took the change and the configuration still doesn't allow it)"; Exit = 1; Says = 'that still doesn''t allow it fails the run' }
+            @{ Name = 'orgAdvancedReadFails'; Body = $kept; Line = "sent, but couldn't read the configuration again to check it (HTTP 502: Stand-in refused to read it)"; Exit = 1; Says = 'that can''t be read again fails the run' }
+            @{ Name = 'orgAdvancedReadNotJson'; Body = $kept; Line = "sent, but couldn't read the configuration again to check it (an answer that is not JSON)"; Exit = 1; Says = 'read again as no JSON fails the run' })) {
+        $label = "organization $($case.Name): advanced setup allowed in the code security configuration 'Everything': "
+        $configPath = "orgs/$($case.Name)/code-security/configurations/7"
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $case.Name)
+        $sent = @($r.Bodies | Where-Object { $_.path -match 'code-security' })
+        $body = if ($sent.Count) { $o = [ordered]@{}; foreach ($p in @($sent[0].body.code_scanning_options.PSObject.Properties | Sort-Object Name)) { $o[$p.Name] = $p.Value }; ConvertTo-Json -Compress -InputObject $o }
+        $sentRight = if ($case.Body) { $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].path -eq $configPath -and @($sent[0].body.PSObject.Properties).Count -eq 1 -and $body -ceq $case.Body } else { $sent.Count -eq 0 }
+        $said = if ($case.Line) { $r.Output.Contains("${label}$($case.Line)") } else { -not $r.Output.Contains($label) -and $r.Output.Contains("organization $($case.Name): code security configurations: $($case.Named)") }
+        Check "advanced setup: $($case.Name), a configuration $($case.Says)" ($r.ExitCode -eq $case.Exit -and $sentRight -and $said -and $r.Output.Contains("organization $($case.Name): hardening: ")) "exit=$($r.ExitCode) body=$body $($r.Changes -join '|') $($r.Output)"
+    }
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', 'orgAdvanced', '-WhatIf')
+    Check 'advanced setup: -WhatIf says would set and writes nothing' ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $r.Output.Contains("organization orgAdvanced: advanced setup allowed in the code security configuration 'Everything': would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvanced')
+    Check 'advanced setup: without the switch the configuration is named with the command, and not written' ($r.ExitCode -eq 0 -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner orgAdvanced')) "$($r.Changes -join '|') $($r.Output)"
+    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson', 'orgAdvancedPageRefused', 'orgAdvancedNoCursor') {
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $name)
+        Check "advanced setup: $name, whose configurations can't be read, fails the run with the switch and writes to none" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization ${name}: code security configurations: not available (") -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
+    }
 
     # 7h. -OrganizationPolicy last reports the organization's hardening (ADR-0052): each control on, off or not readable,
     # writing nothing for it and never changing the exit code.
@@ -2216,6 +2433,10 @@ try {
     Check 'params: -RequireChecks auto takes no job names' ($r.ExitCode -ne 0 -and $r.Changes.Count -eq 0 -and $r.Output -match 'pass auto alone') $r.Output
     $r = Invoke-Baseline @('-Repo', 'fresh', '-Owner', 'someone')
     Check 'params: -Owner picks the owner of the repository' (($r.Changes -join '|') -like '*BODY POST repos/someone/fresh/rulesets*') ($r.Changes -join '|')
+    foreach ($with in @('-Repo', 'fresh'), @('-All')) {
+        $r = Invoke-Baseline (@('-AllowAdvancedSetup') + $with)
+        Check "params: -AllowAdvancedSetup is refused with $($with[0]), without -OrganizationPolicy" ($r.ExitCode -ne 0 -and $r.Changes.Count -eq 0 -and $r.Output -match 'pass it with -OrganizationPolicy') $r.Output
+    }
     foreach ($extra in @('-Repo', 'fresh'), @('-All'), @('-RequireChecks', 'auto'), @('-SkipImmutableReleases')) {
         $r = Invoke-Baseline (@('-OrganizationPolicy') + $extra)
         Check "params: -OrganizationPolicy takes no $($extra[0])" ($r.ExitCode -ne 0 -and $r.Changes.Count -eq 0 -and $r.Output -match 'sets the organization.s policy alone') $r.Output
@@ -2370,14 +2591,27 @@ try {
     Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
 
     # A curated or open repository's own collaborators_only limit blocks the issues and comments its policy welcomes
-    # (the template's ADR-0052): the baseline lifts nothing, but prints a notice with the command that does, -WhatIf
-    # too; no limit, the organization's or another limit gets no notice, and a limit it can't read is reported. Line is
-    # the one line the case prints besides "left as it is", or $null for none.
+    # (ADR-0930): one that ends more than 31 days away, 744 hours, is lifted, and that line stands for the limit's
+    # state. A shorter one, or one without an end, gets a notice with the command, -WhatIf too; no limit, the
+    # organization's or another limit gets neither, and a limit it can't read is reported. <date> stands for a date.
+    $lifted = { param($policy, $why) "interaction limit collaborators_only (until <date>) lifted, since the contribution policy is $policy, ${why}: " }
+    $curatedLifted = & $lifted 'curated' 'which welcomes issues and comments'
+    foreach ($case in @(
+            @{ Name = 'cpCuratedLimited'; Line = "${curatedLifted}set"; WhatIf = "${curatedLifted}would set"; Says = 'has its own six-month limit lifted' }
+            @{ Name = 'cpOpenLimited'; Line = "$(& $lifted 'open' 'which takes outside contributions')set"; WhatIf = "$(& $lifted 'open' 'which takes outside contributions')would set"; Says = 'has its own limit that ends an hour past 31 days lifted' }
+            @{ Name = 'cpCuratedLimitRefused'; Line = "${curatedLifted}not available (HTTP 403: Stand-in refused interaction-limits)"; WhatIf = "${curatedLifted}would set"; Says = 'has a refused lift reported, and the run goes on' })) {
+        foreach ($whatIf in $false, $true) {
+            $r = Invoke-Baseline (@('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' }))
+            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match "^$($case.Name): (notice: the )?interaction limit" } | ForEach-Object { $_ -replace '\(until [0-9]{4}-[0-9]{2}-[0-9]{2}\)', '(until <date>)' })
+            $want = "$($case.Name): $(if ($whatIf) { $case.WhatIf } else { $case.Line })"
+            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says)$(if ($whatIf) { ', as -WhatIf says without a write' })" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -ceq $want -and ($r.Changes -contains "api -X DELETE $(& $limitPath $case.Name)") -ne $whatIf -and $r.Output.Contains("$($case.Name): pull request creation for ")) "$($limitLines -join ' | ') $($r.Changes -join '|') OUTPUT: $($r.Output)"
+        }
+    }
     $liftNotice = { param($name, $policy, $until) "${name}: notice: the interaction limit collaborators_only ($until) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/$name/interaction-limits" }
     foreach ($whatIf in $false, $true) {
         foreach ($case in @(
-                @{ Name = 'cpCuratedLimited'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedLimited' 'curated' 'until 2027-05-28'); Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
-                @{ Name = 'cpOpenLimited'; Policy = 'open'; Line = (& $liftNotice 'cpOpenLimited' 'open' 'until 2027-05-28'); Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
+                @{ Name = 'cpCuratedLimitedShort'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedLimitedShort' 'curated' 'until <date>'); Says = 'gets the notice for its own limit that ends an hour short of 31 days' }
+                @{ Name = 'cpOpenLimitedShort'; Policy = 'open'; Line = (& $liftNotice 'cpOpenLimitedShort' 'open' 'until <date>'); Says = 'gets the notice for its own limit that ends in a day' }
                 @{ Name = 'cpCuratedNoExpiry'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedNoExpiry' 'curated' 'with no expiry in the answer'); Says = 'with its own limit and no expires_at gets the notice, saying the answer gives no expiry' }
                 @{ Name = 'cpCurated'; Policy = 'curated'; Line = $null; Says = 'with no limit gets no notice' }
                 @{ Name = 'cpCuratedOrgLimit'; Policy = 'curated'; Line = $null; Says = 'with the organization''s limit gets no notice' }
@@ -2387,9 +2621,9 @@ try {
             $r = Invoke-Baseline (@('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' }))
             $why = if ($case.Policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
             $kept = "$($case.Name): interaction limit: left as it is (the contribution policy is $($case.Policy), $why)"
-            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith("$($case.Name): interaction limit") -or $_.StartsWith("$($case.Name): notice: the interaction limit") })
+            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith("$($case.Name): interaction limit") -or $_.StartsWith("$($case.Name): notice: the interaction limit") } | ForEach-Object { $_ -replace '\(until [0-9]{4}-[0-9]{2}-[0-9]{2}\)', '(until <date>)' })
             $want = @($kept) + @(if ($case.Line) { $case.Line })
-            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says), and writes no limit" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -eq ($want -join "`n") -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0) "$($limitLines -join ' | ') OUTPUT: $($r.Output)"
+            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says), and writes no limit" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -eq ($want -join "`n") -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and ($r.Changes -join '|') -notmatch 'interaction-limits(\||$)') "$($limitLines -join ' | ') OUTPUT: $($r.Output)"
         }
     }
 
@@ -2509,34 +2743,52 @@ try {
         Check "sign-off: $name, which isn't open, gets neither, even with sign-off.yml on its default branch" ((& $webSent $r $name).Count -eq 0 -and (& $rulesetSent $r $name).Count -eq 0 -and -not $r.Output.Contains($webLabel) -and -not $r.Output.Contains("'Check sign-off'")) "$($r.Changes -join '|') $($r.Output)"
     }
 
-    # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
-    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"'
-    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"'
-    $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
-    $stepLabels = 'issue creation restricted to collaborators: ', 'pull requests restricted to collaborators: ', 'open pull request limit: '
-    $stepsOf = { param($r, $name) @($stepLabels | Where-Object { $r.Output.Contains("${name}: $_") }) }
+    # Who may create issues and pull requests, and the limit on open pull requests (ADR-0929). Lines holds what follows
+    # the repository's name in each line about them, in order, and Writes the changes sent for them.
+    $issues = { param($who) "issue creation for ${who}: " }
+    $pulls = { param($who) "pull request creation for ${who}: " }
+    $cap = { param($most) "open pull request limit of $most, drafts included, for users without write access: " }
+    $closed = 'collaborators only'
+    $everyone = 'everyone'
+    $creationLines = { param($r, $name) @($r.Output -split '\r?\n' | Where-Object { $_ -match "^${name}: (issue creation|pull request creation|open pull request limit) " } | ForEach-Object { $_.Substring($name.Length + 2).TrimEnd() }) }
+    $creationWrites = { param($r, $name) @($r.Bodies | Where-Object { $_.path -eq "graphql $name" -or $_.path -eq "repos/NCodeGroup/$name/interaction-limits/pulls/creation-cap" -or ($_.path -eq "repos/NCodeGroup/$name" -and $_.body.pull_request_creation_policy) } | ForEach-Object {
+                if ($_.path -like 'graphql *') { "issues $($_.body.variables.policy)" } elseif ($_.path -like '*/creation-cap') { "$($_.method) cap $($_.body.enabled) $($_.body.max_open_pull_requests) $($_.body.include_drafts)" } else { "$($_.method) pulls $($_.body.pull_request_creation_policy)" } }) }
     foreach ($case in @(
-            @{ Name = 'cpMaintainers'; Steps = @($issueStep, $pullStep) }
-            @{ Name = 'cpCurated'; Steps = @($pullStep) }
-            @{ Name = 'cpOpen'; Steps = @($limitStep) })) {
-        foreach ($whatIf in $false, $true) {
-            $arguments = @('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' })
-            $r = Invoke-Baseline $arguments
-            $missing = @($case.Steps | Where-Object { -not $r.Output.Contains("$($case.Name): $_") })
-            $count = (& $stepsOf $r $case.Name).Count
-            Check "contribution settings with no API: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) prints its policy's steps, and only those" ($r.ExitCode -eq 0 -and $missing.Count -eq 0 -and $count -eq $case.Steps.Count -and $r.Output -notmatch 'collaborators: would set|pull request limit: would set') "missing: $($missing -join ' | ') $($r.Output)"
-        }
+            @{ Name = 'cpMaintainers'; Says = 'maintainers closes both'; Lines = "$(& $issues $closed)set", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'ccMaintainersSet'; Says = 'maintainers with both closed writes nothing'; Lines = "$(& $issues $closed)already set", "$(& $pulls $closed)already set"; Writes = @() }
+            @{ Name = 'cpMaintainersNoIssues'; Says = 'maintainers with its issues off needs no issue setting'; Lines = "$(& $issues $closed)not needed (the repository's issues are off)", "$(& $pulls $closed)set"; Writes = @('PATCH pulls collaborators_only') }
+            @{ Name = 'cpNoAnswer'; Says = 'a repository without a policy is closed as maintainers'; Lines = "$(& $issues $closed)set", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpNoFile'; Says = 'a repository without an answers file or a property is closed as maintainers'; Lines = "$(& $issues $closed)set", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpCurated'; Says = 'curated closes pull requests alone'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $closed)set"; Writes = @('PATCH pulls collaborators_only') }
+            @{ Name = 'ccCuratedClosed'; Says = 'curated opens issue creation again'; Lines = "$(& $issues $everyone)set", "$(& $pulls $closed)set"; Writes = 'issues ALL', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpOpen'; Says = 'open gets the limit alone where everyone creates both'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 2)set"; Writes = @('PATCH cap True 2 True') }
+            @{ Name = 'ccOpenClosed'; Says = 'open opens both again'; Lines = "$(& $issues $everyone)set", "$(& $pulls $everyone)set", "$(& $cap 2)set"; Writes = 'issues ALL', 'PATCH pulls all', 'PATCH cap True 2 True' }
+            @{ Name = 'ccOpenSet'; Says = 'open with a limit of two that counts drafts writes nothing'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 2)already set"; Writes = @() }
+            @{ Name = 'ccOpenStricter'; Says = 'open keeps a limit of one that counts drafts'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 1)already set"; Writes = @() }
+            @{ Name = 'ccOpenLooser'; Says = 'open lowers a limit of three'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 2)set"; Writes = @('PATCH cap True 2 True') }
+            @{ Name = 'ccOpenNoDrafts'; Says = 'open has a limit of one count drafts and keeps its number'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 1)set"; Writes = @('PATCH cap True 1 True') }
+            @{ Name = 'ccOpenUnread'; Says = 'a setting it can''t read is left alone, with the reason'; Lines = "$(& $issues $everyone)not available (couldn't read it: HTTP 502: Stand-in refused the query)", "$(& $pulls $everyone)not available (the repository's answer doesn't include it)", "$(& $cap 2)not available (couldn't read it: HTTP 403: Stand-in refused to read it)"; Writes = @() }
+            @{ Name = 'ccOpenOddAnswers'; Says = 'an answer without the policy or that isn''t JSON changes nothing'; Lines = "$(& $issues $everyone)not available (couldn't read it: the answer doesn't include it)", "$(& $pulls $everyone)already set", "$(& $cap 2)not available (couldn't read it: an answer that is not JSON)"; Writes = @() }
+            @{ Name = 'ccOpenEmptyCap'; Says = 'a GraphQL errors list or a limit without enabled changes nothing'; Lines = "$(& $issues $everyone)not available (couldn't read it: GraphQL: Stand-in has no access)", "$(& $pulls $everyone)already set", "$(& $cap 2)not available (couldn't read it: the answer doesn't include it)"; Writes = @() }
+            @{ Name = 'ccOpenRefused'; Says = 'a refusal of each is reported and the next one is tried'; Lines = "$(& $issues $everyone)not available (GraphQL: Stand-in has no access)", "$(& $pulls $everyone)not available (HTTP 422: Stand-in refused pull_request_creation_policy)", "$(& $cap 2)not available (HTTP 403: Stand-in refused interaction-limits/pulls/creation-cap)"; Writes = 'issues ALL', 'PATCH pulls all', 'PATCH cap True 2 True' }
+            @{ Name = 'ccMaintainersRefused'; Says = 'a mutation refused with a status is reported'; Lines = "$(& $issues $closed)not available (HTTP 502: Stand-in refused the query)", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'ccMaintainersStuck'; Says = 'a mutation whose answer still gives the old policy is not said to be set'; Lines = "$(& $issues $closed)not available (GitHub took the change and still answers 'ALL')", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpAnswersFailed'; Says = 'a policy that can''t be read leaves each as it is'; Lines = @(); Writes = @() })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        $lines = & $creationLines $r $case.Name
+        $writes = & $creationWrites $r $case.Name
+        Check "who may create: $($case.Name): $($case.Says)" ($r.ExitCode -eq 0 -and ($lines -join "`n") -ceq (@($case.Lines) -join "`n") -and ($writes -join '|') -ceq (@($case.Writes) -join '|')) "lines: $($lines -join ' | ') writes: $($writes -join ' | ') OUTPUT: $($r.Output)"
+        if (-not $case.Writes) { continue }
+        # -WhatIf says would set for each change a run sends, a refused one too, since only the change is refused.
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-WhatIf')
+        $lines = & $creationLines $r $case.Name
+        Check "who may create: $($case.Name) -WhatIf sends no change and says would set for each" ($r.ExitCode -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Changes.Count -eq 0 -and @($lines | Where-Object { $_.EndsWith(': would set') }).Count -eq @($case.Writes).Count) "$($r.Changes -join '|') $($r.Output)"
     }
-    $r = Invoke-Baseline @('-Repo', 'cpMaintainersNoIssues')
-    Check 'contribution settings with no API: maintainers with its issues off needs no issue step, and still gets the pull request step' ($r.Output.Contains("cpMaintainersNoIssues: issue creation restricted to collaborators: not needed (the repository's issues are off)") -and $r.Output.Contains("cpMaintainersNoIssues: $pullStep")) $r.Output
-    # A repository without a policy is enforced as maintainers (ADR-0052's fourth decision), so it gets maintainers'
-    # steps, and never the sign-off of an open one; one whose policy can't be read gets none of the steps.
+    # A repository without a policy never gets the sign-off of an open one.
     foreach ($name in 'cpNoAnswer', 'cpNoFile') {
         $r = Invoke-Baseline @('-Repo', $name)
-        Check "contribution settings with no API: $name, without a policy, gets maintainers' steps and no sign-off" ($r.ExitCode -eq 0 -and $r.Output.Contains("${name}: $issueStep") -and $r.Output.Contains("${name}: $pullStep") -and (& $stepsOf $r $name).Count -eq 2 -and -not $r.Output.Contains("${name}: $webLabel") -and (& $webSent $r $name).Count -eq 0 -and -not $r.Output.Contains("'Check sign-off'")) $r.Output
+        Check "contribution: $name, without a policy, gets no sign-off" ($r.ExitCode -eq 0 -and -not $r.Output.Contains("${name}: $webLabel") -and (& $webSent $r $name).Count -eq 0 -and -not $r.Output.Contains("'Check sign-off'")) $r.Output
     }
-    $r = Invoke-Baseline @('-Repo', 'cpAnswersFailed')
-    Check 'contribution settings with no API: a repository whose policy can''t be read gets none of the steps' ((& $stepsOf $r 'cpAnswersFailed').Count -eq 0) $r.Output
 
     # The organization's contribution-policy property.
     $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }
@@ -2588,21 +2840,15 @@ try {
     $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties', '-WhatIf')
     Check 'real run: -WhatIf says it would mirror an answer over an empty property list' ($r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: would set') -and $r.Bodies.Count -eq 0) $r.Output
 
-    $immutableNotice = 'notice: immutable releases are on, but these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: '
+    $immutableNotice = 'notice: immutable releases are on, and these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: '
     $r = Invoke-Baseline @('-Repo', 'rrDraftUpload')
     Check 'real run: brand''s publish.yml, which attaches files to a draft before publishing it, gets immutable releases' ($r.Changes -contains 'api -X PUT repos/NCodeGroup/rrDraftUpload/immutable-releases' -and $r.Output.Contains('rrDraftUpload: immutable releases: set')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'rrDraftUploadImmutable')
     Check 'real run: brand''s publish.yml gets no notice where immutable releases are on' ($r.Output.Contains('rrDraftUploadImmutable: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadImmutable: notice: immutable releases')) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrDraftUploadCrlf')
     Check 'real run: brand''s publish.yml with CRLF line endings gets no notice either' ($r.Output.Contains('rrDraftUploadCrlf: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadCrlf: notice: immutable releases')) $r.Output
-    $r = Invoke-Baseline @('-Repo', 'rrUploadAfterPublish')
-    Check 'real run: an upload after the release is published still gets the notice' ($r.Output.Contains("rrUploadAfterPublish: $immutableNotice.github/workflows/attach.yml")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrDraftOnPublished')
     Check 'real run: a release: published trigger still gets the notice, even in the draft order' ($r.Output.Contains("rrDraftOnPublished: $immutableNotice.github/workflows/publish.yml")) $r.Output
-    foreach ($case in @(@{ Name = 'rrDraftNeverPublished'; Says = 'a draft that is never published' }, @{ Name = 'rrPublishedThenUpload'; Says = 'an upload to a release created without --draft' })) {
-        $r = Invoke-Baseline @('-Repo', $case.Name)
-        Check "real run: $($case.Says) still gets the notice" ($r.Output.Contains("$($case.Name): $immutableNotice.github/workflows/attach.yml")) $r.Output
-    }
   }
 
   if (Test-Part 'private') {
@@ -2929,6 +3175,24 @@ try {
     $r2 = Invoke-Baseline @('-Repo', 'mfGroup', '-Merge', 'auto')
     Check 'manifest: merge: person without a merge queue, or a workflow that runs on merge_group, gets no merge_group notice' ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and $r2.Output.Contains('mfGroup: required checks from its .copier-answers.yml:') -and -not $r1.Output.Contains('runs on merge_group') -and -not $r2.Output.Contains('runs on merge_group')) "$($r1.Output) $($r2.Output)"
 
+    # A repository not made from the template (ADR-0932).
+    $r = Invoke-Baseline @('-Repo', 'mfOwnAnswers')
+    $required = @($r.Body.rules | Where-Object type -eq 'required_status_checks' | ForEach-Object { $_.parameters.required_status_checks.context })
+    Check 'manifest: answers with neither _src_path nor stack require only the check they name, and wait for no job of the template' ($r.ExitCode -eq 0 -and ($required -join '|') -ceq 'test' -and $r.Output.Contains('mfOwnAnswers: required checks from its .copier-answers.yml: test') -and -not $r.Output.Contains('Markdown checks') -and $r.Output.Contains('mfOwnAnswers: contribution policy: maintainers (from its .copier-answers.yml)')) "$($required -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfOwnAnswersRuled')
+    $required = @($r.Body.rules | Where-Object type -eq 'required_status_checks' | ForEach-Object { $_.parameters.required_status_checks.context })
+    Check 'manifest: such answers keep a required check a workflow still names beside the one they name' (($required -join '|') -ceq 'build-and-test|test') "$($required -join '|') $($r.Output)"
+    foreach ($case in @(
+            @{ Text = $ownAnswers; Wants = 'test'; Says = 'neither _src_path nor stack imply only the named check' }
+            @{ Text = $ownAnswers.Replace("`n", "`r`n"); Wants = 'test'; Says = 'neither, in a CRLF file, imply only the named check' }
+            @{ Text = "contributions: open`ncontainer_dockerfile: Dockerfile`nhelm_chart: charts/a`ne2e_check: E2E`n"; Wants = 'E2E'; Says = 'neither imply no job of the template, and the e2e_check answer''s check' }
+            @{ Text = "contributions: maintainers`n"; Wants = ''; Says = 'neither and no named check imply none' }
+            @{ Text = "_src_path: gh:NCodeGroup/project-template`n$ownAnswers"; Wants = 'build-and-test|Markdown checks|Dependency review|test'; Says = '_src_path alone keep the template''s jobs' }
+            @{ Text = "stack: python`n$ownAnswers"; Wants = 'build-and-test|Markdown checks|Dependency review|test'; Says = 'stack alone keep the template''s jobs' })) {
+        $got = @(Get-RequiredContexts $case.Text) -join '|'
+        Check "manifest: answers with $($case.Says)" ($got -ceq $case.Wants) $got
+    }
+
     # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0903).
     $r = Invoke-Baseline @('-Repo', 'mfMutable')
     Check 'manifest: the mutable_releases answer leaves immutable releases off, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutable: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
@@ -2937,7 +3201,12 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mfNew')
     Check 'manifest: answers without mutable_releases get immutable releases' (($r.Changes -join '|') -match 'immutable-releases') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableOn')
-    Check 'manifest: immutable releases already on beside the mutable_releases answer stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutableOn: immutable releases: already set') -and $r.Output.Contains('mfMutableOn: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true') -and $r.Output.Contains('gh api -X DELETE repos/NCodeGroup/mfMutableOn/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
+    $mutableOff = 'immutable releases turned off, since its .copier-answers.yml answers mutable_releases: true: '
+    Check 'manifest: immutable releases already on beside the mutable_releases answer are turned off' ($r.ExitCode -eq 0 -and $r.Changes -contains 'api -X DELETE repos/NCodeGroup/mfMutableOn/immutable-releases' -and $r.Output.Contains("mfMutableOn: ${mutableOff}set") -and -not $r.Output.Contains('mfMutableOn: immutable releases: ')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOn', '-WhatIf')
+    Check 'manifest: -WhatIf says it would turn immutable releases off for the mutable_releases answer, and sends nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("mfMutableOn: ${mutableOff}would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOnBadWorkflow')
+    Check 'manifest: the mutable_releases answer turns immutable releases off beside a workflow that can''t be read' ($r.Changes -contains 'api -X DELETE repos/NCodeGroup/mfMutableOnBadWorkflow/immutable-releases' -and $r.Output.Contains("mfMutableOnBadWorkflow: ${mutableOff}set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableUnreadable')
     Check 'manifest: answers that can''t be read leave immutable releases off, and say why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("mfMutableUnreadable: immutable releases: not available (couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it)")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableOnUnreadable')

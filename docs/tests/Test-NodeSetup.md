@@ -19,6 +19,7 @@
     - Both report an empty `.node-version`
     - `use-node.sh` reports a missing `.node-version`, also under `set -eo pipefail`
     - The bash checks run under `-eo pipefail`, as GitHub Actions does, so a refusal still prints its message
+    - In zsh, which sets no `BASH_SOURCE`, `use-node.sh` still finds the `.node-version` beside its own folder from any current folder, selects its release and leaves no variable behind; without `zsh`, as on Windows, those checks are skipped
   - `install-nvs.sh`:
     - It parses as bash and does nothing when the nvs home has `nvs.sh`
     - It refuses an nvs home that exists without it, and leaves it alone

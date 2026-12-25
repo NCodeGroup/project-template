@@ -349,6 +349,69 @@ foreach ($suite in $snapshotSuites) {
     Check "suites: $($suite.Name) keeps Copier's mirrors in its work folder, not the user's cache" (($suite.Text.Contains($cacheSet) -and $suite.Text.Contains($cacheRestore)) -or $suite.Text.Contains($renderCache))
 }
 
+# Every script that commits or tags in a fixture runs through Invoke-Unsigned.ps1, so a user whose Git config signs both
+# can run it. This suite only names such scripts, and the helpers run inside the suites that call them.
+$unsignedLine = "if (-not `$env:TEST_GIT_UNSIGNED) { & (Join-Path `$PSScriptRoot '{0}Invoke-Unsigned.ps1') `$PSCommandPath `$PSBoundParameters; exit `$LASTEXITCODE }"
+$committing = 'Invoke-Git|\bgit [^''"\r\n]*\bcommit |(?:New-TemplateSnapshot|AdoptionFixtures|Fixture|New-Project)\.ps1'''
+$signers = @(foreach ($folder in @{ Path = '.'; Up = '' }, @{ Path = 'e2e'; Up = '../' }, @{ Path = 'evals'; Up = '../' }) {
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot $folder.Path) -File -Filter '*.ps1') {
+            if ($file.Name -in 'Test-InvokeAllTests.ps1', 'New-TemplateSnapshot.ps1', 'AdoptionFixtures.ps1', 'Fixture.ps1', 'Evals.ps1') { continue }
+            $text = [IO.File]::ReadAllText($file.FullName)
+            if ($text -match $committing) { [pscustomobject]@{ Name = $file.Name; Text = $text; Line = $unsignedLine.Replace('{0}', $folder.Up) } }
+        }
+    })
+Check 'signing: finds the scripts that commit or tag in a fixture' (-not @('Test-PlanState.ps1', 'Test-RunIssues.ps1', 'Invoke-Evals.ps1' | Where-Object { $signers.Name -notcontains $_ }).Count) ($signers.Name -join ', ')
+$m = @($signers | Where-Object { -not $_.Text.Contains($_.Line) } | ForEach-Object Name)
+Check 'signing: every script that commits or tags in a fixture runs through Invoke-Unsigned.ps1' (-not $m.Count) ($m -join ', ')
+
+# The fixture suite commits and tags under a config whose signing always fails, with a GIT_CONFIG_COUNT of its own.
+$signing = Join-Path $Work 'signing'
+New-Fixture $signing @{
+    'Test-Signing.ps1' = "param([string]`$Name, [switch]`$Throw, [switch]`$Keep)`n`$ErrorActionPreference = 'Stop'`n$($unsignedLine.Replace('{0}', ''))`n" + @'
+$env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'core.autocrlf'; $env:GIT_CONFIG_VALUE_0 = 'false'
+if ($Throw) { throw 'boom' }
+if ($Keep) { function global:Remove-Item { } }
+$repo = Join-Path $PSScriptRoot $Name
+& git init -q $repo
+& git -C $repo commit -q --allow-empty -m Start 2>&1 | Out-Null
+"commit: $LASTEXITCODE"
+& git -C $repo tag v0.1.0 2>&1 | Out-Null
+"tag: $LASTEXITCODE"
+& git -C $repo tag -a v0.2.0 -m v0.2.0 2>&1 | Out-Null
+"annotated: $LASTEXITCODE"
+"user: $(& git -C $repo config user.name)"
+exit 3
+'@
+}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') -Destination $signing
+$signConfig = Join-Path $signing 'signing.gitconfig'
+[IO.File]::WriteAllText($signConfig, "[user]`n`tname = Signer`n`temail = signer@example.invalid`n[commit]`n`tgpgSign = true`n[tag]`n`tgpgSign = true`n[gpg]`n`tprogram = no-such-gpg`n")
+# Runs the fixture suite with & in one session, as a user does at a prompt, then prints what the session has left.
+function Invoke-Signing([string]$Arguments, [string]$Unsigned) {
+    $names = 'GIT_CONFIG_GLOBAL', 'TEST_GIT_UNSIGNED', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0'
+    $saved = @{}
+    foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, $null) }
+    try {
+        $env:GIT_CONFIG_GLOBAL = $signConfig
+        $env:TEST_GIT_UNSIGNED = $Unsigned
+        $script = (Join-Path $signing 'Test-Signing.ps1').Replace("'", "''")
+        @(& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' $Arguments } catch { `"threw: `$_`" }; `"exit: `$LASTEXITCODE`"; `"left: `$env:GIT_CONFIG_GLOBAL|`$env:TEST_GIT_UNSIGNED`"" 2>&1 | ForEach-Object { "$_" })
+    }
+    finally { foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
+}
+$signed = @(Invoke-Signing '-Name signed' '1')
+Check 'signing: without Invoke-Unsigned.ps1 the fixture''s commit and tag fail under a config that signs' ($signed.Count -eq 6 -and $signed[0] -cne 'commit: 0' -and $signed[1] -cne 'tag: 0') ($signed -join '; ')
+$unsigned = @(Invoke-Signing '-Name unsigned' '')
+Check 'signing: Invoke-Unsigned.ps1 runs a suite with its parameters, the user''s config and no signing, keeps its exit code and leaves the session''s config as it was' (($unsigned -join '; ') -ceq "commit: 0; tag: 0; annotated: 0; user: Signer; exit: 3; left: $signConfig|") ($unsigned -join '; ')
+$thrown = @(Invoke-Signing '-Name thrown -Throw' '')
+Check 'signing: a suite that stops with an error still stops, and leaves the session''s config as it was' (($thrown -contains 'threw: boom') -and ($thrown -ccontains "left: $signConfig|")) ($thrown -join '; ')
+
+# With a Remove-Item that deletes nothing, as when another process holds the file, the file stays and is named.
+$kept = @(Invoke-Signing '-Name kept -Keep' '')
+$keptConfig = [regex]::Match(($kept -join "`n"), "Couldn't delete the temporary Git config '([^']+)'").Groups[1].Value
+Check 'signing: a temporary Git config that can''t be deleted is named in a warning, and the exit code stays' ($keptConfig -and (Test-Path -LiteralPath $keptConfig) -and ($kept -ccontains 'exit: 3')) ($kept -join '; ')
+if ($keptConfig) { Remove-Item -LiteralPath $keptConfig -Force -ErrorAction SilentlyContinue }
+
 # tests/node/ci-timing.mjs times a CI run's jobs, which a change to the workflow's matrix is held to.
 if (Get-Command node -ErrorAction SilentlyContinue) {
     $timing = & node --test (Join-Path (Split-Path -Parent $PSScriptRoot) 'tests/node/ci-timing.test.mjs') 2>&1 | Out-String

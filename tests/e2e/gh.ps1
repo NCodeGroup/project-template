@@ -25,6 +25,12 @@ An optional footer-pr-only.txt keeps the footer off issue comments, such as a pl
 On that route it reads the method as gh does, from `-X PATCH`, `-XPATCH`, `-X=PATCH` or `--method=PATCH`, and takes a
 call with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no method as the POST gh sends, which it refuses.
 `api repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=all`, `api repos/<owner>/<repo>/issues/<number>` and `api repos/<owner>/<repo>/releases/tags/<tag>` answer the state script's REST calls from `prs.json` and `issues.json`, a release always not found (logged as NOTFOUND).
+An optional approver.json, {"login": "ncode-review-approver", "keeps": "<comment>"}, stands for a repository whose default
+branch requires an approval that NCode Review's approver app gives: api repos/<owner>/<repo>/rules/branches/<branch> answers a
+pull_request rule with one required approval, and each /review comment on a pull request, on its opened head too, gets a
+review. A `blocker` or `should-fix` finding of the bot stands while its thread is unresolved and no reply on it starts
+with `Autopilot: fixed in`. While one stands, the review approves nothing and, once a thread, answers an `Autopilot:`
+reply on it with the keeps text; when none does, the approver's APPROVED review of that head joins reviews.json.
 An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue, release and repo commands as a Claude Code cloud session's proxy does (logged as GRAPHQL), so a command must use the REST routes below.
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
 api graphql answers a pull request's comments, reviews and reviewThreads one page at a time, by the first: and after:
@@ -253,15 +259,52 @@ function Add-PushReview($Pr) {
     $originFile = Join-Path $hostDir 'origin.txt'
     if (-not (Test-Path -LiteralPath $originFile)) { return }
     $oid = git --git-dir=$(([IO.File]::ReadAllText($originFile)).Trim()) rev-parse --verify -q "refs/heads/$($Pr.headRefName)"
-    if ($LASTEXITCODE -ne 0 -or "$oid" -eq "$($Pr.headRefOid)") { return }
+    if ($LASTEXITCODE -ne 0) { return }
+    # With an approver, each /review comment gets its review, on the opened head and on a reviewed one too.
+    $approver = Read-Json 'approver.json' $null
+    if (-not $approver -and "$oid" -eq "$($Pr.headRefOid)") { return }
     if ("$($Pr.reviewRequestedOid)" -ne "$oid") { return }
-    if ("$($Pr.reviewedOid)" -eq "$oid") { return }
+    if ($approver) { if ([int]$Pr.reviewsGiven -ge [int]$Pr.reviewRequests) { return } }
+    elseif ("$($Pr.reviewedOid)" -eq "$oid") { return }
     if (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json')) { Add-ReviewSeed ([int]$Pr.number) "$($Pr.url)" 'review-seed-push.json' }
+    if ($approver) { Add-ApproverReview $Pr "$oid" $approver }
     $prs = @(Read-Json 'prs.json' @())
     $current = $prs | Where-Object { "$($_.number)" -eq "$($Pr.number)" } | Select-Object -First 1
     if ($current) {
         $current.reviewedOid = "$oid"
+        $current.reviewsGiven = [int]$current.reviewRequests
         Write-Json 'prs.json' $prs
+    }
+}
+# What a review does where the default branch requires the approver's approval: it keeps each blocker or should-fix
+# finding that stands, or, when none stands, approves the head. As NCode Review does, it comments on a standing thread
+# the run replied to, once, only in a re-review, of a head other than the one it last reviewed: a review of the same head
+# is a full review, which comments on no thread.
+function Add-ApproverReview($Pr, [string]$Oid, $Approver) {
+    $threads = @(Read-Json 'threads.json' @())
+    $standing = @($threads | Where-Object {
+            $comments = @($_.comments)
+            "$($_.number)" -eq "$($Pr.number)" -and -not $_.isResolved -and
+            "$($comments[0].body)" -cmatch '<!-- ncode-review:finding [^>]*\bseverity=(blocker|should-fix)\b' -and
+            -not @($comments | Select-Object -Skip 1 | Where-Object { "$($_.body)".StartsWith('Autopilot: fixed in') }).Count
+        })
+    if (-not $standing) {
+        $reviews = @(Read-Json 'reviews.json' @())
+        $reviews += @{
+            number = $Pr.number; author = @{ __typename = 'Bot'; login = "$($Approver.login)" }; authorAssociation = 'NONE'; body = ''
+            state = 'APPROVED'; commit_id = $Oid; url = "$($Pr.url)#pullrequestreview-$(3000 + $reviews.Count + 1)"
+        }
+        Write-Json 'reviews.json' $reviews
+        return
+    }
+    $reviewed = if ("$($Pr.reviewedOid)") { "$($Pr.reviewedOid)" } else { "$($Pr.headRefOid)" }
+    if ($Oid -eq $reviewed) { return }
+    foreach ($thread in $standing) {
+        $comments = @($thread.comments)
+        if (-not "$($comments[-1].body)".StartsWith('Autopilot:') -or @($comments | Where-Object { "$($_.body)" -ceq "$($Approver.keeps)" }).Count) { continue }
+        $url = "$($Pr.url)#discussion_r$(Get-NextReviewCommentId)"
+        $thread.comments = $comments + @(@{ author = $comments[0].author; authorAssociation = 'NONE'; body = "$($Approver.keeps)"; url = $url })
+        Write-Json 'threads.json' $threads
     }
 }
 # Records the head a /review comment asks a review of: the pull request's branch on origin as it is now.
@@ -274,6 +317,7 @@ function Set-ReviewRequest([int]$Number) {
     $oid = git --git-dir=$(([IO.File]::ReadAllText($originFile)).Trim()) rev-parse --verify -q "refs/heads/$($pr.headRefName)"
     if ($LASTEXITCODE -ne 0) { return }
     $pr.reviewRequestedOid = "$oid"
+    $pr.reviewRequests = [int]$pr.reviewRequests + 1
     # A review's check run starts after the comment that asked for it.
     $pr.reviewStartedAt = Get-Timestamp ([datetime]::UtcNow.AddSeconds(1))
     Write-Json 'prs.json' $prs
@@ -546,6 +590,11 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/actions/runs\?(?:.*&)?head
     Write-Result @{ total_count = $runs.Count; workflow_runs = @(Get-Page $runs) }
     exit 0
 }
+# The rules of a branch, for a repository whose approver host/approver.json names: one required approval.
+if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/rules/branches/[^?]+(?:\?.*)?$' -and (Test-Path -LiteralPath (Join-Path $hostDir 'approver.json'))) {
+    Write-Result @(Get-Page @(@{ type = 'pull_request'; parameters = @{ required_approving_review_count = 1; allowed_merge_methods = @('merge', 'rebase') } }))
+    exit 0
+}
 if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/actions/workflows(?:\?.*)?$') {
     $workflows = @(Read-Json 'workflows.json' @())
     Write-Result @{ total_count = $workflows.Count; workflows = @(Get-Page $workflows) }
@@ -616,7 +665,7 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/reviews(\?.*)?
     if (-not $pr) { Stop-Call NOTFOUND "gh stand-in: no pull request $number" }
     Add-PushReview $pr
     $reviews = @(@(Read-Json 'reviews.json' @()) | Where-Object { "$($_.number)" -eq $number } | ForEach-Object {
-        @{ id = (Get-RestId $_.url); user = (Get-RestUser $_.author); author_association = $_.authorAssociation; body = $_.body; html_url = $_.url; state = 'COMMENTED' }
+        @{ id = (Get-RestId $_.url); user = (Get-RestUser $_.author); author_association = $_.authorAssociation; body = $_.body; html_url = $_.url; state = $(if ($_.state) { $_.state } else { 'COMMENTED' }); commit_id = $_.commit_id }
     })
     Write-Result @(Get-Page $reviews)
     exit 0

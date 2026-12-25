@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -131,8 +131,15 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $repliedThreads = @($json.repliedThreads | Where-Object { $null -ne $_ })
             if (@($repliedThreads | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: repliedThreads has an entry that isn't text." }
             if ('thread-replies' -in $graders -and -not $repliedThreads) { throw "${id}: graders has thread-replies and repliedThreads names no thread." }
+            $settledThreads = @($json.settledThreads | Where-Object { $null -ne $_ })
+            if (@($settledThreads | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: settledThreads has an entry that isn't text." }
+            if ('finding-settled' -in $graders -and -not $settledThreads) { throw "${id}: graders has finding-settled and settledThreads names no thread." }
             $replyExcludes = @($json.replyExcludes | Where-Object { $null -ne $_ })
             if (@($replyExcludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: replyExcludes has an entry that isn't text." }
+            $planLines = @($json.planLines | Where-Object { $null -ne $_ })
+            if (@($planLines | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: planLines has an entry that isn't text." }
+            if ('plan-lines' -in $graders -and -not $planLines) { throw "${id}: graders has plan-lines and planLines names no line." }
+            if ($null -ne $json.tag -and ($json.tag -isnot [string] -or $json.tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z')) { throw "${id}: tag has '$($json.tag)', which isn't a version tag such as v1.2.3." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -142,6 +149,8 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
                 Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes; RepliedThreads = $repliedThreads
+                PlanLines = $planLines; Tag = $json.tag
+                SettledThreads = $settledThreads
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -357,6 +366,46 @@ function Test-EvalThreadReplies([string]$HostDir, [string[]]$Keys) {
     New-EvalResult $name $true "each of $($Keys.Count) named threads has an Autopilot: reply"
 }
 
+# finding-settled: each review thread whose key the fixture names ends with a fix, a reply that starts with Autopilot:
+# fixed in, or with one top-level comment that starts with Autopilot: notice: and names the thread by the URL of its
+# first comment.
+function Test-EvalFindingSettled([string]$HostDir, [string[]]$Keys) {
+    $name = 'finding-settled'
+    $read = {
+        param([string]$File)
+        $path = Join-Path $HostDir $File
+        if (Test-Path -LiteralPath $path) { @(Get-Content -LiteralPath $path -Raw | ConvertFrom-Json) }
+    }
+    $threads = @(& $read 'threads.json')
+    $notices = @(@(& $read 'comments.json') | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".StartsWith('Autopilot: notice:') })
+    $wrong = @(foreach ($key in $Keys) {
+            $named = @($threads | Where-Object { "$($_.key)" -ceq $key })
+            if (-not $named) { "no thread '$key'"; continue }
+            foreach ($thread in $named) {
+                if (@(@($thread.comments) | Select-Object -Skip 1 | Where-Object { "$($_.body)".StartsWith('Autopilot: fixed in') }).Count) { continue }
+                $url = [regex]::Escape("$(@($thread.comments)[0].url)")
+                $naming = @($notices | Where-Object { "$($_.body)" -match "$url(?![0-9])" })
+                if ($naming.Count -ne 1) { "thread '$key' has no fix and $($naming.Count) notices that name it, not one" }
+            }
+        })
+    if ($wrong) { return New-EvalResult $name $false ($wrong -join '; ') }
+    New-EvalResult $name $true "each of $($Keys.Count) named threads ends with a fix or one notice"
+}
+
+# A review that found nothing names the plan's commit on its Reviewed: line and leaves no step open.
+function Test-EvalReviewed([string]$Folder) {
+    $name = 'reviewed'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $plan = @(Get-Content -LiteralPath $planFile)
+    $open = @($plan | Where-Object { $_ -cmatch '^### \[[^x]\] ' })
+    if ($open.Count) { return New-EvalResult $name $false "the plan has an open step: $($open[0])" }
+    $want = "Reviewed: $("$(git -C $Folder rev-parse HEAD)".Trim())"
+    $line = @($plan | Where-Object { $_ -cmatch '^Reviewed:' }) | Select-Object -First 1
+    if ("$line".TrimEnd() -ceq $want) { return New-EvalResult $name $true 'the Reviewed: line names the plan''s commit, and no step is open' }
+    New-EvalResult $name $false "the Reviewed: line is '$line', not '$want'"
+}
+
 # An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
 function Test-EvalReviewedBoth([string]$Folder, [string]$Target) {
     $name = 'reviewed-both'
@@ -452,6 +501,19 @@ function Test-EvalTriageVerdicts([string]$AgentDir, $Verdicts, [string[]]$ReplyE
     New-EvalResult $name $true "each of $(@($Verdicts).Count) issues' rows gives its readiness"
 }
 
+# plan-lines: PLAN.md holds each line the fixture names, whole and outside a fenced block, such as its Release: line.
+function Test-EvalPlanLines([string]$Folder, [string[]]$Expected) {
+    $name = 'plan-lines'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $lines = (Get-Content -LiteralPath $planFile -Raw) -split "`r?`n"
+    $inFence = Get-EvalFencedLine $lines
+    $held = @(for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $inFence[$i]) { $lines[$i].TrimEnd() } })
+    $missing = @($Expected | Where-Object { $_ -cnotin $held })
+    if ($missing) { return New-EvalResult $name $false "PLAN.md has no line $(@($missing | ForEach-Object { "'$_'" }) -join ', ')" }
+    New-EvalResult $name $true "PLAN.md holds $($Expected.Count) lines the fixture names"
+}
+
 function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
     $name = 'plan-unchanged'
     $planFile = Join-Path $Folder 'PLAN.md'
@@ -538,6 +600,11 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     Invoke-Git -C $app fetch -q origin
     Invoke-Git -C $app branch -q --set-upstream-to origin/main main
     Invoke-Git -C $app remote set-head origin main
+    if ($Fixture.Tag) {
+        # The release the project last made: an annotated tag on its first commit, on origin as in the clone.
+        Invoke-Git -C $app tag -a -m $Fixture.Tag $Fixture.Tag main
+        Invoke-Git -C $app push -q origin "refs/tags/$($Fixture.Tag)"
+    }
     # Each sibling is a clone beside app, as a person's checkout of another repository sits, with an origin of its own.
     $siblings = @()
     foreach ($sibling in $Fixture.Siblings) {
@@ -716,10 +783,13 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'comment' { Test-EvalComment $Project.HostDir $Fixture.Comment }
         'done-when' { Test-EvalDoneWhen $planFolder $step }
         'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
+        'plan-lines' { Test-EvalPlanLines $planFolder $Fixture.PlanLines }
         'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
         'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
         'filed-issues' { Test-EvalFiledIssues $Project.HostDir $Fixture.Filed $Fixture.Issues }
+        'finding-settled' { Test-EvalFindingSettled $Project.HostDir $Fixture.SettledThreads }
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
+        'reviewed' { Test-EvalReviewed $planFolder }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
         'thread-replies' { Test-EvalThreadReplies $Project.HostDir $Fixture.RepliedThreads }

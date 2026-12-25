@@ -62,6 +62,11 @@ $answersFile = Join-Path $Path '.copier-answers.yml'
 if (-not (Test-Path -LiteralPath $answersFile -PathType Leaf)) {
     throw "$Path has no .copier-answers.yml, so it isn't adopted: see docs/adopt.md 1.2."
 }
+# Copier writes _src_path and the template always asks for stack, so a file with neither is one a repository not made
+# from the template, such as the template's own, wrote for the baseline alone (ADR-0932).
+if (-not (Select-String -LiteralPath $answersFile -Pattern '^(_src_path|stack):' -CaseSensitive -Quiet)) {
+    throw "$Path wasn't made from the template: its .copier-answers.yml has neither _src_path nor stack, so it holds answers for the baseline alone and there is no adoption to audit."
+}
 $pwsh = (Get-Process -Id $PID).Path
 $script:cache = @{}
 $timeoutMilliseconds = $TimeoutSeconds * 1000
@@ -306,7 +311,7 @@ $rows = @(
     @('1.1', 'A New Project'), @('1.2', 'An Existing Repository'), @('1.3', 'Node.js: nvs and the Prelude'),
     @('1.4', 'First Push and First Pull Request'),
     @('2.1', 'Run the Baseline'), @('2.2', 'When an Approval Is Required'), @('2.3', "CodeQL's Languages"),
-    @('2.4', 'Scorecard'), @('2.5', 'Contribution Settings Without an API'),
+    @('2.4', 'Scorecard'), @('2.5', 'Who May Create Issues and Pull Requests'),
     @('2.6', 'The Merge Gate'),
     @('3.1', 'How a Release Happens'), @('3.2', 'Signed Tags'), @('3.3', 'Immutable Releases'),
     @('4.1', 'Trusted Publishing on nuget.org'), @('4.2', 'The nuget Environment and NUGET_USER'),
@@ -518,10 +523,10 @@ $checks['1.3'] = {
 
 # Each setting the baseline's -WhatIf run would set, a mismatch between the contributions answer and the
 # contribution-policy property, the interaction limit or the fork approval policy among them, since the run reads each
-# (the template's ADR-0052); a curated or open repository's collaborators_only limit, which blocks what its policy
-# welcomes and the baseline never lifts; and a missing contributions answer, which the baseline enforces as
-# maintainers until one is recorded (ADR-0052, fourth decision); or a policy or interaction limit the run couldn't
-# read, as unreadable.
+# (the template's ADR-0052); a curated or open repository's collaborators_only limit that ends within 31 days, which
+# blocks what its policy welcomes and the baseline leaves to a person (ADR-0930); and a missing contributions answer,
+# which the baseline enforces as maintainers until one is recorded (ADR-0052, fourth decision); or a policy or
+# interaction limit the run couldn't read, as unreadable.
 $checks['2.1'] = {
     $parts = @()
     if (-not "$(Get-Answer 'contributions')".Trim()) {
@@ -539,15 +544,15 @@ $checks['2.1'] = {
     Join-Result (@($parts) + (New-Result 'done'))
 }
 
-# The contribution policy's settings no REST API reads (ADR-0052): the baseline prints each that the repository's
-# policy asks for as not readable, with its step, or as not needed. A setting only the repository's settings show is
-# unreadable, as for other rows a web page alone shows; one that isn't needed is done.
+# Who may create issues and pull requests, and the limit on open pull requests (ADR-0929): the baseline's -WhatIf run
+# prints a line for each that the repository's policy asks for. One that is already set, or not needed, is done, one it
+# would set is not done, and one GitHub didn't let it read is unreadable, with the reason.
 $checks['2.5'] = {
     $lines = @(Get-BaselineLines)
-    # The labels are the keys of $contributionSettings in Set-RepositoryBaseline.ps1, which this script runs rather than
-    # imports; a label changed there changes here too.
-    $labels = 'issue creation restricted to collaborators', 'pull requests restricted to collaborators', 'open pull request limit'
-    $pattern = ": ($(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')): (.+)\z"
+    # The labels are $issueCreationSetting, $pullCreationSetting and $pullCapSetting in Set-RepositoryBaseline.ps1,
+    # which this script runs rather than imports; a label changed there changes here too.
+    $labels = 'issue creation', 'pull request creation', 'open pull request limit'
+    $pattern = ": ((?:$(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')) [^:]+): (.+)\z"
     $steps = @($lines | Where-Object { $_ -match $pattern })
     if (-not $steps.Count) {
         # A repository without a policy is enforced as maintainers and gets maintainers' lines (ADR-0052's fourth
@@ -562,10 +567,9 @@ $checks['2.5'] = {
         $null = "$line" -match $pattern
         $label = $Matches[1]
         $state = $Matches[2].Trim()
-        if ($state.StartsWith('not needed')) { New-Result 'done' "${label}: $state" }
-        elseif ($state.StartsWith('not readable') -and $state.Contains('; ')) {
-            New-Result 'unreadable' "${label}: $($state.Substring($state.IndexOf('; ') + 2))"
-        }
+        if ($state -eq 'already set' -or $state.StartsWith('not needed')) { New-Result 'done' "${label}: $state" }
+        elseif ($state -eq 'would set') { New-Result 'not done' "${label}: $state" }
+        elseif ($state.StartsWith('not available')) { New-Result 'unreadable' "${label}: $state" }
         else { New-Result 'unreadable' "unknown $label state: $state" }
     })
     Join-Result $parts
@@ -585,7 +589,11 @@ $checks['2.6'] = {
     else { New-Result 'unreadable' $text }
 }
 
+# The baseline prints ': immutable releases: ' and its state, or, where the repository's own files contradict immutable
+# releases that are on, ': immutable releases turned off, since ' and what a run would do (ADR-0930).
 $checks['3.3'] = {
+    $off = Get-BaselineLines | Where-Object { $_ -match ': immutable releases turned off, since ' } | Select-Object -First 1
+    if ($off) { return New-Result 'not done' "$off" }
     $line = Get-BaselineLines | Where-Object { $_ -match ': immutable releases: (.+)\z' } | Select-Object -First 1
     if (-not $line) { return New-Result 'unreadable' 'the baseline printed no immutable releases line' }
     # Matches the line again to fill $Matches.

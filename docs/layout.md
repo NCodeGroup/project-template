@@ -36,6 +36,7 @@
   - Turns on its security settings, allows auto-merge and allows `pull_request_target` for the code-review workflows.
   - Does this for each repository or, with `-OrganizationPolicy`, a whole organization.
   - Reports the organization's two-factor requirement without changing it.
+  - With `-OrganizationPolicy -AllowAdvancedSetup`, has the organization's code security configurations allow CodeQL's advanced setup.
   - `-OrganizationPolicy` also reports:
     - The organization's hardening, each control on, off or not readable.
     - Each public repository without a contribution policy, a `SECURITY.md` or the baseline.
@@ -162,6 +163,7 @@
 - `tests/Test-KanbanBoard.ps1`: Test the Kanban board tool, `tools/kanban-board.mjs`
 - `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
 - `tests/Remove-TestWork.ps1`: Delete a passing run's own work folder, or say it couldn't
+- `tests/Invoke-Unsigned.ps1`: Run a test script with Git's signing turned off, whatever the user's Git config says, and leave that config as it was
 - `tests/New-WorkflowRender.ps1`: Render the `library` or the `deployable` project, the two that `test-template.yml`'s `workflows` job analyzes with CodeQL ([ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md))
 - `tests/New-TemplateSnapshot.ps1`: Build the tagged snapshot of the working tree that these render from and adopt from
   - Render from it:
@@ -204,6 +206,7 @@
     - `pnpm-workspace.yaml` holds back each version until it is three days old and fails the install on a dependency's build script.
     - `Test-Template.ps1` installs them with `pnpm install --frozen-lockfile` when `node_modules` doesn't match the lock file.
     - Dependabot moves them in a pull request.
+- `.copier-answers.yml`: This repository's own answers for `tools/Set-RepositoryBaseline.ps1`, its contribution policy and the one check its merge gate names; it has neither `_src_path` nor `stack`, since no Copier run writes it ([ADR-0932](../template/docs/decisions/project-template/0932-a-repository-not-made-from-the-template-answers-for-the-baseline-alone.md))
 - `.node-version`: The Node.js release this repository's own tooling and CI use, as in a project ([ADR-0200](../template/docs/decisions/project-template/0200-nodejs-comes-from-nvs-and-a-node-version-file.md))
 - `.github/workflows/test-template.yml`: Sets up the `.node-version` Node.js, installs pnpm with `pnpm/action-setup` at the version `tests/node/package.json` names and installs Copier at the version `tests/requirements.txt` pins, then runs every suite on Linux, each in a parallel job, longest first.
   - Runs `tests/Test-Template.ps1`, `tests/Test-TemplateDotnet.ps1`, `tests/Test-PlanState.ps1`, `tests/Test-Adoption.ps1`, `tests/Test-RepositoryBaseline.ps1`, `tests/Test-InvokeAllTests.ps1`, `tests/Test-UpdateRewrittenFiles.ps1`, `tests/Test-TemplateUpdate.ps1`, `tests/Test-ScriptAnalyzer.ps1` and `tests/Test-ProjectUpdate.ps1`.

@@ -24,7 +24,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `references/changelog-1.md`: whenever the text you follow refers you to The Changelog
 - `references/changelog-2.md`: whenever the text you follow refers you to The Changelog
 - `references/dependent-issues.md`: when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed
-- `references/issue-links.md`: when item 9 files a follow-up, and when item 12 reads the epic of the plan's first issue
+- `references/issue-links.md`: when item 9 files a follow-up or brings a filed one up to date, and when item 12 reads the epic of the plan's first issue
 - `references/board.md`: when item 6 moves an issue on the board
 - `references/template-feedback.md`: before your final reply
 
@@ -100,7 +100,7 @@ The text of this section is in `references/dependent-issues.md`: read that part 
 
 ## Issue Links
 
-The text of this section is in `references/issue-links.md`: read that part when item 9 files a follow-up, and when item 12 reads the epic of the plan's first issue.
+The text of this section is in `references/issue-links.md`: read that part when item 9 files a follow-up or brings a filed one up to date, and when item 12 reads the epic of the plan's first issue.
 
 ## The Board
 

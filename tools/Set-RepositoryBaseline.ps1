@@ -47,7 +47,9 @@
         release-provenance.yml, since an immutable release refuses a file attached after it is published, but not one
         that attaches files with gh release upload only to a draft it made with gh release create --draft and publishes
         after with gh release edit --draft=false, or where a workflow can't be read, or where the default branch's
-        .copier-answers.yml answers mutable_releases: true or can't be read; the line names the files;
+        .copier-answers.yml answers mutable_releases: true or can't be read; the line names the files. Where they are on
+        already, it turns them off where that answer is true, or a workflow uploads files to a published release, since
+        the repository's releases then fail (the template's ADR-0930);
       - sets the repository's fork pull request approval policy to first_time_contributors_new_to_github, so only
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
@@ -81,11 +83,13 @@
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
         it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
         set only where the answer shows none, and not available, with the reason, where it can't read it. An open or
-        curated repository's limit is left as it is, but where its own collaborators_only limit is in place, which
-        blocks the issues and comments the policy welcomes, it prints a notice with the command that lifts it, -WhatIf
-        too. A repository without a policy is closed: one whose answers file has no contributions answer, or one this
-        script doesn't know, and one with neither the file nor a property value it knows, is enforced as maintainers,
-        with the interaction limit and all_external_contributors, its property left as it is, and the line says why;
+        curated repository's own collaborators_only limit blocks the issues and comments the policy welcomes: it lifts
+        one that ends more than 31 days away, as one an earlier run set does, and prints a notice with the command that
+        lifts a shorter one, or one without an end in the answer, which a maintainer may have set against a spam wave
+        (the template's ADR-0930). Any other limit is left as it is. A repository without a policy is closed: one whose
+        answers file has no contributions answer, or one this script doesn't know, and one with neither the file nor a
+        property value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors,
+        its property left as it is, and the line says why;
         only an answer of open opens a repository. A repository whose answers file, or, without one, whose property,
         can't be read keeps its property and interaction limit as they are, takes the fork approval policy ADR-0039
         gives every repository, and the line says why;
@@ -95,12 +99,14 @@
         the "Protect main" ruleset, keeping the checks it has. Before the workflow is there the check is left out, since a
         required check that never reports blocks every merge; a repository protected by a ruleset of another name gets
         a line naming the job to add to it. A curated or maintainers repository gets neither;
-      - prints, for the policy's settings that no REST API reads or sets, that each is not readable and the step an
-        admin takes in the repository's settings: restricting issue creation to collaborators for maintainers (not
-        needed where the repository's issues are off), restricting pull requests to collaborators for curated and
-        maintainers, and for open, limiting open pull requests from users without write access to 2, exempting accounts
-        at least 90 days old and users with 1 merged pull request. A repository without a policy is enforced as
-        maintainers, so it gets maintainers' lines; one whose policy can't be read gets none of these lines;
+      - sets, for the policy, who may create issues and pull requests, and the limit on open pull requests, each read
+        first (the template's ADR-0929): collaborators only create issues in a maintainers repository and pull requests
+        in a curated or maintainers one, and everyone does elsewhere, since the policy then comes from the repository's
+        answer or property. Issue creation, which GitHub offers through GraphQL alone, is not needed where the
+        repository's issues are off. An open repository gets a limit of two open pull requests, drafts included, for a
+        user without write access: a limit that is on, counts drafts and allows two or fewer is left as it is, the run
+        never raises a stricter one, and it neither reads nor changes the list of users who are exempt. A repository
+        without a policy gets maintainers' settings, and one whose policy can't be read gets none of these lines;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -197,6 +203,10 @@
     or more are each one check, as given, so a job name that holds a comma is named among others: -RequireChecks
     'Test the baseline, the rulesets', 'build'.
 
+    A repository not made from the template, such as the template's own, answers for the baseline in a
+    .copier-answers.yml it writes itself, with neither _src_path nor stack: it implies only the checks its answers name,
+    and none of the jobs the template renders (the template's ADR-0932).
+
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
     name jobs that run on merge_group too: the run prints a notice that names each required check whose job no
@@ -234,12 +244,15 @@
 
     A repository that fails prints FAILED with the reason, and the run goes on with the next one, then exits 1.
 
-    -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; one already on
-    stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
-    event or uploads release assets, it prints a notice with the command that turns them off. A repository records the
-    same choice for itself with the mutable_releases answer in its .copier-answers.yml, which every run reads, so -Repo
-    alone applies it (the template's ADR-0903); where its releases are already immutable, the run prints a notice with
-    the command that turns them off.
+    -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; it doesn't turn
+    off ones already on. A repository records the same choice for itself with the mutable_releases answer in its
+    .copier-answers.yml, which every run reads, so -Repo alone applies it (the template's ADR-0903). With or without the
+    switch, a run turns immutable releases that are already on off where the repository contradicts them (the template's
+    ADR-0930): its answer is mutable_releases: true, or a workflow uploads files to a published release, with gh release
+    upload to one it didn't leave a draft, or with an upload action or the API on a release event. A workflow that only
+    runs on a release event, or whose upload may go to a draft, gets a notice with the command that turns them off
+    instead. An answer or a workflow it can't read changes nothing, and an organization that enforces immutable releases
+    is named, since no repository can turn them off there.
 
     -OrganizationPolicy, with -Owner alone, first sets the organization's fork pull request approval policy and its
     default workflow token to read-only with GitHub Actions not allowed to approve pull requests, where either is off
@@ -258,6 +271,14 @@
     organization's code security configurations and names each that enables CodeQL's default setup without allowing
     advanced setup, which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's
     ADR-0044), as a report that changes nothing and never fails the run.
+
+    -AllowAdvancedSetup, only with -OrganizationPolicy, also sets each of those configurations that the organization
+    owns to allow advanced setup (the template's ADR-0931): it sends the code scanning options it read with
+    allow_advanced on, and nothing else, then reads the configuration again and fails, naming the field, where its
+    default setup or its enforcement changed. GitHub's own and an enterprise's configurations are named and left alone.
+    With the switch, a read or a write GitHub refuses exits 1, and one it answers with HTTP 409, while other
+    configuration work runs, says to try again later; -WhatIf says would set. It needs an administrator or security
+    manager of the organization, with the write:org scope, which admin:org includes.
 
     Last, it reports the organization's hardening (the template's ADR-0052), each control as on, off or not readable
     with the reason, changing none and never failing the run, -WhatIf printing the same: two-factor authentication
@@ -304,6 +325,9 @@ param(
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization
     # owner runs it, with the admin:org scope, on GitHub Team or above.
     [switch]$OrganizationPolicy,
+    # Also sets each code security configuration of the organization that refuses the turn-off of CodeQL's default setup
+    # to allow advanced setup (the template's ADR-0931). Only with -OrganizationPolicy.
+    [switch]$AllowAdvancedSetup,
     # Leaves immutable releases off in each repository, for one whose releases get files after they are published. A
     # repository records the same with its mutable_releases answer instead, which every run reads.
     [switch]$SkipImmutableReleases,
@@ -324,6 +348,7 @@ if ($Repo -cmatch '^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+)\z') {
 }
 elseif ($Repo.Contains('/')) { throw "-Repo $Repo is not <owner>/<name>: an owner has only ASCII letters, digits and hyphens, and a name only ASCII letters, digits, '.', '_' and '-'." }
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
+if ($AllowAdvancedSetup -and -not $OrganizationPolicy) { throw '-AllowAdvancedSetup changes the organization''s code security configurations: pass it with -OrganizationPolicy.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
 if ($Merge -and -not $Repo) { throw '-Merge auto needs -Repo: it sets up one repository''s merge gate before its AGENTS.md says merge: auto.' }
@@ -635,8 +660,9 @@ function Read-MergeKey([string]$Name, $Info) {
     [pscustomobject]@{ Value = $value; Why = $null }
 }
 
-# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, the check its
-# e2e_check answer names and, once each, the checks its required_checks answer names (the template's ADR-0903).
+# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, none where the file
+# says it wasn't made from the template (ADR-0932), the check its e2e_check answer names and, once each, the checks its
+# required_checks answer names (the template's ADR-0903).
 # template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same
 # text.
 function Get-RequiredContexts([string]$AnswersText) {
@@ -645,11 +671,16 @@ function Get-RequiredContexts([string]$AnswersText) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)")
         if ($line.Success) { (($line.Groups[1].Value -replace '[ \t]*\r?\n[ \t]+', ' ') -replace '\s+#.*$', '').Trim().Trim('"', "'") }
     }
-    $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
-    if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
-    if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
-    if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
-    if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    $contexts = @()
+    # Copier writes _src_path and the template always asks for stack, so a file with neither is one a repository not
+    # made from the template wrote for the baseline, and the template renders no job for it (ADR-0932).
+    if ($AnswersText -cmatch '(?m)^(_src_path|stack):') {
+        $contexts += 'build-and-test', 'Markdown checks', 'Dependency review'
+        if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
+        if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+        if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
+        if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
     # A comma written twice, ,, is a comma in a check's name; each other comma separates two names.
@@ -722,7 +753,7 @@ function Set-RepositorySettings([string]$Name, $Info, $Merge, [string]$NoRuleset
     Set-AutoMerge $Name $Info $Merge -NoRulesets $NoRulesets
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
-    Write-ContributionSettingSteps $Name $Info $contribution.Policy
+    Set-ContributionSettings $Name $Info $contribution.Policy
     Set-EventPolicy $Name $Info
     Write-OrganizationTwoFactor $Name $Info
 }
@@ -870,7 +901,7 @@ function Write-CodeScanningNotice([string]$Name, $Ruleset) {
     Write-Host "${Name}: notice: CodeQL's default setup runs $suite, not the extended one the baseline uses, and this script doesn't switch a repository whose ruleset already has a code-scanning rule. To switch it by hand: gh api -X PATCH repos/$Owner/$Name/code-scanning/default-setup -f query_suite=extended. The extended suite can raise new alerts, and the ruleset's code-scanning rule may then block merges on them."
 }
 
-$defaultSetupHint = "Where the organization's security configuration sets code scanning, an owner sets it to 'Enabled with advanced setup allowed' or leaves code scanning out of it; then run this again"
+$defaultSetupHint = "Where the organization's security configuration sets code scanning, an owner sets it to 'Enabled with advanced setup allowed' or leaves code scanning out of it, or runs this with -OrganizationPolicy -AllowAdvancedSetup where the organization owns the configuration; then run this again"
 
 function Set-DefaultSetupOff([string]$Name) { Invoke-HostWrite PATCH "repos/$Owner/$Name/code-scanning/default-setup" @{ state = 'not-configured' } }
 
@@ -1338,12 +1369,37 @@ function Test-ReleaseAssetWorkflow([string]$Text) {
     $false
 }
 
+# Whether a workflow's text uploads files to a published release, which an immutable one refuses for certain: a
+# gh release upload that follows no gh release create --draft, or one the workflow has published since, or an upload
+# action or the API in a workflow a release event starts. What Test-ReleaseAssetWorkflow counts beyond that, such as an
+# action whose release may still be a draft, may work with immutable releases.
+function Test-PublishedReleaseUpload([string]$Text) {
+    # A command may go on over several lines, with a backslash in a shell or a backtick in PowerShell.
+    $code = $Text -replace '(?m)^[ \t]*#.*$', '' -replace '[\\`][ \t]*\r?\n[ \t]*', ' '
+    if ((Get-WorkflowEvents $Text) -contains 'release' -and $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
+    # An upload or a publish counts only where a command starts, not as text in a step's name or a message.
+    $command = '(^[ \t]*(-[ \t]+)?(run:[ \t]*)?|(&&|\|\||;|\bthen\b|\bdo\b|\belse\b|\{)[ \t]*)((el)?if[ \t]+|while[ \t]+|until[ \t]+)?(![ \t]+)?([A-Za-z_]\w*=\S*[ \t]+)*gh[ \t]+release[ \t]+'
+    # A create whose flags come from a variable may make a draft: --draft=$name, "${flags[@]}", @flags or a bare $flags
+    # that is neither the tag nor the value of an option.
+    $draftFlag = '[ \t](--draft(=true)?|-d)([ \t);"'']|$)|[ \t]--draft=["'']?\$|\$\{\w+\[[@*]\]\}|[ \t]@\w+([ \t]|$)' +
+        '|(?<!\bcreate|[ \t](--title|-t|--notes|-n|--notes-file|-F|--notes-start-tag|--target|--repo|-R))[ \t]\$\{?\w+\}?([ \t]|$)'
+    $draft = $false
+    foreach ($line in $code -split '\r?\n') {
+        # A draft counts wherever the line creates one; only a create that starts a command ends an earlier draft.
+        if ($line -match 'gh[ \t]+release[ \t]+create\b' -and $line -match $draftFlag) { $draft = $true }
+        elseif ($line -match ($command + 'create\b')) { $draft = $false }
+        elseif ($line -match ($command + 'edit\b.*[ \t]--draft=false([ \t]|$)')) { $draft = $false }
+        elseif ($line -match ($command + 'upload\b') -and -not $draft) { return $true }
+    }
+    $false
+}
+
 # A workflow runs CodeQL on pull requests when its top-level on: names pull_request and a line that isn't a comment uses
 # github/codeql-action/analyze, as the template's codeql.yml does: its results then meet the code-scanning rule on every
 # pull request, a fork's too (ADR-0044). tools/Get-AdoptionChecklist.ps1's row 2.3 applies the same rules; a change to
 # one belongs in both.
 function Test-CodeQLWorkflow([string]$Text) {
-    $code = $Text -replace '(?m)^\s*#.*$', ''
+    $code = $Text -replace '(?m)^[ \t]*#.*$', ''
     [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and ($code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'))
 }
 
@@ -1680,13 +1736,28 @@ function Find-ReleaseAssetWorkflows([string]$Name, [string]$Branch) { Find-Match
 # The workflow files of the default branch that run CodeQL on pull requests (Test-CodeQLWorkflow).
 function Find-CodeQLWorkflows([string]$Name, [string]$Branch) { Find-MatchingWorkflows $Name $Branch { param($text) Test-CodeQLWorkflow $text } }
 
-# Immutable releases already on refuse the files a workflow attaches after a release is published. This script never
-# loosens a setting, so this only reads the workflows and prints a notice with the command that turns them off.
-function Write-ImmutableReleaseNotice([string]$Name, [string]$Branch) {
-    $found = Find-ReleaseAssetWorkflows $Name $Branch
-    if ($found.Why) { Write-Host "${Name}: couldn't read the workflows to check them against its immutable releases ($($found.Why))"; return }
-    if (-not $found.Files.Count) { return }
-    Write-Host "${Name}: notice: immutable releases are on, but these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($found.Files -join ', '). This script never loosens a setting; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases"
+# Immutable releases already on refuse the files a workflow attaches after a release is published. Turns them off where
+# the repository contradicts them (the template's ADR-0930): $Mutable is its mutable_releases answer, as
+# Read-MutableReleases read it, or a workflow uploads files to a published release. A workflow that only runs on a
+# release event, or whose upload may go to a draft, may work with them, so it gets a notice with the command instead.
+# $Enforced says the organization enforces them, so GitHub lets no repository turn them off.
+function Set-MutableReleases([string]$Name, [string]$Branch, $Mutable, [bool]$Enforced) {
+    $read = Read-WorkflowTexts $Name $Branch
+    $uploads = @($read.Texts.Keys | Where-Object { Test-PublishedReleaseUpload $read.Texts[$_] })
+    $why = if ($Mutable.Mutable) { 'its .copier-answers.yml answers mutable_releases: true' }
+    elseif ($uploads.Count) { "these workflows upload files to a published release, which an immutable release refuses: $($uploads -join ', ')" }
+    if ($why) {
+        $state = if ($Enforced) { 'the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings' } else { $false }
+        Set-SecuritySetting $Name "immutable releases turned off, since $why" $state DELETE "repos/$Owner/$Name/immutable-releases"
+        return
+    }
+    Write-Host "${Name}: immutable releases: already set"
+    if ($read.Why) { Write-Host "${Name}: couldn't read the workflows to check them against its immutable releases ($($read.Why))" }
+    if ($Mutable.Why) { Write-Host "${Name}: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases ($($Mutable.Why))" }
+    $files = @($read.Texts.Keys | Where-Object { Test-ReleaseAssetWorkflow $read.Texts[$_] })
+    if ($files.Count) {
+        Write-Host "${Name}: notice: immutable releases are on, and these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($files -join ', '). They may work with immutable releases, so this run leaves them on; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases"
+    }
 }
 
 # Reads the Actions policies at $Path (a repository's or an organization's). A repository's list is an object,
@@ -1804,7 +1875,7 @@ function Set-SecuritySetting {
     param([string]$Name, [string]$Label, $State, [string]$Method, [string]$Path, [hashtable]$Body)
     if ($State -is [string]) { Write-Host "${Name}: ${Label}: not available ($State)"; return }
     if ($State) { Write-Host "${Name}: ${Label}: already set"; return }
-    if (-not $PSCmdlet.ShouldProcess($Name, "turn on $Label")) { Write-Host "${Name}: ${Label}: would set"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $Label")) { Write-Host "${Name}: ${Label}: would set"; return }
     $result = Invoke-HostWrite $Method $Path $Body
     if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${Label}: set" }
     else { Write-Host "${Name}: ${Label}: not available ($(Get-FailureReason $result))" }
@@ -1854,7 +1925,8 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
     # (the template's ADR-0028). release-provenance.yml attaches a library's packages to its release after it is
     # published, which an immutable release refuses, so such a repository is left as it is. So is one with a workflow
     # that runs on a release event or uploads release assets, or one the script can't read.
-    $state = Get-SettingState (Invoke-HostApi gh "$base/immutable-releases") { param($answer) $answer.enabled }
+    $read = Invoke-HostApi gh "$base/immutable-releases"
+    $state = Get-SettingState $read { param($answer) $answer.enabled }
     if ($SkipImmutableReleases -and $state -is [bool] -and -not $state) { $state = '-SkipImmutableReleases leaves them off' }
     if ($state -is [bool] -and -not $state) {
         # Only a 404 says the file is absent: any other answer leaves the setting as it is, and says why.
@@ -1874,12 +1946,8 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
         if ($mutable.Why) { $state = "couldn't read .copier-answers.yml: $($mutable.Why)" }
         elseif ($mutable.Mutable) { $state = 'its .copier-answers.yml answers mutable_releases: true, which leaves them off' }
     }
-    Set-SecuritySetting $Name 'immutable releases' $state PUT "$base/immutable-releases"
-    if ($state -is [bool] -and $state) {
-        Write-ImmutableReleaseNotice $Name $Info.default_branch
-        if ($mutable.Why) { Write-Host "${Name}: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases ($($mutable.Why))" }
-        elseif ($mutable.Mutable) { Write-Host "${Name}: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true. This script never loosens a setting; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases" }
-    }
+    if ($state -is [bool] -and $state) { Set-MutableReleases $Name $Info.default_branch $mutable ([bool]($read.Body | ConvertFrom-Json).enforced_by_owner) }
+    else { Set-SecuritySetting $Name 'immutable releases' $state PUT "$base/immutable-releases" }
 }
 
 # "Allow auto-merge", which the template's code-review-auto-merge.yml needs to have a Dependabot bump of NCode Review
@@ -2035,12 +2103,12 @@ function Read-InteractionLimit([string]$Name) {
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
 # renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not
-# available. An open or curated repository's limit is left as it is, since this never loosens a setting, but it is read,
-# -WhatIf too, and a repository-origin collaborators_only limit, such as one an earlier run set while the repository had
-# no answer, gets a notice with the command that lifts it; the fork approval policy follows the policy in
-# Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
-# property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
-# keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
+# available. An open or curated repository's limit is read, -WhatIf too, and its own collaborators_only limit, such as
+# one an earlier run set while the repository had no answer, is lifted where it ends more than 31 days away, and gets a
+# notice with the command that lifts it otherwise (the template's ADR-0930); any other limit is left as it is. The fork
+# approval policy follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers,
+# and its property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be
+# read keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, $Contribution)
@@ -2068,15 +2136,19 @@ function Set-ContributionPolicy {
     $label = 'interaction limit collaborators_only for six months'
     if ($policy -ne 'maintainers') {
         $why = if ($policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
-        Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
-        # This never loosens a setting, but a read changes nothing, so a real run and -WhatIf both read the limit: the
-        # repository's own collaborators_only limit, such as one an earlier run set while it had no answer, blocks the
-        # issues and comments the policy welcomes, so the notice gives the command that lifts it (the template's
-        # ADR-0052).
+        # The repository's own collaborators_only limit blocks the issues and comments the policy welcomes. The baseline
+        # sets six months and GitHub's other choices end within a month, so one that ends more than 31 days away is one
+        # an earlier run set, or one that contradicts the policy as long, and is lifted. A shorter one may be a
+        # maintainer's answer to a spam wave, so it gets a notice (the template's ADR-0930).
         $limit = Read-InteractionLimit $Name
-        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: interaction limit: not available (couldn't read it: $($limit.Why))"; return }
+        $until = if ($limit.State -eq 'own') { Get-LimitExpiry $limit.Body -Date }
+        if ($limit.State -eq 'own' -and (Test-LongLimit $limit.Body)) {
+            Set-SecuritySetting $Name "interaction limit collaborators_only (until $until) lifted, since the contribution policy is $policy, $why" $false DELETE "repos/$Owner/$Name/interaction-limits"
+            return
+        }
+        Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
+        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: interaction limit: not available (couldn't read it: $($limit.Why))" }
         if ($limit.State -eq 'own') {
-            $until = Get-LimitExpiry $limit.Body -Date
             Write-Host "${Name}: notice: the interaction limit collaborators_only ($(if ($until) { "until $until" } else { 'with no expiry in the answer' })) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/$Owner/$Name/interaction-limits"
         }
         return
@@ -2105,6 +2177,15 @@ function Get-LimitExpiry([string]$Body, [switch]$Date) {
     if ($Date) { return [regex]::Match("$Body", '"expires_at"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})').Groups[1].Value }
     $expires = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
     if ($expires) { $expires } else { 'on a date the answer didn''t give' }
+}
+
+# Whether an interaction limit answer ends more than 31 days from now, which only a six-month limit does; $false for an
+# answer without a date this can read.
+function Test-LongLimit([string]$Body) {
+    $ends = [DateTimeOffset]::MinValue
+    $text = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
+    if (-not [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$ends)) { return $false }
+    $ends -gt [DateTimeOffset]::UtcNow.AddDays($shortLimitDays)
 }
 
 # An open repository asks each outside contributor to sign off their commits (the template's ADR-0053): it turns on
@@ -2148,31 +2229,77 @@ function Set-SignOffCheck {
     Set-SecuritySetting $Name "$label in '$rulesetName'" ($contexts -contains $signOffCheck) PUT "repos/$Owner/$Name/rulesets/$($own.id)" @{ rules = $rules }
 }
 
-# The contribution policy's settings that GitHub's REST API neither reads nor sets (ADR-0052's fifth and sixth decisions):
-# restricting issue creation to collaborators, for maintainers; restricting pull requests to collaborators, for curated
-# and maintainers; and, for open, the limit on open pull requests from users without write access, with its exemptions.
-# Each line says the setting is not readable and gives the step an admin takes in the repository's settings. Issue
-# creation needs no step where the repository's issues are off, which its has_issues says. It only reads, so -WhatIf
-# prints the same. A repository without a policy is enforced as maintainers, so it gets maintainers' lines (the
-# template's ADR-0052, fourth decision); one whose policy couldn't be read gets no line, since its policy is unknown.
-# Each setting's label is written here once, with the policies that ask for it and its step; Get-AdoptionChecklist.ps1's
-# row 2.5 matches the lines by these labels.
-$issueCreationSetting = 'issue creation restricted to collaborators'
-$contributionSettings = [ordered]@{
-    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"' }
-    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"' }
-    'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
+# Runs a GraphQL query or mutation: Data is its answer's data, or $null with Why, the reason there is none. GraphQL
+# answers a refusal with HTTP 200 and an errors list, so the status alone says nothing. A query is a POST that changes
+# nothing, so it runs under -WhatIf too, whose preference would keep the body's file from being written: a caller asks
+# ShouldProcess before a mutation.
+function Invoke-HostGraphql([string]$Query, [hashtable]$Variables) {
+    $WhatIfPreference = $false
+    $result = Invoke-HostWrite POST graphql @{ query = $Query; variables = $Variables }
+    $answer = try { $result.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+    $refusal = @($answer.errors | Where-Object { $_ } | ForEach-Object { "$($_.message)" }) -join '; '
+    $why = if ($refusal) { "GraphQL: $refusal" }
+    elseif ($result.Status -ne 200) { Get-FailureReason $result }
+    elseif ($null -eq $answer.data) { 'an answer without data' }
+    [pscustomobject]@{ Data = if ($why) { $null } else { $answer.data }; Why = $why }
 }
-function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {
-    foreach ($label in $contributionSettings.Keys) {
-        $setting = $contributionSettings[$label]
-        if ($Policy -notin $setting.Policies) { continue }
-        if ($label -eq $issueCreationSetting -and $Info.has_issues -eq $false) {
-            Write-Host "${Name}: ${label}: not needed (the repository's issues are off)"
-            continue
-        }
-        Write-Host "${Name}: ${label}: not readable (no REST API reads or sets it); $($setting.Step)"
-    }
+
+# The labels of the contribution policy's settings below; Get-AdoptionChecklist.ps1's row 2.5 matches the lines by them.
+$issueCreationSetting = 'issue creation'
+$pullCreationSetting = 'pull request creation'
+$pullCapSetting = 'open pull request limit'
+# The most open pull requests the baseline allows a user without write access, and the most days until the end of an
+# interaction limit it takes for a short one.
+$pullCapMost = 2
+$shortLimitDays = 31
+$creationText = @{ $true = 'for collaborators only'; $false = 'for everyone' }
+
+# Sets who may create issues and pull requests, and, for open, the limit on open pull requests (the template's ADR-0052
+# as ADR-0929 amends it). A repository without a policy is enforced as maintainers; one whose policy couldn't be read is
+# left as it is, with no line. "Everyone" needs a policy of open or curated, which only an answer or a property gives.
+function Set-ContributionSettings([string]$Name, $Info, [string]$Policy) {
+    if (-not $Policy) { return }
+    Set-IssueCreation $Name $Info ($Policy -eq 'maintainers')
+    $closed = $Policy -in $closedContributionPolicies
+    $wanted = if ($closed) { 'collaborators_only' } else { 'all' }
+    $state = if (-not $Info.pull_request_creation_policy) { "the repository's answer doesn't include it" } else { "$($Info.pull_request_creation_policy)" -eq $wanted }
+    Set-SecuritySetting $Name "$pullCreationSetting $($creationText[$closed])" $state PATCH "repos/$Owner/$Name" @{ pull_request_creation_policy = $wanted }
+    if ($Policy -eq 'open') { Set-PullRequestCap $Name }
+}
+
+# Who may create issues, which only GraphQL reads and sets. A repository whose issues are off needs no setting.
+function Set-IssueCreation {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Info, [bool]$Closed)
+    $label = "${Name}: $issueCreationSetting $($creationText[$Closed])"
+    if ($Info.has_issues -eq $false) { Write-Host "${label}: not needed (the repository's issues are off)"; return }
+    $wanted = if ($Closed) { 'COLLABORATORS_ONLY' } else { 'ALL' }
+    $read = Invoke-HostGraphql 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id issueCreationPolicy } }' @{ owner = $Owner; name = $Name }
+    $found = $read.Data.repository
+    $why = if ($read.Why) { $read.Why } elseif (-not $found.id -or -not $found.issueCreationPolicy) { "the answer doesn't include it" }
+    if ($why) { Write-Host "${label}: not available (couldn't read it: $why)"; return }
+    if ($found.issueCreationPolicy -eq $wanted) { Write-Host "${label}: already set"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $issueCreationSetting $($creationText[$Closed])")) { Write-Host "${label}: would set"; return }
+    $write = Invoke-HostGraphql 'mutation($id: ID!, $policy: IssueCreationPolicy!) { updateRepository(input: { repositoryId: $id, issueCreationPolicy: $policy }) { repository { issueCreationPolicy } } }' @{ id = $found.id; policy = $wanted }
+    $now = $write.Data.updateRepository.repository.issueCreationPolicy
+    if ($write.Why) { Write-Host "${label}: not available ($($write.Why))" }
+    elseif ($now -ne $wanted) { Write-Host "${label}: not available (GitHub took the change and still answers '$now')" }
+    else { Write-Host "${label}: set" }
+}
+
+# The limit on the open pull requests of a user without write access: two, drafts included. A limit that is on, counts
+# drafts and allows two or fewer stays, and a stricter one that leaves drafts out keeps its number. GitHub's API has no
+# rule that exempts an account by its age or its merged pull requests, and the list of exempt users is a maintainer's,
+# so this neither reads nor changes it.
+function Set-PullRequestCap([string]$Name) {
+    $path = "repos/$Owner/$Name/interaction-limits/pulls/creation-cap"
+    $read = Invoke-HostApi gh $path
+    $cap = if ($read.Status -eq 200) { try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
+    $most = $pullCapMost
+    if ($cap.enabled -eq $true -and $cap.max_open_pull_requests -ge 1 -and $cap.max_open_pull_requests -lt $most) { $most = [int]$cap.max_open_pull_requests }
+    $state = if ($null -ne $cap -and $null -eq $cap.enabled) { "couldn't read it: the answer doesn't include it" }
+    else { Get-SettingState $read { param($answer) $answer.enabled -and $answer.include_drafts -and $answer.max_open_pull_requests -le $pullCapMost } }
+    Set-SecuritySetting $Name "$pullCapSetting of $most, drafts included, for users without write access" $state PATCH $path @{ enabled = $true; max_open_pull_requests = $most; include_drafts = $true }
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event
@@ -2374,30 +2501,86 @@ function Set-OrganizationEventPolicy {
     return $false
 }
 
+# Reads every page of the organization's code security configurations. GitHub pages this list by cursor alone: an
+# answer's Link header gives the next page's, which is passed back as it came, and the last page has none. Returns the
+# configurations, or why they couldn't be read: a page refused, not JSON or not a list, or a next page without a cursor,
+# counts as unreadable, never as the end of the list. It calls gh itself, since Invoke-HostApi returns no headers.
+function Read-CodeSecurityConfigurations {
+    $items = [Collections.Generic.List[object]]::new()
+    $cursor = ''
+    do {
+        $lines = @(& gh api --include "orgs/$Owner/code-security/configurations?per_page=${hardeningPageSize}$cursor" 2>$null)
+        $blank = 0
+        while ($blank -lt $lines.Count -and $lines[$blank].Trim()) { $blank++ }
+        $status = if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { [int]$Matches[1] }
+        $body = @($lines | Select-Object -Skip ($blank + 1)) -join "`n"
+        if ($status -ne 200) { return [pscustomobject]@{ Items = $null; Why = (Get-FailureReason ([pscustomobject]@{ Status = $status; Body = $body })) } }
+        $list = try { $body | ConvertFrom-Json -NoEnumerate -ErrorAction Stop } catch { $null }
+        if ($null -eq $list) { return [pscustomobject]@{ Items = $null; Why = 'an answer that is not JSON' } }
+        if ($list -isnot [array]) { return [pscustomobject]@{ Items = $null; Why = 'the answer is not a list' } }
+        foreach ($item in $list) { $items.Add($item) }
+        $link = @($lines | Select-Object -First $blank | Where-Object { $_ -match '^link:' }) -join ','
+        $next = if ($link -match '<([^>]*)>;\s*rel="next"') { $Matches[1] }
+        $cursor = if ($next -match '[?&](after=[^&]+)') { "&$($Matches[1])" } else { '' }
+        if ($next -and -not $cursor) { return [pscustomobject]@{ Items = $null; Why = 'the answer names a next page without its cursor' } }
+    } while ($cursor)
+    [pscustomobject]@{ Items = $items.ToArray(); Why = $null }
+}
+
 # Reports the organization's code security configurations that enable CodeQL's default setup without allowing advanced
 # setup, because GitHub refuses a CodeQL workflow's results in a repository such a configuration applies to, the
-# template's ADR-0044. It is read-only, so a refused read or a configuration it names never fails the run. It reads one
-# page of 100 configurations and says so when the answer fills it.
+# template's ADR-0044. It writes nothing, and with -AllowAdvancedSetup hands each of them the organization owns to
+# Set-AdvancedSetup. Returns $false only with that switch, where the read or a write failed; without it, a refused read
+# or a configuration it names never fails the run.
 function Write-OrganizationCodeScanningReport {
     $prefix = "organization ${Owner}: code security configurations: "
-    $read = Invoke-HostApi gh "orgs/$Owner/code-security/configurations?per_page=100"
-    $answer = $null
-    if ($read.Status -eq 200) { try { $answer = $read.Body | ConvertFrom-Json -NoEnumerate -ErrorAction Stop } catch { $answer = $null } }
-    if ($read.Status -ne 200 -or $null -eq $answer) {
-        $reason = if ($read.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $read }
-        Write-Host "${prefix}not available ($reason); run it as an administrator or security manager of the organization, with a token that has the read:org scope"
-        return
+    $read = Read-CodeSecurityConfigurations
+    if ($read.Why) {
+        Write-Host "${prefix}not available ($($read.Why)); run it as an administrator or security manager of the organization, with a token that has the read:org scope"
+        return -not $AllowAdvancedSetup
     }
-    $refusing = @(@($answer) | Where-Object { $_ -and $_.code_scanning_default_setup -eq 'enabled' -and $_.code_scanning_options.allow_advanced -ne $true })
+    $done = $true
+    $refusing = @($read.Items | Where-Object { $_ -and $_.code_scanning_default_setup -eq 'enabled' -and $_.code_scanning_options.allow_advanced -ne $true })
     if (-not $refusing.Count) { Write-Host "${prefix}none enables CodeQL's default setup without allowing advanced setup" }
     foreach ($config in $refusing) {
         $enforcement = if ($config.enforcement) { "$($config.enforcement)" } else { 'not reported' }
-        Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, then runs tools/Set-RepositoryBaseline.ps1 -Repo $Owner/<name> again"
+        Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, or, where the organization owns it, runs tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner $Owner, then runs tools/Set-RepositoryBaseline.ps1 -Repo $Owner/<name> again"
+        if ($AllowAdvancedSetup -and $config.target_type -eq 'organization' -and -not (Set-AdvancedSetup $config)) { $done = $false }
     }
-    if (@($answer).Count -eq 100) { Write-Host "${prefix}read the first 100 configurations; any beyond them aren't named" }
+    $done
 }
 
-# The hardening report reads each list in pages of this many, until a page comes back short.
+# Allows advanced setup in one of the organization's code security configurations and changes nothing else in it (the
+# template's ADR-0931). GitHub's documentation doesn't say that a field left out of the update keeps its value, so this
+# sends the code scanning options as it read them, with allow_advanced on, and reads the configuration again: a default
+# setup or an enforcement that changed fails the run, named. Returns whether it is set, or would be.
+function Set-AdvancedSetup {
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Config)
+    $label = "organization ${Owner}: advanced setup allowed in the code security configuration '$($Config.name)'"
+    $path = "orgs/$Owner/code-security/configurations/$($Config.id)"
+    if (-not $PSCmdlet.ShouldProcess("orgs/$Owner", "allow advanced setup in '$($Config.name)'")) { Write-Host "${label}: would set"; return $true }
+    $options = @{ allow_advanced = $true }
+    foreach ($option in @(if ($Config.code_scanning_options) { $Config.code_scanning_options.PSObject.Properties })) { if ($option.Name -ne 'allow_advanced') { $options[$option.Name] = $option.Value } }
+    $result = Invoke-HostWrite PATCH $path @{ code_scanning_options = $options }
+    if ($result.Status -eq 409) { Write-Host "${label}: not available ($(Get-FailureReason $result)); GitHub is still at other configuration work: try again later"; return $false }
+    if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${label}: not available ($(Get-FailureReason $result)); run it as an administrator or security manager of the organization, with a token that has the write:org scope"; return $false }
+    $read = Invoke-HostApi gh $path
+    $now = if ($read.Status -eq 200) { try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
+    if ($null -eq $now) {
+        $reason = if ($read.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $read }
+        Write-Host "${label}: sent, but couldn't read the configuration again to check it ($reason)"
+        return $false
+    }
+    $changed = @('code_scanning_default_setup', 'enforcement' | Where-Object { "$($now.$_)" -cne "$($Config.$_)" } | ForEach-Object { "$_ from '$($Config.$_)' to '$($now.$_)'" })
+    if ($changed.Count) { Write-Host "${label}: FAILED: the update also changed $($changed -join ' and '); set it back in the organization's settings" -ForegroundColor Red; return $false }
+    if ($now.code_scanning_options.allow_advanced -ne $true) { Write-Host "${label}: not available (GitHub took the change and the configuration still doesn't allow it)"; return $false }
+    Write-Host "${label}: set"
+    $true
+}
+
+# The organization's code security configurations and the hardening report's lists are read in pages of this many. The
+# report reads each list until a page comes back short.
 $hardeningPageSize = 100
 
 # Reads an organization path and returns its parsed answer, or why it couldn't be read. -NoEnumerate keeps an empty
@@ -2556,7 +2739,7 @@ function Write-OrganizationHardeningReport {
     Write-Host "${prefix}blocked users: $(Format-HardeningNames "orgs/$Owner/blocks" 'login'); an owner blocks an account in Settings > Moderation > Blocked users, or with gh api -X PUT orgs/$Owner/blocks/<login>"
 }
 
-if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; $property = Set-OrganizationContributionProperty; Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy -and $property) { exit 0 } else { exit 1 } }
+if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; $property = Set-OrganizationContributionProperty; $scanning = Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy -and $property -and $scanning) { exit 0 } else { exit 1 } }
 $failed = $false
 foreach ($name in Get-Targets) {
     try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red; $failed = $true }

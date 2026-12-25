@@ -55,6 +55,7 @@ param(
     [switch]$SetupOnly
 )
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot '../Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 # The runner's Check adds each failed check's name to $failures; the session grader reports a run's own.
 Set-Variable -Name failures -Value ([Collections.Generic.List[string]]::new())
 . (Join-Path $PSScriptRoot '../e2e/Fixture.ps1')

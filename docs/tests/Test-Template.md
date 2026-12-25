@@ -55,7 +55,9 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always, including CI
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
-- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, a line that opens an edit in a shape the plan format doesn't give, `--check` and its exit codes
+- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
+  - It fails a line that opens an edit in a shape the plan format doesn't give, or that names no file
+  - A moved file keeps its bytes and its executable bit, and a move or a delete that can't apply changes nothing
   - **For:** Always
 - Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
   - **For:** Always
@@ -170,7 +172,9 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
   - **For:** Every render
-- `project-template.instructions.md` says a list of decision records gives each one's title, and a citation in a sentence says its decision
+- `project-template.instructions.md` retires a plan at a push by hand only once its `Reviewed:` line names the pushed commit
+  - **For:** Every render
+- `project-template.instructions.md` says a list of decision records gives each one's title, a citation in a sentence says its decision, and the links that end a changelog entry are references
   - **For:** Every render
 - `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
   - **For:** Every render
@@ -246,6 +250,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - .NET layer present, or absent
   - **For:** .NET, or every other stack
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
+  - It names no array creation, such as `new byte[length]`, and names a call in an array's length or elements, and an awaited one
   - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
   - It reads a `-Path` that `pwsh -File` passes as one comma-separated string as a list of paths, and keeps whole an entry that names an existing file or folder, such as a folder whose name holds a comma
   - It prints each site on one line, also when the nested expression or the outer call's receiver spans lines, with each run of white space in either as one space
@@ -325,9 +330,11 @@ Each section's checks are in name order: add a check at its place in that order,
   - `publish.yml` only for a library on GitHub, on a published release, packing only a tag whose commit the default branch or a protected release line holds, with no permission by default, trusted publishing in the `nuget` environment and every action pinned to a full commit SHA with its tag in a comment
   - `raise-baseline.yml` only for a library on GitHub, following Publish packages with no permission by default, a checkout that keeps no credential and the tag only in an env value, and `build/Update-Baseline.ps1` for every library
   - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
+- The C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules
+  - **For:** .NET
 - The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
   - **For:** .NET
-- The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
+- The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` and array creation aren't calls
   - **For:** .NET
 - The C# conventions say a project scopes one of their rules in an instruction file of its own with the same `applyTo`
   - **For:** .NET

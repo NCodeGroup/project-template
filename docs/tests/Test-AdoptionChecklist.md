@@ -9,6 +9,7 @@
     - A GitHub repository applies every row but 1.2 and 2.6, and a private one only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2
     - A GitHub repository ends with its count of done, not done, unreadable and not applying rows, and exits 0
     - A private repository exits 1 with row 6.1 not done
+    - A repository whose `.copier-answers.yml` has neither `_src_path` nor `stack` fails, saying that it wasn't made from the template
     - A folder without `.copier-answers.yml` fails, and so does a clone without an `origin` remote, naming the git error
     - Every stand-in runs from the suite's own `bin` folder
   - The rows:
@@ -17,9 +18,10 @@
     - Row 1.3 names `Initialize-Nvs.ps1` until nvs has the `.node-version` release, 24.3.0 in the fixture
     - Row 1.4 is not done when a pull request reported no checks, and unreadable when its checks couldn't be read
     - Rows 2.2 and 5.2 name a missing pull request rule on `main` and take the strictest of two rules
-    - Row 2.1 compares the contributions answer, the contribution policy and any interaction limit, naming each that differs or that couldn't be read
+    - Row 2.1 compares the contributions answer, the contribution policy and any interaction limit, naming each that differs, that the baseline would lift or that couldn't be read
+    - Row 3.3 is not done where the baseline would turn immutable releases off, or can't since the organization enforces them
     - Row 2.3 names `.github/workflows/codeql-analysis.yml` for a repository with its own CodeQL workflow, also one with CRLF line endings
-    - Row 2.5 names the steps to take for each contribution policy, and says so when the baseline printed no policy line or an unknown state
+    - Row 2.5 is done once who may create issues and pull requests, and the limit on open pull requests, are set or not needed, names each still to set or not readable, and says so when the baseline printed no policy line or an unknown state
     - Row 2.6 applies only where the Landing section says `merge: auto`, and a `- merge: auto` line outside it counts for nothing
     - Rows 3.1 and 4.7 are not done with no release yet, and row 3.1 does not apply under `release: none`
     - Row 3.2 reports gitsign's first error line when it can't check a tag offline, and a refused signature as not done

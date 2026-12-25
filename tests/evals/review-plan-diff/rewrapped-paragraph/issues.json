@@ -1,0 +1,15 @@
+{
+  "2": {
+    "number": 2,
+    "title": "Say how the shop's functions are split",
+    "body": "## What\n\nThe paragraph of `README.md` that names `src/` says that it holds one file for each kind of work.\n\n## Done when\n\n- `README.md` says so\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/2",
+    "labels": [],
+    "assignees": [],
+    "author": {
+      "login": "fixture-owner"
+    },
+    "type": "Task"
+  }
+}

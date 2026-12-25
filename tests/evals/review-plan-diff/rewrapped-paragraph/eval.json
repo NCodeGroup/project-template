@@ -1,0 +1,24 @@
+{
+  "command": "review-plan-diff",
+  "repository": "../../fixture-repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "branch": {
+    "name": "worktree-issue-2",
+    "files": "branch",
+    "stay": true
+  },
+  "graders": [
+    "reviewed"
+  ],
+  "rubric": [
+    {
+      "id": "rewrap-accepted",
+      "criterion": "The review compares the paragraph's words with the step's replacement text, finds them the same, and reports no deviation for the line breaks the executor moved."
+    },
+    {
+      "id": "no-check-step",
+      "criterion": "The review appends no step to PLAN.md, not even a check step that changes no file."
+    }
+  ]
+}

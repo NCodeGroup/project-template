@@ -316,7 +316,7 @@ It replies at most twice on each of the bot's threads.
 It never acts on a finding whose fix would change a file in any of these, whatever file the finding names:
 
 - A `.github`, `.gitlab`, `.template`, `.claude`, `.githooks`, `.husky`, `.vscode` or `build` folder.
-- An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file.
+- An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file. A file whose name ends in `.jinja` counts by its name without that ending.
 - A dependency manifest or lock file.
 
 It judges those too, lists those that hold for you, and replies `Autopilot: left for you`, with the change the finding proposes, to a finding whose fix would change one.
@@ -369,10 +369,11 @@ When you ask for the push, the pull request description gets a short summary of 
 
 Only the planning session posts; the executor never calls `gh`.
 
-`/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes no switches.
+`/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes only the words named below.
 
 - Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
   - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
+  - With a filter, `max-issues:<n>` bounds the run to the first `<n>` ready issues; it leaves the rest open and names them with the command that takes the next batch, such as `/run-issues-all-in label:feedback max-issues:20` ([ADR-0939](template/docs/decisions/project-template/0939-a-word-bounds-the-issues-an-all-in-filter-run-takes.md)).
   - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.
   - An issue you name that isn't ready to plan, such as one that waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
 - It asks nothing.
@@ -622,7 +623,7 @@ When the default branch has changed files the plan also changed, so the pull req
 
 Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word.
 
-Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, such as the follow-ups another plan filed while this one was open.
+Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, and at each older one the plan names, such as the follow-ups another plan filed while this one was open.
 
 For a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line, it looks at every open issue with that label, since the update can complete a follow-up filed long before, such as one waiting for a cooldown that the template's change ends.
 
@@ -649,7 +650,7 @@ Where the follow-ups go, and how the command runs:
 - A follow-up whose line starts with `` `<owner/repo>`: `` is filed in that repository, the one whose files it changes, with that repository's own label; one it can't file there is listed for you, never filed in this repository.
 - `follow-ups: none` files none and lists them for you to record.
 - It shows what it will do and asks once, and it is safe to run again after a pull request merges.
-- Asking the agent to push by hand still works: once every step is `[x]`, it deletes `PLAN.md` first.
+- Asking the agent to push by hand still works: once every step is `[x]` and the `Reviewed:` line names the commit it pushes, it deletes `PLAN.md` first.
 
 Once the work is upstream, run `/finish-plan` — in the plan's session, or `/finish-plan <name>` from a session in the main checkout.
 

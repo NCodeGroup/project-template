@@ -36,6 +36,9 @@ A repository's manifest is what it already has on its default branch: `.copier-a
   - Second, a check "Protect main" already requires stays while another app, or none, reports it, or a workflow on the default branch names it.
     - A GitHub Actions check no workflow names is dropped, since it never reports and blocks every merge.
   - Third, where that leaves none, the GitHub Actions jobs that passed on the latest merged pull request, leaving out a job whose workflow filters `pull_request` by paths.
+  - A repository not made from the template, such as the template's own, keeps its answers for the baseline in a `.copier-answers.yml` with neither `_src_path` nor `stack` ([ADR-0932](../template/docs/decisions/project-template/0932-a-repository-not-made-from-the-template-answers-for-the-baseline-alone.md)).
+    - It implies only the checks its `required_checks` and `e2e_check` answers name, and none of the jobs the template renders.
+    - A file with only one of the two still implies the template's jobs.
   - A file it can't read leaves the checks as they are, and a repository without `.copier-answers.yml` keeps its checks.
 - **The repository's own settings:** every setting the script takes for one repository is an answer in its `.copier-answers.yml`, so `-Repo` alone applies it ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - `required_checks` names the checks of its own workflows that the merge gate requires, as Required Checks says.
@@ -152,7 +155,7 @@ The script requires no approval, except where NCode Review's approver is set up,
   - A ruleset the script creates or rewrites then gets the code-scanning rule whatever the default setup says, with no suite switch.
   - The script turns the default setup off before it writes the ruleset, so a refusal fails the repository and changes nothing.
   - A run that leaves the ruleset alone reports the change as set, already set, would set or not available, with the languages the default setup analyzed, and goes on.
-  - An organization's security configuration that enforces default setup refuses the change: an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+  - An organization's security configuration that enforces default setup refuses the change: an owner sets its code scanning to "Enabled with advanced setup allowed", as `-OrganizationPolicy -AllowAdvancedSetup` does ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 - A "Protect main" ruleset that already has a code-scanning rule, such as one an older version of the script made, keeps that rule and its alert thresholds.
   - The script never switches that repository's suite, since the extended suite can raise new alerts the rule would then block merges on.
   - It reads the default setup and, when it runs another suite, prints a notice with the `gh api` command that switches it by hand.
@@ -208,11 +211,16 @@ The script also turns on immutable releases where they are off, after which GitH
 - It leaves them off where it can't read a workflow file.
 - It leaves them off with `-SkipImmutableReleases`.
 - It leaves them off where the default branch's `.copier-answers.yml` answers `mutable_releases: true`, the repository's own record of the same choice, or where it can't read that file ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
-  - Where they are already on beside that answer, it prints a notice with the `gh api -X DELETE` command that turns them off.
+  - Where they are already on beside that answer, the run turns them off.
   - `.template/Update-Project.ps1` and `Adopt-Project.ps1` then say to delete `SECURITY.md`'s "Releases are immutable" paragraph, which a project's own `SECURITY.md` keeps.
 - Where such a workflow is the reason, the line names the files, and `.template/Update-Project.ps1` then says to delete `SECURITY.md`'s "Releases are immutable" paragraph.
   - `Adopt-Project.ps1` prints the same note.
-- Where they are already on and such a workflow exists, it prints a notice with the `gh api -X DELETE` command that turns them off, because it never loosens a setting ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
+- Where they are already on, it turns them off only where the repository's own files contradict them ([ADR-0930](../template/docs/decisions/project-template/0930-the-baseline-turns-off-what-a-repositorys-own-files-contradict.md)):
+  - `.copier-answers.yml` answers `mutable_releases: true`.
+  - A workflow uploads files to a published release: a `gh release upload` to a release it didn't leave a draft, or an upload action or the API in a workflow a `release` event starts.
+  - `gh api -X PUT repos/<owner>/<name>/immutable-releases` turns them back on.
+- A workflow that only runs on a `release` event, or whose upload may go to a draft, may work with them: the run leaves them on and prints a notice with the `gh api -X DELETE` command.
+- An answers file or a workflow it can't read changes nothing. Where the organization enforces immutable releases, the line says `not available` and names that.
 
 ## Auto-Merge
 
@@ -256,7 +264,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - `Helm chart` where the `helm_chart` answer names a chart: `.github/workflows/helm-chart.yml` lints it and runs `helm install --dry-run=server` on a `kind` cluster.
   - The check the `e2e_check` answer names, for an end-to-end suite: the template renders no job for it, so the project's own workflow runs the suite on `pull_request` and `merge_group` under that job name.
   - Each check the `required_checks` answer names, for the project's own workflows, once: the template renders no job for them either, so the project's workflows run them on `pull_request` and `merge_group` under those job names.
-  - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`, except in the template's own repository, which holds `copier.yml` instead: there each check its ruleset requires from GitHub Actions is the gate's, one required from another app is `missing`, and so is the part when the ruleset requires none.
+  - Without a `.copier-answers.yml` the gate can't tell which checks the repository needs, so the part is `not readable`. A file with neither `_src_path` nor `stack` needs only the checks it names, whatever else the ruleset requires, and the part is `missing` when it names none.
   - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
   - The script adds a required check only once its job is on the default branch, since a check that never reports blocks every merge: `-RequireChecks` overrides, and a `missing` line prints the command.
 - It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
@@ -292,10 +300,11 @@ Then the script applies the repository's contribution policy ([ADR-0052](../temp
 - **`maintainers`:** every run sets the interaction limit `collaborators_only` for six months, the longest GitHub allows, so each run renews it, and prints the new expiry.
   - The limit stops comments, issues, pull requests and reactions from anyone without write access.
   - It is the only control that also stops comments on existing issues.
-- **`open` or `curated`:** the repository's limit is left as it is, since the script never loosens a setting.
-  - Where its own `collaborators_only` limit is in place, such as one an earlier run set while the repository had no answer, it blocks the issues and comments both welcome.
-  - The run, `-WhatIf` too, then prints a notice with the command that lifts it, `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
+- **`open` or `curated`:** the repository's own `collaborators_only` limit, such as one an earlier run set while the repository had no answer, blocks the issues and comments both welcome.
+  - The run lifts it where it ends more than 31 days away ([ADR-0930](../template/docs/decisions/project-template/0930-the-baseline-turns-off-what-a-repositorys-own-files-contradict.md)).
+  - A shorter one may be a maintainer's answer to a spam wave, so it stays, as one without an end in GitHub's answer does. The run, `-WhatIf` too, then prints a notice with the command that lifts it, `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
   - `tools/Get-AdoptionChecklist.ps1`'s row 2.1 is not done until it is lifted.
+  - Any other limit, such as the organization's, is left as it is.
 - **A repository without a policy:** it is closed, and enforced as `maintainers`, with the interaction limit and fork approval for every outside contributor.
   - It is one whose answers file has no `contributions` answer, or one the script doesn't know, and one with neither the file nor a property value the script knows, such as a repository a user owns.
   - Its property is left as it is so the organization's visibility gate still names it, and the line says why.
@@ -308,16 +317,19 @@ Then the script applies the repository's contribution policy ([ADR-0052](../temp
   - It says not available, with the reason, where it can't read it.
 - A user's repository has no custom property, so its line says there is none to set.
 - Each step is reported like a security setting, and a refused limit doesn't fail the run.
-- The policy's settings that no REST API reads or sets get a line each, saying so and giving the step an admin takes in the repository's settings.
-  - **`maintainers`:**
-    - "Issue permissions" set to "Collaborators only" in Settings > General, unless the repository's issues are off.
-    - "Pull request permissions" set to "Collaborators only".
-  - **`curated`:**
-    - "Pull request permissions" set to "Collaborators only".
-  - **`open`:**
-    - The limit of 2 open pull requests from users without write access, exempting accounts at least 90 days old and users with 1 merged pull request.
-  - A repository without a policy, enforced as `maintainers`, gets `maintainers`' lines, and one whose policy can't be read gets none.
-  - `tools/Get-AdoptionChecklist.ps1`'s row 2.5 names the steps.
+- **Who may create issues and pull requests:** the run sets both, and the limit on open pull requests, each read first ([ADR-0929](../template/docs/decisions/project-template/0929-the-baseline-sets-who-may-create-issues-and-pull-requests.md)).
+
+  | Policy | Issue creation | Pull request creation | Open pull requests of a user without write access |
+  |---|---|---|---|
+  | `maintainers` | collaborators only | collaborators only | left as it is |
+  | `curated` | everyone | collaborators only | left as it is |
+  | `open` | everyone | everyone | two, drafts included |
+
+  - A repository without a policy, enforced as `maintainers`, gets `maintainers`' settings, and one whose policy can't be read gets none, so "everyone" is set only where the answer or the property says so.
+  - GitHub offers issue creation through GraphQL alone. It is not needed where the repository's issues are off.
+  - A limit that is on, counts drafts and allows two or fewer is left as it is, so the run never raises a stricter one.
+  - The run neither reads nor changes the list of users exempt from the limit, which is a maintainer's to fill.
+  - `tools/Get-AdoptionChecklist.ps1`'s row 2.5 is done once each is set.
 
 ### Sign-Off in an Open Repository
 
@@ -393,11 +405,17 @@ An organization owner can instead run it once with `-OrganizationPolicy`, which 
 - It then reads the organization's code security configurations and names each that enables CodeQL's default setup without allowing advanced setup.
   - Such a configuration refuses the turn-off of default setup that `.github/workflows/codeql.yml` needs ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
   - The report changes nothing and never fails the run.
+  - With `-AllowAdvancedSetup` as well, the run sets each of them that the organization owns to allow advanced setup, and changes nothing else in it ([ADR-0931](../template/docs/decisions/project-template/0931-an-owner-has-the-baseline-allow-advanced-setup-with-a-switch.md)).
+    - It reads the configuration again, and fails, naming the field, where its default setup or its enforcement changed.
+    - A configuration of GitHub's own or of an enterprise is named and left alone.
+    - A refused read or write then exits 1, and HTTP 409, while GitHub is at other configuration work, says to try again later. `-WhatIf` says `would set`.
+    - It needs an administrator or security manager of the organization, with the `write:org` scope, which `admin:org` includes.
 
 ```powershell
 gh auth refresh -h github.com -s admin:org
 .\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup -WhatIf   # prints the policy it would post
 .\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup
+.\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner NCodeGroup   # also changes the configurations
 ```
 
 ### Organization Hardening

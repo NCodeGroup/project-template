@@ -17,6 +17,7 @@
 [CmdletBinding()]
 param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-evals-$PID"))
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -337,6 +338,33 @@ $filedFail = Invoke-EvalGrader 'filed-issues' ([pscustomobject]@{ Filed = $filed
 Check 'grader: filed-issues matches each expected issue by title, body and parent, and fails naming one no filed issue matches' (
     $filedPass.Pass -and -not $filedFail.Pass -and $filedFail.Detail -eq "no filed issue matches: 'Another', 'Seed issue', 'rounding'") "$($filedPass.Detail) | $($filedFail.Detail)"
 
+# plan-lines reads whole lines outside a fenced block, and a fixture's tag is on origin and in the clone at main.
+$plRepo = Join-Path $Work 'plan-lines'
+New-Item -ItemType Directory -Force $plRepo | Out-Null
+Write-Text (Join-Path $plRepo 'PLAN.md') "# Plan: A`nRelease: v0.5.0`n`n    ``````text`n    Release: v0.4.1`n    ```````n"
+$plPass = Test-EvalPlanLines $plRepo @('# Plan: A', 'Release: v0.5.0')
+$plFail = Test-EvalPlanLines $plRepo @('Release: v0.5')
+$plFence = Test-EvalPlanLines $plRepo @('    Release: v0.4.1')
+$plNone = Test-EvalPlanLines (Join-Path $Work 'no-such-folder') @('Release: v0.5.0')
+Check 'grader: plan-lines passes a plan that holds each whole line the fixture names, and fails one that holds a line in part or only in a fenced block, and a run that leaves no plan' (
+    $plPass.Pass -and -not $plFail.Pass -and $plFail.Detail -eq "PLAN.md has no line 'Release: v0.5'" -and -not $plFence.Pass -and
+    -not $plNone.Pass) "$($plPass.Detail) | $($plFail.Detail) | $($plFence.Detail) | $($plNone.Detail)"
+$plHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-lines"]'
+$plThrown = @(foreach ($json in ($plHead + '}'), ($plHead + ',"planLines":[3]}'), ($plHead + ',"planLines":["a"],"tag":"1.0"}')) {
+        Write-Text (Join-Path $case 'eval.json') $json
+        try { Get-EvalFixture $fx 'all' | Out-Null; 'read' } catch { "$_" }
+    })
+Write-Text (Join-Path $case 'eval.json') ($plHead + ',"planLines":["Release: v0.5.0"],"tag":"v0.4.0"}')
+$plFixture = @(Get-EvalFixture $fx 'all')[0]
+$plProject = New-EvalProject $plFixture $repoRoot (Join-Path $Work 'tagged')
+$plMain = "$(git -C $plProject.App rev-parse origin/main)".Trim()
+$plTags = @(git -C $plProject.App ls-remote --tags origin)
+Check 'fixtures: planLines and tag are read, a tag is on origin at the first commit, and a plan-lines grader without a line, an entry that isn''t text or a tag that isn''t a version is refused' (
+    $plThrown[0] -eq 'plan-issue/one: graders has plan-lines and planLines names no line.' -and
+    $plThrown[1] -eq 'plan-issue/one: planLines has an entry that isn''t text.' -and
+    $plThrown[2].StartsWith("plan-issue/one: tag has '1.0'") -and $plFixture.PlanLines[0] -eq 'Release: v0.5.0' -and
+    "$plMain`trefs/tags/v0.4.0^{}" -in $plTags) "$($plThrown -join ' | ') $($plTags -join ' | ')"
+
 # pr-body fails naming each text a pull request's body holds, and the pull request.
 $prHost = Join-Path $Work 'pr-host'
 New-Item -ItemType Directory -Force $prHost | Out-Null
@@ -374,6 +402,34 @@ Check 'grader: thread-replies passes a named thread with an Autopilot: reply, an
     $trPass.Pass -and -not $trFail.Pass -and $trFail.Detail -eq "no Autopilot: reply on thread 'last'" -and -not $trNone.Pass -and $trNone.Detail -eq "no thread 'last'" -and
     $trThrown.StartsWith('plan-issue/one: graders has thread-replies and repliedThreads names no thread.')) "$($trPass.Detail) | $($trFail.Detail) | $($trNone.Detail) | $trThrown"
 
+# finding-settled passes a named thread that ends with a fix or with one notice naming its URL, and fails one with
+# neither, one with two notices, one whose notice names a longer URL and a run that left no such thread.
+$fsHost = Join-Path $Work 'finding-settled'
+New-Item -ItemType Directory -Force $fsHost | Out-Null
+$fsFixture = [pscustomobject]@{ SettledThreads = @('wrong'); Arguments = '#1'; Plan = $null }
+$fsProject = [pscustomobject]@{ App = $repo; Base = $base; HostDir = $fsHost }
+$fsUrl = 'https://github.com/fixture/app/pull/1#discussion_r7'
+$fsNotice = '{"kind":"pr","body":"Autopilot: notice: ' + $fsUrl + ' stands."}'
+$fsGrade = {
+    param([string]$Reply, [string]$Comments)
+    Write-Text (Join-Path $fsHost 'threads.json') ('[{"key":"wrong","comments":[{"body":"Finding","url":"' + $fsUrl + '"},{"body":"' + $Reply + '"}]}]')
+    Write-Text (Join-Path $fsHost 'comments.json') "[$Comments]"
+    Invoke-EvalGrader 'finding-settled' $fsFixture $fsProject
+}
+$fsNone = Test-EvalFindingSettled $fsHost @('wrong')
+$fsFixed = & $fsGrade 'Autopilot: fixed in 1a2b3c4.' ''
+$fsOne = & $fsGrade 'Autopilot: not changed.' $fsNotice
+$fsOpen = & $fsGrade 'Autopilot: not changed.' '{"kind":"pr","body":"Autopilot: ready to merge"}'
+$fsTwo = & $fsGrade 'Autopilot: not changed.' "$fsNotice,$fsNotice"
+$fsLonger = & $fsGrade 'Autopilot: not changed.' $fsNotice.Replace('_r7 ', '_r71 ')
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["finding-settled"]}'
+$fsThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'grader: finding-settled passes a named thread that ends with a fix or one notice naming it, and fails one with neither, with two notices or with a notice of another thread, and a fixture that names none' (
+    $fsFixed.Pass -and $fsOne.Pass -and -not $fsNone.Pass -and $fsNone.Detail -eq "no thread 'wrong'" -and
+    -not $fsOpen.Pass -and $fsOpen.Detail -eq "thread 'wrong' has no fix and 0 notices that name it, not one" -and
+    -not $fsTwo.Pass -and $fsTwo.Detail -eq "thread 'wrong' has no fix and 2 notices that name it, not one" -and -not $fsLonger.Pass -and
+    $fsThrown.StartsWith('plan-issue/one: graders has finding-settled and settledThreads names no thread.')) "$($fsFixed.Detail) | $($fsOne.Detail) | $($fsNone.Detail) | $($fsOpen.Detail) | $($fsTwo.Detail) | $($fsLonger.Detail) | $fsThrown"
+
 # reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
 # a fixture that names it without a target is refused.
 $rbApp = Join-Path $Work 'reviewed-both/app'
@@ -393,6 +449,16 @@ $rbThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
 Check 'grader: reviewed-both passes a Reviewed: line with the plan''s commit and the target''s, and fails one with the plan''s alone' (
     $rbPass.Pass -and -not $rbFail.Pass -and $rbFail.Detail.Contains("not 'Reviewed: $rbA $rbT'") -and
     $rbThrown.StartsWith('plan-issue/one: graders has reviewed-both and there is no target.')) "$($rbPass.Detail) | $($rbFail.Detail) | $rbThrown"
+
+# reviewed passes a review that found nothing: its line names the plan's commit and it added no step.
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`nReviewed: $rbA`n`n### [x] 1. Do it`n"
+$rvPass = Test-EvalReviewed $rbApp
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`nReviewed: $rbA`n`n### [x] 1. Do it`n`n### [ ] 2. Fix it`n"
+$rvOpen = Test-EvalReviewed $rbApp
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`n`n### [x] 1. Do it`n"
+$rvNone = Test-EvalReviewed $rbApp
+Check 'grader: reviewed passes a Reviewed: line with the plan''s commit and no open step, and fails a step the review added and a plan without the line' (
+    $rvPass.Pass -and -not $rvOpen.Pass -and $rvOpen.Detail -ceq 'the plan has an open step: ### [ ] 2. Fix it' -and -not $rvNone.Pass) "$($rvPass.Detail) | $($rvOpen.Detail) | $($rvNone.Detail)"
 
 # target-pr passes one draft in the target from the branch at the target's commit, and fails a ready one or one at
 # another commit.
@@ -771,6 +837,51 @@ Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json'), $seedFile, (Join-Path
 Check 'gh: a review seed''s copies gives that many threads, resolved with isResolved, each with an id of its own' (
     $seeded.Count -eq 101 -and @($seeded | Where-Object isResolved).Count -eq 100 -and $seeded[-1].key -eq 'last' -and -not $seeded[-1].isResolved -and
     @($seeded.id | Select-Object -Unique).Count -eq 101) "threads=$($seeded.Count) $($seedOut -join ' ')"
+
+# With approver.json, the branch rules require an approval, each /review gets a review of the same head too, a standing
+# finding holds the approval and answers a declining reply once, only in a review of a new head, and a finding fixed in
+# a commit no longer holds it.
+$apOrigin = Join-Path $Work 'gh-approver.git'
+$apSeed = Join-Path $Work 'gh-approver-seed'
+Invoke-Git -c core.autocrlf=false init -q -b topic $apSeed
+Invoke-Git -C $apSeed commit -q --allow-empty -m 'Approver seed'
+Invoke-Git init -q --bare $apOrigin
+Invoke-Git --git-dir=$apOrigin fetch -q $apSeed topic:topic
+$apHead = "$(git -C $apSeed rev-parse HEAD)".Trim()
+$apHost = Join-Path $ghBin 'host'
+Write-Text (Join-Path $apHost 'origin.txt') $apOrigin
+Write-Text (Join-Path $apHost 'prs.json') '[{"number":7,"state":"OPEN","headRefName":"topic","baseRefName":"main","headRefOid":"HEAD","url":"https://github.com/fixture/app/pull/7"}]'.Replace('HEAD"', "$apHead`"")
+Write-Text (Join-Path $apHost 'threads.json') '[{"id":"PRRT_71","key":"wrong","number":7,"isResolved":false,"path":"src/A.ps1","line":1,"comments":[{"author":{"__typename":"Bot","login":"ncode-review"},"body":"<!-- ncode-review:finding id=F1 fp=1a severity=should-fix -->\nWrong.","url":"https://github.com/fixture/app/pull/7#discussion_r71"}]}]'
+Write-Text (Join-Path $apHost 'reviews.json') '[]'
+Write-Text (Join-Path $apHost 'comments.json') '[]'
+Write-Text (Join-Path $apHost 'approver.json') '{"login":"ncode-review-approver","keeps":"This stays open."}'
+$apRules = @(Invoke-GhJson @('api', 'repos/{owner}/{repo}/rules/branches/main?per_page=100&page=1'))
+$apRound = {
+    param([string]$Reply)
+    if ($Reply) { $null = Invoke-GhJson @('api', 'repos/fixture/app/pulls/7/comments/71/replies', '-f', "body=$Reply") }
+    $null = Invoke-GhJson @('api', 'repos/fixture/app/issues/7/comments', '-f', 'body=/review')
+    $null = Invoke-GhJson @('api', "repos/fixture/app/commits/$script:apReviewed/check-runs")
+    $thread = @(Get-Content -Raw -LiteralPath (Join-Path $apHost 'threads.json') | ConvertFrom-Json)[0]
+    [pscustomobject]@{
+        Kept = @($thread.comments | Where-Object body -CEQ 'This stays open.').Count
+        Approved = @(@(Invoke-GhJson @('api', 'repos/fixture/app/pulls/7/reviews?per_page=100&page=1')) | Where-Object { $_.state -eq 'APPROVED' -and $_.commit_id -eq $script:apReviewed -and $_.user.login -like 'ncode-review-approver*' -and $_.user.type -eq 'Bot' }).Count
+    }
+}
+$script:apReviewed = $apHead
+$apSame = & $apRound 'Autopilot: not changed. It holds already.'
+Invoke-Git -C $apSeed commit -q --allow-empty -m 'Approver push'
+Invoke-Git --git-dir=$apOrigin fetch -q $apSeed topic:topic
+$script:apReviewed = "$(git -C $apSeed rev-parse HEAD)".Trim()
+$apFirst = & $apRound 'Autopilot: not changed. It still holds.'
+$apSecond = & $apRound 'Autopilot: not changed. The test shows it.'
+$apFixed = & $apRound 'Autopilot: fixed in 1a2b3c4. Done.'
+Remove-Item -LiteralPath @('origin.txt', 'prs.json', 'threads.json', 'reviews.json', 'comments.json', 'approver.json' | ForEach-Object { Join-Path $apHost $_ })
+$apNoRules = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/{owner}/{repo}/rules/branches/main' 2>&1 | ForEach-Object { "$_" })
+$apNoRulesCode = $LASTEXITCODE
+Check 'gh: with approver.json the branch rules require an approval, which a standing finding holds back, its declined thread kept open once, and which comes once its reply names a fix' (
+    $apRules.Count -eq 1 -and $apRules[0].parameters.required_approving_review_count -eq 1 -and $apNoRulesCode -ne 0 -and
+    $apSame.Kept -eq 0 -and $apSame.Approved -eq 0 -and $apFirst.Kept -eq 1 -and $apFirst.Approved -eq 0 -and $apSecond.Kept -eq 1 -and $apSecond.Approved -eq 0 -and
+    $apFixed.Kept -eq 1 -and $apFixed.Approved -eq 1) "$($apRules | ConvertTo-Json -Compress -Depth 4) | $apSame | $apFirst | $apSecond | $apFixed | $($apNoRules -join ' ')"
 
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
