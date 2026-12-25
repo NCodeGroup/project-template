@@ -487,8 +487,8 @@ if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     if ($state -is [string] -and $state -eq 'notjson') { Out-Answer 200 'not json' }
     if ($state -is [string] -and $state -eq 'object') { Out-Answer 200 '{"name":"Everything"}' }
     $items = @($state | Where-Object { $_ })
-    $size = if ($query -match '[?&]per_page=(\d+)') { [int]$Matches[1] } else { 30 }
-    $start = if ($query -match '[?&]after=cursor%3A(\d+)%3D(&|$)') { [int]$Matches[1] } elseif ($query -match '[?&]after=') { -1 } else { 0 }
+    $size = if ($query -cmatch '[?&]per_page=([0-9]+)(&|\z)') { [int]$Matches[1] } else { 30 }
+    $start = if ($query -cmatch '[?&]after=cursor%3A([0-9]+)%3D(&|\z)') { [int]$Matches[1] } elseif ($query -cmatch '[?&]after=') { -1 } else { 0 }
     if ($start -lt 0) { Out-Answer 422 '{"message":"Stand-in knows no such cursor"}' }
     $next = "$($org.codeSecurityNext)"
     if ($start -and $next.StartsWith('fail:')) { Out-Answer ([int]$next.Substring(5)) '{"message":"Stand-in refused the next page"}' }
@@ -528,8 +528,8 @@ if ($path -match '^orgs/([^/]+)/(installations|outside_collaborators|actions/per
     if ($value -is [string] -and $value -eq 'notjson') { Out-Answer 200 'not json' }
     if ($value -is [string] -and $value -eq 'nokey') { Out-Answer 200 '{"total_count":0}' }
     if ($value -is [string] -and $value -eq 'object') { Out-Answer 200 '{"login":"someone"}' }
-    $size = if ($query -match '[?&]per_page=(\d+)') { [int]$Matches[1] } else { 30 }
-    $page = if ($query -match '[?&]page=(\d+)') { [int]$Matches[1] } else { 1 }
+    $size = if ($query -cmatch '[?&]per_page=([0-9]+)(&|\z)') { [int]$Matches[1] } else { 30 }
+    $page = if ($query -cmatch '[?&]page=([0-9]+)(&|\z)') { [int]$Matches[1] } else { 1 }
     if ($key -in 'actions', 'selectedActions') { Out-Answer 200 (ConvertTo-Json -Compress -Depth 8 -InputObject $value) }
     if ($key -eq 'installations') { $items = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ app_slug = $_ } }) }
     elseif ($key -in 'outside', 'blocks') { $items = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ login = $_ } }) }
