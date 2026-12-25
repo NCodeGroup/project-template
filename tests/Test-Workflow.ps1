@@ -3121,7 +3121,7 @@ Check 'workflow: ship-plan, run-issues, run-issues-all-in and address-feedback s
 $m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('A request that holds no words triages every open issue', 'waits until <date or event>', 'issues that would change the same section or paragraph of a file', 'A parent epic in the repository the'))
 $m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Take no action on a story another session''s run still holds', 'that is the one exception to taking no second action on a story in a pass'))
 $m += @(Get-MissingText ('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('the one that decides below is the model serving this session', 'have the subagent read it from a blobless clone'))
-$m += @(Get-MissingText ((Get-CommandCopies 'ship-plan') + (Get-CommandCopies 'plan-issue')) ('search first the text this run followed', 'marks any cause the run didn''t test as unconfirmed', 'and since a file-writing tool can end a file with one, read back the'))
+$m += @(Get-MissingText ((Get-CommandCopies 'ship-plan') + (Get-CommandCopies 'plan-issue')) ('search first the text this run followed', 'marks any cause the run didn''t test as unconfirmed'))
 $m += @(Get-MissingText (Get-CommandCopies 'analyze-decision') 'add the new number to it and keep the numbers there, in ascending order')
 $m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'which Git refuses while any worktree of the clone has')
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') 'which no update rewrites, put it in place of')
@@ -3390,6 +3390,24 @@ $m += @(foreach ($p in $titleFiles) {
         if ([IO.File]::ReadAllText($titleFile) -cne $titleText) { "${p}: its command doesn't leave the title alone in the file" }
     })
 Check 'workflow: plan-issue passes the title it sets to gh from a file, with no line break after it, never on the command line' (-not $m) ($m -join '; ')
+# Setting a title again on the command line has the shell expand it, so each copy trims the title file before the call.
+# The check runs each command the copies give on a file that ends with a line break.
+$feedbackTitleFiles = @($templateFeedbackCopies | Where-Object Want | ForEach-Object Path)
+$m = @(Get-MissingText $githubRestFiles 'before each call that reads a title file, run `Set-Content -LiteralPath <title file>')
+$m += @(Get-MissingText $feedbackTitleFiles 'Before you file an item, run `Set-Content -LiteralPath <title file>')
+$titleTrims = @{}
+$m += @(foreach ($p in ($githubRestFiles + $feedbackTitleFiles | Select-Object -Unique)) {
+        $text = Read-GeneratedText (Join-Path $repoRoot $p)
+        if ($text -match '-f title=<') { "${p}: gives a title on the command line" }
+        foreach ($trim in [regex]::Matches($text, '`(Set-Content -LiteralPath <title file> [^`]+)`')) { $titleTrims[$trim.Groups[1].Value] = $p }
+    })
+if (-not $titleTrims.Count) { $m += 'no copy gives a command that takes the line break off the title file' }
+$m += @(foreach ($trim in $titleTrims.Keys) {
+        [IO.File]::WriteAllText($titleFile, "$titleText`r`n")
+        & ([scriptblock]::Create($trim.Replace('<title file>', "'$($titleFile.Replace("'", "''"))'")))
+        if ([IO.File]::ReadAllText($titleFile) -cne $titleText) { "$($titleTrims[$trim]): its command doesn't leave the title alone in the file" }
+    })
+Check 'workflow: every command, prompt and agent that passes a title to gh api takes it from a file, with the line break after it taken off before the call, never on the command line' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
