@@ -7,8 +7,8 @@
     parameters, unless TEST_GIT_UNSIGNED says it already did. Points GIT_CONFIG_GLOBAL at a new file in the temp folder
     that includes the user's global Git config and sets commit.gpgSign, tag.gpgSign and tag.forceSignAnnotated to false,
     for the script and every process it starts. When the script ends, also with an error, it puts both variables back
-    and deletes the file, so a run in the user's own session leaves their signing as it was. Changes no Git config of
-    the user's. Ends with the script's exit code.
+    and deletes the file, with a warning that names it when it is still there, so a run in the user's own session leaves
+    their signing as it was. Changes no Git config of the user's. Ends with the script's exit code.
 
 .PARAMETER Path
     The test script to run.
@@ -46,5 +46,6 @@ finally {
     $env:GIT_CONFIG_GLOBAL = $savedGlobal
     $env:TEST_GIT_UNSIGNED = $savedUnsigned
     Remove-Item -LiteralPath $config -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $config) { Write-Warning "Couldn't delete the temporary Git config '$config'. Delete it by hand." }
 }
 exit $LASTEXITCODE

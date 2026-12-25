@@ -367,9 +367,10 @@ Check 'signing: every script that commits or tags in a fixture runs through Invo
 # The fixture suite commits and tags under a config whose signing always fails, with a GIT_CONFIG_COUNT of its own.
 $signing = Join-Path $Work 'signing'
 New-Fixture $signing @{
-    'Test-Signing.ps1' = "param([string]`$Name, [switch]`$Throw)`n`$ErrorActionPreference = 'Stop'`n$($unsignedLine.Replace('{0}', ''))`n" + @'
+    'Test-Signing.ps1' = "param([string]`$Name, [switch]`$Throw, [switch]`$Keep)`n`$ErrorActionPreference = 'Stop'`n$($unsignedLine.Replace('{0}', ''))`n" + @'
 $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'core.autocrlf'; $env:GIT_CONFIG_VALUE_0 = 'false'
 if ($Throw) { throw 'boom' }
+if ($Keep) { function global:Remove-Item { } }
 $repo = Join-Path $PSScriptRoot $Name
 & git init -q $repo
 & git -C $repo commit -q --allow-empty -m Start 2>&1 | Out-Null
@@ -404,6 +405,12 @@ $unsigned = @(Invoke-Signing '-Name unsigned' '')
 Check 'signing: Invoke-Unsigned.ps1 runs a suite with its parameters, the user''s config and no signing, keeps its exit code and leaves the session''s config as it was' (($unsigned -join '; ') -ceq "commit: 0; tag: 0; annotated: 0; user: Signer; exit: 3; left: $signConfig|") ($unsigned -join '; ')
 $thrown = @(Invoke-Signing '-Name thrown -Throw' '')
 Check 'signing: a suite that stops with an error still stops, and leaves the session''s config as it was' (($thrown -contains 'threw: boom') -and ($thrown -ccontains "left: $signConfig|")) ($thrown -join '; ')
+
+# With a Remove-Item that deletes nothing, as when another process holds the file, the file stays and is named.
+$kept = @(Invoke-Signing '-Name kept -Keep' '')
+$keptConfig = [regex]::Match(($kept -join "`n"), "Couldn't delete the temporary Git config '([^']+)'").Groups[1].Value
+Check 'signing: a temporary Git config that can''t be deleted is named in a warning, and the exit code stays' ($keptConfig -and (Test-Path -LiteralPath $keptConfig) -and ($kept -ccontains 'exit: 3')) ($kept -join '; ')
+if ($keptConfig) { Remove-Item -LiteralPath $keptConfig -Force -ErrorAction SilentlyContinue }
 
 # tests/node/ci-timing.mjs times a CI run's jobs, which a change to the workflow's matrix is held to.
 if (Get-Command node -ErrorAction SilentlyContinue) {
