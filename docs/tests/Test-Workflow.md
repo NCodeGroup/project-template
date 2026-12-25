@@ -228,6 +228,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
   - **For:** Always
+- `finish-plan` takes a worktree lock's process ID that names a thread, or a process started at another time than the lock names, as reused
+  - **For:** Always
 
 ## `offer-issues`
 
