@@ -2832,7 +2832,7 @@ $m += @(Get-MissingText $epicRunFiles 'protected:yes to authorize edits to prote
 $m += @(Get-MissingText $epicCloudFiles 'nor a `protected:yes` word the request held')
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0901-a-protected-yes-word-in-the-request-authorizes-protected-paths-from-the-start.md' ('- **Status:** Accepted', '- **Amends:** 0094, 0096'))
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0094-a-maintainers-word-in-the-session-authorizes-protected-paths-in-a-filter-run.md' '- **Status:** Accepted (amended by 0096 and 0901)')
-$m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901 and 0933)')
 Check 'workflow: a protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901)' (-not $m) ($m -join '; ')
 
 # Land the Pull Request runs the default branch's merge gate from template/.template/ where it has no .template/ copy, and fails its landing check when Git can't say which.
