@@ -106,6 +106,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks
   - **For:** Always
+- The plan format has the last step pack where the gate doesn't, plan a secret scan's exception with the value that needs it, and run a command-only step by hand
+  - **For:** Always
 - The plan format keeps a Done-when from reading `PLAN.md`, whose step boxes the executor marks, and its dry run's copy has no `PLAN.md`
   - **For:** Always
 - The plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a `.ps1` file, and its dry run does the same
@@ -212,6 +214,8 @@ Each check is under the first command it names, or under Every Command when it n
 ## `execute-step`
 
 - A step may move or delete a file, in the shapes that the plan format, `review-plan-diff`, `execute-step` and `.template/apply-plan-step.mjs` give alike, and each edit names its own file
+  - **For:** Always
+- every executor keeps a done step's title whole
   - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
   - **For:** Always
