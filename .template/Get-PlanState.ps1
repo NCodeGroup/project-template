@@ -518,25 +518,44 @@ function Test-BranchMoved([string]$Branch) {
     return ("$($created[-1])".Trim() -ne $head)
 }
 
+# The patch id of each commit Git lists for the revisions, by commit id: merges are left out, and a commit that changes
+# nothing has none. --verbatim, which Git 2.39 and later have, counts white space, so a change that differs only in
+# indentation or line ends has another id. The two options keep a diff driver of the user's own out of the patches. A
+# commit that a failed read leaves out has no id, so nothing matches it.
+function Get-PatchId([string[]]$Revisions) {
+    $ids = @{}
+    $lines = @(& git rev-list --no-merges @Revisions 2>$null |
+            & git diff-tree --stdin -p --full-index --no-ext-diff --no-textconv 2>$null |
+            & git patch-id --verbatim 2>$null)
+    foreach ($line in $lines) {
+        $id, $commit = "$line" -split ' ', 2
+        $ids[$commit] = $id
+    }
+    $ids
+}
+
 # Whether a merged request's head holds every change of HEAD's own commits, those the default branch lacks, under other
-# ids, as after the commits were made again on a default branch that had moved. git cherry marks with - each commit of
-# HEAD that has a commit of the same patch in the head's history since the two parted, and leaves out those the head
-# holds. An empty commit, such as a Plan: one, has no change to look for, and never lands a plan alone. A merge commit,
-# which git cherry skips, may hold changes of its own, so it answers no, as does a read that fails. So does a request
-# whose merge HEAD holds: it merged before this branch left the default branch, so it landed another plan.
+# ids, as after the commits were made again on a default branch that had moved: each commit of HEAD's that the head
+# lacks has the patch, white space included, of a commit the head gained since the two parted. An empty commit, such as
+# a Plan: one, has no change to look for, and never lands a plan alone. A merge commit, which has no patch id, may hold
+# changes of its own, so it answers no, as does a read that fails. So does a request whose merge HEAD holds: it merged
+# before this branch left the default branch, so it landed another plan.
 function Test-SamePatches([string]$Merge, [string]$Head, [string]$Default) {
     & git merge-base --is-ancestor $Merge HEAD 2>$null | Out-Null
     if ($LASTEXITCODE -ne 1) { return $false }
     $merges = @(& git rev-list --merges --max-count=1 "origin/$Default..HEAD" 2>$null)
     if ($LASTEXITCODE -or $merges.Count) { return $false }
-    $lines = @(& git cherry $Head HEAD "origin/$Default" 2>$null)
+    $ownRevisions = "origin/$Default..HEAD", "^$Head"
+    $commits = @(& git rev-list @ownRevisions 2>$null)
     if ($LASTEXITCODE) { return $false }
+    $ownIds = Get-PatchId $ownRevisions
+    if (-not $ownIds.Count) { return $false }
+    $headIds = @((Get-PatchId "HEAD..$Head").Values)
     $matched = $false
-    foreach ($line in $lines) {
-        $mark, $commit = "$line" -split ' ', 2
+    foreach ($commit in $commits) {
         & git diff-tree --quiet "$commit^" $commit 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { continue }
-        if ($LASTEXITCODE -ne 1 -or $mark -ne '-') { return $false }
+        if ($LASTEXITCODE -ne 1 -or -not $ownIds[$commit] -or $ownIds[$commit] -notin $headIds) { return $false }
         $matched = $true
     }
     $matched

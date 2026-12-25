@@ -2153,6 +2153,28 @@ try {
     finally { Pop-Location }
     $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-' }
     Check 'push-patches: a merge commit of the plan''s own, whose changes no patch shows, leaves the plan not landed' $r.Ok $r.Detail
+
+    # The request's commit writes the same words with another indentation, which changes what a YAML or Python file means.
+    Push-Location $pRepo
+    try {
+        Invoke-Git switch -q --no-track -c worktree-seventh origin/main
+        Write-Text (Join-Path $pRepo 'seventh.yml') "job:`n  step: 1`n"
+        Invoke-Git add seventh.yml
+        Invoke-Git commit -q -m 'Plan step 1: Seventh'
+        Invoke-Git switch -q --no-track -c seventh-copy origin/main
+        Write-Text (Join-Path $pRepo 'seventh.yml') "job:`nstep: 1`n"
+        Invoke-Git add seventh.yml
+        Invoke-Git commit -q -m 'Plan step 1: Seventh, not indented'
+        $pIndent = Get-Head $pRepo
+        $pMerge12 = (Invoke-Git commit-tree "${pIndent}^{tree}" -p $pMerge11 -p $pIndent -m 'Merge pull request #12' | Out-String).Trim()
+        Invoke-Git push -q origin "${pMerge12}:refs/heads/main"
+        Invoke-Git push -q -f origin "${pIndent}:refs/heads/claude/test-abc1"
+        Invoke-Git switch -q worktree-seventh
+    }
+    finally { Pop-Location }
+    Set-PushRequests @((New-PushRequest 12 'closed' $pIndent $pMerge12), (New-PushRequest 11 'closed' $pCopy $pMerge11))
+    $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-'; merge = '-' }
+    Check 'push-patches: a plan whose commit differs from the merged pull request''s only in indentation is not landed' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 
