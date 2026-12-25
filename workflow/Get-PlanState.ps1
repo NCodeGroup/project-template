@@ -191,7 +191,9 @@
     unfiled counts the follow-ups of PLAN.md's ## Follow-ups section, up to the next ## heading: each line that starts
     with "- " or "* ", read with the indented lines that follow it, whose last line doesn't end with a mark /ship-plan
     appends: an em dash, then "filed as #<number>" or "already tracked as #<number>", either with <owner/repo> before
-    the #, or "dropped". A line that says only None or Nothing doesn't count. It is 0 without the section and - without
+    the #, or "dropped". A filed or tracked mark also counts after an en dash, one or two hyphens or an opening
+    parenthesis, with the issue as a Markdown link or its address, and any mark with a period after it. A line that
+    says only None or Nothing doesn't count. It is 0 without the section and - without
     a plan. next is ship-plan rather than finish-plan for a landed plan while unfiled is above 0 and the Landing
     section's follow-ups isn't none, so /ship-plan files them.
     dirty is yes when git status lists a change, apart from an untracked file that PLAN.md's first line starting with
@@ -385,9 +387,13 @@ function Get-UnshippedApi([string]$Folder, [string]$Release) {
 # end of its last line, where /ship-plan appends it.
 function Get-UnfiledFollowUps([string[]]$Lines) {
     $count = 0; $inSection = $false; $last = $null
+    # A run also writes the mark by hand: after another dash or in parentheses, the issue as a link or its address, and
+    # with a period after it. A dropped mark needs the em dash, since a follow-up's own text can end with that word.
+    $issue = '(?:\S*#\d+|\[\S*#\d+\]\(\S+\)|https://\S+/issues/\d+)'
+    $mark = "(?:(?:\s(?:\u2014|\u2013|--?)\s+|\()(?:filed as|already tracked as)\s+$issue\)?|\s\u2014\s+dropped)\.?\s*$"
     foreach ($line in @($Lines) + '## ') {
         if ($null -ne $last -and "$line" -match '^\s+\S') { $last = "$line"; continue }
-        if ($null -ne $last -and $last -notmatch '\s\u2014\s(?:(?:filed as|already tracked as)\s+\S*#\d+|dropped)\s*$') { $count++ }
+        if ($null -ne $last -and $last -notmatch $mark) { $count++ }
         $last = $null
         if ("$line" -match '^## ') { $inSection = ("$line" -match '^## Follow-ups\s*$'); continue }
         if ($inSection -and "$line" -match '^[-*] \S' -and "$line" -notmatch '^[-*] (?:none|nothing)\.?\s*$') { $last = "$line" }

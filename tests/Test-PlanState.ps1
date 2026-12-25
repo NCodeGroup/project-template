@@ -912,6 +912,10 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
     Check 'follow-ups: a mark written with a hyphen, in parentheses, with a period, as a link or as the issue''s address counts as filed' $r.Ok $r.Detail
 
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Prose gap: ask why #12 was filed.`n- Hyphen gap: show a row as removed - dropped`n- Named gap: say what is filed as #12 in the guide`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '3'; next = 'ship-plan' }
+    Check 'follow-ups: a line that only names an issue, or ends with dropped after a hyphen, still counts as unfiled' $r.Ok $r.Detail
+
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Next gap: d. $dash next`n")
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
     Check 'follow-ups: a follow-up marked to act on next goes back to ship-plan until it is filed' $r.Ok $r.Detail
