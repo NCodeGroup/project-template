@@ -2185,7 +2185,7 @@ function Test-LongLimit([string]$Body) {
     $ends = [DateTimeOffset]::MinValue
     $text = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
     if (-not [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$ends)) { return $false }
-    $ends -gt [DateTimeOffset]::UtcNow.AddDays(31)
+    $ends -gt [DateTimeOffset]::UtcNow.AddDays($shortLimitDays)
 }
 
 # An open repository asks each outside contributor to sign off their commits (the template's ADR-0053): it turns on
@@ -2248,6 +2248,10 @@ function Invoke-HostGraphql([string]$Query, [hashtable]$Variables) {
 $issueCreationSetting = 'issue creation'
 $pullCreationSetting = 'pull request creation'
 $pullCapSetting = 'open pull request limit'
+# The most open pull requests the baseline allows a user without write access, and the most days until the end of an
+# interaction limit it takes for a short one.
+$pullCapMost = 2
+$shortLimitDays = 31
 $creationText = @{ $true = 'for collaborators only'; $false = 'for everyone' }
 
 # Sets who may create issues and pull requests, and, for open, the limit on open pull requests (the template's ADR-0052
@@ -2291,10 +2295,10 @@ function Set-PullRequestCap([string]$Name) {
     $path = "repos/$Owner/$Name/interaction-limits/pulls/creation-cap"
     $read = Invoke-HostApi gh $path
     $cap = if ($read.Status -eq 200) { try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
-    $most = 2
+    $most = $pullCapMost
     if ($cap.enabled -eq $true -and $cap.max_open_pull_requests -ge 1 -and $cap.max_open_pull_requests -lt $most) { $most = [int]$cap.max_open_pull_requests }
     $state = if ($null -ne $cap -and $null -eq $cap.enabled) { "couldn't read it: the answer doesn't include it" }
-    else { Get-SettingState $read { param($answer) $answer.enabled -and $answer.include_drafts -and $answer.max_open_pull_requests -le 2 } }
+    else { Get-SettingState $read { param($answer) $answer.enabled -and $answer.include_drafts -and $answer.max_open_pull_requests -le $pullCapMost } }
     Set-SecuritySetting $Name "$pullCapSetting of $most, drafts included, for users without write access" $state PATCH $path @{ enabled = $true; max_open_pull_requests = $most; include_drafts = $true }
 }
 
@@ -2505,7 +2509,7 @@ function Read-CodeSecurityConfigurations {
     $items = [Collections.Generic.List[object]]::new()
     $cursor = ''
     do {
-        $lines = @(& gh api --include "orgs/$Owner/code-security/configurations?per_page=100$cursor" 2>$null)
+        $lines = @(& gh api --include "orgs/$Owner/code-security/configurations?per_page=${hardeningPageSize}$cursor" 2>$null)
         $blank = 0
         while ($blank -lt $lines.Count -and $lines[$blank].Trim()) { $blank++ }
         $status = if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { [int]$Matches[1] }
@@ -2575,7 +2579,8 @@ function Set-AdvancedSetup {
     $true
 }
 
-# The hardening report reads each list in pages of this many, until a page comes back short.
+# The organization's code security configurations and the hardening report's lists are read in pages of this many. The
+# report reads each list until a page comes back short.
 $hardeningPageSize = 100
 
 # Reads an organization path and returns its parsed answer, or why it couldn't be read. -NoEnumerate keeps an empty
