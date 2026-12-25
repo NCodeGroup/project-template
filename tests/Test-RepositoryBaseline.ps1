@@ -2281,16 +2281,19 @@ try {
     Check 'org code scanning: -WhatIf prints the same line and writes nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains($scanLine) -and $r.Changes.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
 
     # With -AllowAdvancedSetup, the run also has each configuration the organization owns allow advanced setup
-    # (ADR-0931). Body is what it sends, or $null for nothing; Line follows the label; Exit is the exit code.
+    # (ADR-0931). Body is what it sends, or $null for nothing; Line follows the label; Exit is the exit code. Named is
+    # what the report says of the configurations where nothing is sent.
+    $everythingNamed = "'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
+    $noneNamed = "none enables CodeQL's default setup without allowing advanced setup"
     $kept = '{"allow_advanced":true,"other":"kept"}'
     $denied = '; run it as an administrator or security manager of the organization, with a token that has the write:org scope'
     foreach ($case in @(
             @{ Name = 'orgAdvanced'; Body = $kept; Line = 'set'; Exit = 0; Says = 'is set, keeping its other options' }
             @{ Name = 'orgAdvancedPages'; Body = $kept; Line = 'set'; Exit = 0; Says = 'after two full pages is set' }
             @{ Name = 'orgAdvancedNoOptions'; Body = '{"allow_advanced":true}'; Line = 'set'; Exit = 0; Says = 'without options is set' }
-            @{ Name = 'orgAdvancedAlready'; Body = $null; Line = $null; Exit = 0; Says = 'that allows it already gets no write' }
-            @{ Name = 'orgAdvancedGlobal'; Body = $null; Line = $null; Exit = 0; Says = 'of GitHub''s own is named and not written' }
-            @{ Name = 'orgAdvancedEnterprise'; Body = $null; Line = $null; Exit = 0; Says = 'of an enterprise is named and not written' }
+            @{ Name = 'orgAdvancedAlready'; Body = $null; Line = $null; Exit = 0; Named = $noneNamed; Says = 'that allows it already gets no write' }
+            @{ Name = 'orgAdvancedGlobal'; Body = $null; Line = $null; Exit = 0; Named = $everythingNamed; Says = 'of GitHub''s own is named and not written' }
+            @{ Name = 'orgAdvancedEnterprise'; Body = $null; Line = $null; Exit = 0; Named = $everythingNamed; Says = 'of an enterprise is named and not written' }
             @{ Name = 'orgAdvanced204'; Body = $kept; Line = 'set'; Exit = 0; Says = 'GitHub answers with 204 is read again and set' }
             @{ Name = 'orgAdvanced400'; Body = $kept; Line = "not available (HTTP 400: Stand-in refused )$denied"; Exit = 1; Says = 'refused with 400 fails the run' }
             @{ Name = 'orgAdvanced403'; Body = $kept; Line = "not available (HTTP 403: Stand-in refused )$denied"; Exit = 1; Says = 'refused with 403 names the scope and fails the run' }
@@ -2306,7 +2309,7 @@ try {
         $sent = @($r.Bodies | Where-Object { $_.path -match 'code-security' })
         $body = if ($sent.Count) { $o = [ordered]@{}; foreach ($p in @($sent[0].body.code_scanning_options.PSObject.Properties | Sort-Object Name)) { $o[$p.Name] = $p.Value }; ConvertTo-Json -Compress -InputObject $o }
         $sentRight = if ($case.Body) { $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].path -eq $configPath -and @($sent[0].body.PSObject.Properties).Count -eq 1 -and $body -ceq $case.Body } else { $sent.Count -eq 0 }
-        $said = if ($case.Line) { $r.Output.Contains("${label}$($case.Line)") } else { -not $r.Output.Contains($label) }
+        $said = if ($case.Line) { $r.Output.Contains("${label}$($case.Line)") } else { -not $r.Output.Contains($label) -and $r.Output.Contains("organization $($case.Name): code security configurations: $($case.Named)") }
         Check "advanced setup: $($case.Name), a configuration $($case.Says)" ($r.ExitCode -eq $case.Exit -and $sentRight -and $said -and $r.Output.Contains("organization $($case.Name): hardening: ")) "exit=$($r.ExitCode) body=$body $($r.Changes -join '|') $($r.Output)"
     }
     $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', 'orgAdvanced', '-WhatIf')
