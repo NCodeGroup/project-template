@@ -36,6 +36,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Base, [string[]]$Only, [switch]$SkipUpdate, [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-compare-$PID"))
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
 $failures = [Collections.Generic.List[string]]::new()

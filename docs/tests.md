@@ -11,6 +11,8 @@ A run that passes deletes its folder through `tests/Remove-TestWork.ps1`, which 
 
 A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cache` folder in its work folder instead of the user's Copier cache, unless `COPIER_CACHE_DIR` is already set, as `tests/Invoke-AllTests.ps1` sets it to its own folder for the suites it runs. `tests/Test-Template.ps1` gives each render a folder of its own there.
 
+A script that commits or tags in a fixture starts itself again through `tests/Invoke-Unsigned.ps1`, on the line after its `$ErrorActionPreference`, so it also runs for a user whose Git config signs commits and tags: `GIT_CONFIG_GLOBAL` then names a file that includes that config and turns signing off, until the script ends.
+
 Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups.
 A suite that is quick next to the others is named instead in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, which runs a few such suites one after another, so they share one job's setup.
 A suite whose job's name the default branch's ruleset requires as a status check keeps its own `run: ./tests/<name>` line, since the ruleset waits for a check of that name.

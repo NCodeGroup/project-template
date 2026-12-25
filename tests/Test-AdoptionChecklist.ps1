@@ -21,6 +21,7 @@
 [CmdletBinding()]
 param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-adoption-checklist-test-$PID"))
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot 'Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 $Work = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Work)
 trap { "Kept the work folder: $Work"; break }

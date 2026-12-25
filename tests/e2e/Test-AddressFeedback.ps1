@@ -85,6 +85,7 @@ param(
     [double]$TimeoutMinutes = 45
 )
 $ErrorActionPreference = 'Stop'
+if (-not $env:TEST_GIT_UNSIGNED) { & (Join-Path $PSScriptRoot '../Invoke-Unsigned.ps1') $PSCommandPath $PSBoundParameters; exit $LASTEXITCODE }
 if ($SetupOnly -and $CheckOnly) { throw '-SetupOnly and -CheckOnly can''t be used together.' }
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $failures = [Collections.Generic.List[string]]::new()
