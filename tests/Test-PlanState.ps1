@@ -898,6 +898,20 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
     Check 'follow-ups: filed, tracked and dropped follow-ups let a merged plan finish' $r.Ok $r.Detail
 
+    $marks = @(
+        '- Hyphen gap: a - filed as #12'
+        '- Dashes gap: b. -- already tracked as owner/backlog#3'
+        "- En dash gap: c. $([char]0x2013) filed as owner/backlog#4"
+        '- Parentheses gap: d (filed as owner/backlog#5).'
+        "- Period gap: e. $dash filed as #13."
+        "- Link gap: f. $dash filed as [owner/backlog#6](https://github.com/owner/backlog/issues/6)"
+        "- Address gap: g. $dash already tracked as https://github.com/owner/backlog/issues/7"
+        "- Dropped gap: h. $dash dropped."
+    ) -join "`n"
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n$marks`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
+    Check 'follow-ups: a mark written with a hyphen, in parentheses, with a period, as a link or as the issue''s address counts as filed' $r.Ok $r.Detail
+
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Next gap: d. $dash next`n")
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
     Check 'follow-ups: a follow-up marked to act on next goes back to ship-plan until it is filed' $r.Ok $r.Detail
