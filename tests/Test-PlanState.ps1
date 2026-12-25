@@ -1124,7 +1124,7 @@ Invoke-Git clone -q --bare $lateOrigin $prOrigin
 Push-Location $lateRepo
 try { Invoke-Git remote set-url origin $prOrigin }
 finally { Pop-Location }
-Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 9; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $lateRepo); baseRefName = 'main' }) -Depth 3)
+Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 9; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $lateRepo) }; base = @{ ref = 'main' } }) -Depth 3)
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
@@ -1525,7 +1525,7 @@ try {
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'docs/new file.md, shared.txt'; next = 'ship-plan' }
     Check 'conflicts: names each file that conflicts, in path order' $r.Ok $r.Detail
 
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 4; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $cRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 4; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $cRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $cRepo) @{ pr = '4 OPEN'; renumber = '-'; conflicts = 'docs/new file.md, shared.txt'; next = 'ship-plan' }
     Check 'next: an open pull request that conflicts with the default branch goes back to ship-plan' $r.Ok $r.Detail
 
@@ -1539,6 +1539,8 @@ try {
     }
     finally { Pop-Location }
     Write-Text $cPlan (New-PlanText 'x' (Get-Head $cRepo))
+    $r = Test-State (Get-State $cRepo) @{ pr = '4 OPEN'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'next: an open pull request that lacks commits HEAD has goes back to ship-plan, which pushes them' $r.Ok $r.Detail
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'none'; next = 'wait pull request #4 is open: run ship-plan again once it merges' }
     Check 'conflicts: none once the default branch is merged in' $r.Ok $r.Detail
 
@@ -1598,7 +1600,7 @@ try {
     $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'docs/decisions/1001-plan.md=1003, docs/decisions/1002-second.md=1004'; conflicts = 'none'; next = 'ship-plan' }
     Check 'decision-renumber: names each record the plan adds whose number the default branch took, with the lowest number neither side uses' $r.Ok $r.Detail
 
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $dRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $dRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $dRepo) @{ pr = '5 OPEN'; renumber = '-'; conflicts = 'none'; next = 'ship-plan' }
     Check 'next: an open pull request whose decision record number another plan took goes back to ship-plan' $r.Ok $r.Detail
 
@@ -1729,7 +1731,7 @@ try {
     $r = Test-State (Get-State $aRepo) @{ rerender = 'v0.2.0'; conflicts = 'none'; next = 'ship-plan' }
     Check 'rerender: names the version the default branch took when the plan changed another answer' $r.Ok $r.Detail
 
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $aRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $aRepo) @{ pr = '6 OPEN'; rerender = 'v0.2.0'; next = 'ship-plan' }
     Check 'next: an open pull request whose answers must be rendered again at the default branch version goes back to ship-plan' $r.Ok $r.Detail
 
@@ -1773,7 +1775,7 @@ try {
         Invoke-Git push -q origin HEAD:refs/heads/main
     }
     finally { Pop-Location }
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 7; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 7; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $aRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $aRepo) @{ pr = '7 OPEN'; rerender = 'unknown'; next = 'wait pull request #7 is open: run ship-plan again once it merges' }
     Check 'rerender: unknown, never a version, when the default branch _commit is not shaped like one' $r.Ok $r.Detail
 
