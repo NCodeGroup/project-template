@@ -123,6 +123,9 @@
     next is none, saying to write that line, when PLAN.md is there but has no "# Plan: <title>" line; plan is then -.
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
+    next is ship-plan rather than wait while the head of an open pull request lacks commits HEAD holds, such as a step
+    reviewed after the last push, so /ship-plan pushes them, and none, saying so, when Git can't tell, such as when the
+    clone lacks that head.
     next is review-plan-diff while reviewed isn't current, unless the plan has landed and isn't an /address-feedback
     run's: a review can't change work already on the default branch, such as a plan whose pull request merged after
     a merge-only push to its branch.
@@ -1015,7 +1018,7 @@ try {
     }
 
     # Pull request
-    $pr = '-'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $requests = @(); $requestsRead = $false
+    $pr = '-'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $prHead = ''; $requests = @(); $requestsRead = $false
     if ($outside -and $hostName -eq 'github' -and $branch -ne '-' -and $branch -ne $default) {
         # The target's pull request merges in the target, not on this clone's default branch: name the newest, as
         # ship-plan takes it, by the target's name and its number.
@@ -1070,12 +1073,12 @@ try {
                         if ($own.Count) { $chosen = $own[0] }
                     }
                     if ($chosen) {
-                        $prNumber = $chosen.Number; $prState = $chosen.State; $prMerge = $chosen.Merge; $prBase = $chosen.Base
+                        $prNumber = $chosen.Number; $prState = $chosen.State; $prMerge = $chosen.Merge; $prBase = $chosen.Base; $prHead = $chosen.Head
                         $pr = "$prNumber $prState"
                     }
                     else { $pr = '-' }
                 }
-                catch { $pr = 'unknown'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $requests = @(); $requestsRead = $false }
+                catch { $pr = 'unknown'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $prHead = ''; $requests = @(); $requestsRead = $false }
             }
         }
     }
@@ -1296,7 +1299,14 @@ try {
         elseif ($landed -ne 'yes') {
             if ($hostName -eq 'none') { $next = 'none no origin remote to land on' }
             elseif ($prState -eq 'OPEN' -and ($renumber -ne '-' -or $conflicts -notin '-', 'none', 'unknown' -or $decisionRenumber -notin '-', 'none', 'unknown' -or $rerender -notin '-', 'none', 'unknown')) { $next = 'ship-plan' }
-            elseif ($prState -eq 'OPEN') { $next = "wait pull request #$prNumber is open: run ship-plan again once it merges" }
+            elseif ($prState -eq 'OPEN') {
+                # Commits the pull request lacks, such as a fix step reviewed after the last push, are ship-plan's to
+                # push, so the plan never waits for a merge that would leave them out.
+                $unpushed = if ($prHead) { "$(& git rev-list --count "$prHead..HEAD" 2>$null)".Trim() } else { '' }
+                $next = if ($unpushed -cnotmatch '^[0-9]+\z') { "none Git can't tell whether pull request #$prNumber holds this branch's commits: run git fetch origin, then this command again" }
+                elseif ([int]$unpushed) { 'ship-plan' }
+                else { "wait pull request #$prNumber is open: run ship-plan again once it merges" }
+            }
             elseif ($prState -eq 'MERGED' -and $integrate -eq 'direct') { $next = 'ship-plan' }
             elseif ($prState -eq 'MERGED' -and $prBase -and $prBase -ne $default) { $next = "none pull request #$prNumber merged into $prBase, not ${default}: this branch lands once $prBase reaches $default; run ship-plan again then" }
             elseif ($prState -eq 'MERGED') { $next = "none pull request #$prNumber merged without this branch's HEAD: land the commits after it from a new branch" }

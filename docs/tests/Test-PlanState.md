@@ -51,6 +51,7 @@
   - Next command:
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
     - It names `ship-plan` as the next command for an open pull request that conflicts
+    - It names `ship-plan` as the next command for an open pull request whose head lacks commits the branch holds, and neither `ship-plan` nor `wait` when the clone lacks that head
     - It leaves an untracked file the plan's `- Planner files:` line names out of `dirty`
     - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag
     - It names `finish-plan` or `ship-plan`, never `review-plan-diff`, for a landed plan whose review went stale, as after a merge-only push to its pull request
