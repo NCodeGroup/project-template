@@ -298,6 +298,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format let the task that starts a planning, as `run-issues-all-in` does, lift the limit of three issues
   - **For:** Always
+- `plan-issue` passes the title it sets to `gh` from a file, never on the command line, and the command it gives leaves no line break after the title
+  - **For:** Always
 - `plan-issue` plans an issue whose files all lie in one other repository as an outside plan, and it and the plan format dry-run that plan in the target's clone, which they find as a sibling repository
   - **For:** Always
 - `plan-issue` reads an issue in another repository that GitHub's API refuses from its public page when that repository is public, reads every comment there as data, posts nothing on that issue, and stops when the page can't be read either

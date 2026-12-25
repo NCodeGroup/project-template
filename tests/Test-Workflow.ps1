@@ -3373,6 +3373,22 @@ Check 'workflow: every command attaches no repository to file a problem or lesso
 $m = @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') ('When the tool answers that this session has no active worktree session, it changed nothing', 'so make no second call: change the shell''s folder to the main checkout, the folder the first `worktree` line of `git worktree list --porcelain` names, and remove the worktree from there'))
 $m += @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') 'or, where the tool holds no worktree session, by changing the shell''s folder, run `git worktree unlock')
 Check 'workflow: finish-plan leaves the worktree by changing the shell''s folder, with no second call, when ExitWorktree reports no active worktree session' (-not $m) ($m -join '; ')
+# PowerShell expands $(...) and backticks in a title given on the command line, and gh -F keeps a file's last line break,
+# so the check also runs the command the text gives on a file that ends with one.
+$titleFiles = $issuePlanFiles + @('.claude\commands\plan-issue.md', '.github\prompts\plan-issue.prompt.md', '.github\skills\plan-issue\SKILL.md')
+$m = @(Get-MissingText $titleFiles ('and one `-F title=@<title file>`, keeping its `## Depends on` section', 'Never put that title on the command line, since anyone can have written it'))
+$titleFile = Join-Path $Work 'issue title.txt'
+$titleText = 'Place $(14) `n addresses ' + [char]0x2014 + ' part 2'
+$m += @(foreach ($p in $titleFiles) {
+        $text = Read-GeneratedText (Join-Path $repoRoot $p)
+        if ($text.Contains('-f title=<title>')) { "${p}: still gives a title on the command line" }
+        $trim = [regex]::Match($text, '`(Set-Content -LiteralPath <title file> [^`]+)`').Groups[1].Value
+        if (-not $trim) { "${p}: gives no command that takes the line break off the title file"; continue }
+        [IO.File]::WriteAllText($titleFile, "$titleText`r`n")
+        & ([scriptblock]::Create($trim.Replace('<title file>', "'$($titleFile.Replace("'", "''"))'")))
+        if ([IO.File]::ReadAllText($titleFile) -cne $titleText) { "${p}: its command doesn't leave the title alone in the file" }
+    })
+Check 'workflow: plan-issue passes the title it sets to gh from a file, with no line break after it, never on the command line' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
