@@ -484,6 +484,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues`
 
+- `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round's reviews once `next` is `ship-plan` or starts with `wait`
+  - **For:** Always
 - The plan format has each `## After the first CI run` line name the shape of the output to copy, and `run-issues` copies from the job's log only output of that shape, stopping when the log holds none or more than one
   - **For:** Always
 - The template's instructions hand work over as one thing to do, and the report of every generated copy of `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` ends with one command that takes the work to its end, or one decision, never a list of commands to run in turn

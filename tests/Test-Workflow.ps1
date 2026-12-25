@@ -3408,6 +3408,8 @@ $m += @(foreach ($trim in $titleTrims.Keys) {
         if ([IO.File]::ReadAllText($titleFile) -cne $titleText) { "$($titleTrims[$trim]): its command doesn't leave the title alone in the file" }
     })
 Check 'workflow: every command, prompt and agent that passes a title to gh api takes it from a file, with the line break after it taken off before the call, never on the command line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('or the worktree holds commits the pull request lacks, such as a step reviewed after the last push, which `ship-plan` pushes', 'until `next` starts with `wait`, or is `ship-plan`, as the commits not yet pushed make it', 'or is `ship-plan`, as the commits this item pushes below make it'))
+Check 'workflow: `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round''s reviews once `next` is `ship-plan` or starts with `wait`' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
