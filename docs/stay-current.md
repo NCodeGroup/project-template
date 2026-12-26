@@ -43,7 +43,7 @@ The pins inside `template/` — the actions in `ci.yml.jinja` and in the `.githu
 
 ## The NCode Review Bump That Merges Itself
 
-A Dependabot pull request that only moves the NCode Review pin in `.github/workflows/code-review.yml` to a newer minor or patch release merges itself.
+A Dependabot pull request that only moves the NCode Review pin, in `.github/workflows/code-review.yml` and `.github/workflows/code-review-pin.yml`, to a newer minor or patch release merges itself.
 
 - `.github/workflows/code-review-auto-merge.yml` runs from the default branch on `pull_request_target` for Dependabot's pull requests from the repository itself, with only `contents: write` and `pull-requests: write`, and checks nothing out.
 - It reads the update with `dependabot/fetch-metadata`, which must name `NCodeGroup/code-review` alone.

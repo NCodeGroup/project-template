@@ -751,7 +751,7 @@ It answers `contributions` with `curated` for a .NET library and `maintainers` f
 
 To have the NCode Review bot review a GitHub project's pull requests, and its NCode Review Approver approve them, answer yes to the `code_review` question when you create it. A project that already exists gets `.github/workflows/code-review.yml` from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }`, run in the project.
 
-That update also adds `.github/workflows/code-review-pin.yml`, whose `Code review pin` check loads the release a pull request pins: once the update has merged, run `tools\Set-RepositoryBaseline.ps1` again, so the ruleset requires it.
+That update also adds `.github/workflows/code-review-pin.yml`, whose `Code review pin` check loads the release a pull request pins: once the update has merged, run `tools\Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` again from this clone, so the ruleset requires it.
 
 Then set the repository up once, as [docs/adopt.md](docs/adopt.md#5-ncode-review) section 5 says, after NCode Review's runbook, [Set Up NCode Review, End to End](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md):
 
