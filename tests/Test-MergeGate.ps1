@@ -672,6 +672,7 @@ try {
         'no description' = @($null, '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
         'no version.json' = @("Release: v1.2.3`n", $null, "not required (#12's head aaaaaaa has no version.json)", 0)
         'a version.json it can''t read' = @("Release: v1.2.3`n", 'fail:500', "not readable (couldn't read version.json at #12's head aaaaaaa: HTTP 500: Stand-in refused with 500)", 1)
+        'a version.json refused with a 404 that isn''t Not Found' = @("Release: v1.2.3`n", 'fail:404', "not readable (couldn't read version.json at #12's head aaaaaaa: HTTP 404: Stand-in refused with 404)", 1)
         'a version.json that isn''t JSON' = @("Release: v1.2.3`n", 'not json', "not readable (version.json at #12's head aaaaaaa names no version)", 1)
         'a version.json without a version' = @("Release: v1.2.3`n", '{ }', "not readable (version.json at #12's head aaaaaaa names no version)", 1)
     }
@@ -687,6 +688,9 @@ try {
     $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = 'fail:500'; Set-GateState $s
     $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
     Check 'release line: a pull request it can''t read is not readable, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "${releasePart}: not readable (couldn't read #12: HTTP 500: Stand-in refused with 500)")) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = @{ '12' = @{ head = 'a' * 39; body = "Release: v1.2.3`n"; reviews = @() } }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'release line: a head that isn''t a 40-digit hash is not readable, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "${releasePart}: not readable (#12's answer names no head commit)")) $r.Output
     $s = New-GateState; $s.pulls = @{ '12' = @{ head = $head; body = "Release: v1.3.0`n"; reviews = @() } }; $s.headFiles = @{ 'version.json' = '{ "version": "1.2.4" }' }; Set-GateState $s
     $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
     Check 'release line: a repository that releases nothing needs none, exit 0' ($r.ExitCode -eq 0 -and (Test-Line $r "${releasePart}: not required (AGENTS.md's Landing section says release: none)")) $r.Output
@@ -787,6 +791,16 @@ try {
     }
     $contextDefinitions = @($contextDefinitions)
     Check 'required contexts: Test-MergeGate.ps1 and Set-RepositoryBaseline.ps1 hold the same Get-RequiredContexts' ($null -ne $contextDefinitions[0] -and $null -ne $contextDefinitions[1] -and $contextDefinitions[0] -ceq $contextDefinitions[1]) (($contextFiles | Where-Object { $null -eq $contextDefinitions[[array]::IndexOf($contextFiles, $_)] }) -join ', ')
+    # The Release: patterns of a script's function, in order, without the options each starts with.
+    function Get-ReleasePattern([string]$File, [string]$Function) {
+        $parsed = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $File), [ref]$null, [ref]$null)
+        $found = $parsed.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $Function }, $true)
+        if (-not $found) { return }
+        $found.FindAll({ param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] -and $n.Value.Contains('^Release:') }, $true) | ForEach-Object { $_.Value -creplace '^\(\?[a-z]+\)' }
+    }
+    $releasePatterns = @(Get-ReleasePattern 'template/.template/Publish-Release.ps1' 'Get-PlannedRelease')
+    $gatePatterns = @(Get-ReleasePattern 'template/.template/Test-MergeGate.ps1' 'Add-ReleaseLinePart')
+    Check 'release line: Test-MergeGate.ps1 reads a line with a label and one without by the patterns Publish-Release.ps1 has' ($releasePatterns.Count -eq 2 -and $gatePatterns.Count -ge 2 -and $gatePatterns[0] -ceq $releasePatterns[0] -and $gatePatterns[1] -ceq $releasePatterns[1]) "Publish-Release.ps1: $($releasePatterns -join ' and '); Test-MergeGate.ps1: $($gatePatterns -join ' and ')"
     $sample = { param($Line) "# Sample`n`n## Landing`n`n$Line`n" }
     $mergeTexts = @(
         @{ Text = (& $sample '- merge: auto'); Want = 'auto' }
