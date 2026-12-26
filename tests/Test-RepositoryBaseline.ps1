@@ -3057,6 +3057,7 @@ try {
         'defines build-and-test by the job id with CRLF line endings' = @("on:`r`n  pull_request:`r`njobs:`r`n  build-and-test:`r`n    runs-on: x`r`n", 'build-and-test', $true)
         'defines Markdown checks by the job name with CRLF line endings' = @("on:`r`n  pull_request:`r`njobs:`r`n  markdown:`r`n    name: Markdown checks`r`n    runs-on: x`r`n", 'Markdown checks', $true)
         'defines Dependency review in the template workflow' = @($dependencyReview, 'Dependency review', $true)
+        'defines Code review pin in the template workflow' = @((Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/code-review-pin.yml') -Raw), 'Code review pin', $true)
         "doesn't define Markdown checks for a step's name" = @("on:`n  pull_request:`njobs:`n  markdown:`n    runs-on: x`n    steps:`n      - run: x`n        name: Markdown checks`n", 'Markdown checks', $false)
         "doesn't define compile by the id of a named job" = @("on:`n  pull_request:`njobs:`n  compile:`n    name: Compile`n    runs-on: x`n", 'compile', $false)
         "doesn't define lint by the id of a matrix job" = @("on:`n  pull_request:`njobs:`n  lint:`n    strategy:`n      matrix:`n        os: [a, b]`n    runs-on: x`n", 'lint', $false)
@@ -3163,6 +3164,9 @@ try {
     Check 'manifest: a CRLF answers file gives the checks the required_checks answer names, as an LF one does' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+    $reviewContexts = @(Get-RequiredContexts "stack: python`ncode_review: true`n") -join '|'
+    $noReviewContexts = @(Get-RequiredContexts "stack: python`ncode_review: false`n") -join '|'
+    Check 'manifest: Get-RequiredContexts names Code review pin exactly where the answers say code_review: true' ($reviewContexts -ceq 'build-and-test|Markdown checks|Dependency review|Code review pin' -and $noReviewContexts -ceq 'build-and-test|Markdown checks|Dependency review') "$reviewContexts / $noReviewContexts"
     $r = Invoke-Baseline @('-Repo', 'mfCommaCheck')
     Check 'manifest: a comma written twice in the required_checks answer is a comma in a check''s name, which is required whole once a workflow defines its job' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $commaContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Test the baseline,, the rulesets, build-and-test,Benchmark gate`n")

@@ -680,6 +680,7 @@ function Get-RequiredContexts([string]$AnswersText) {
         if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
         if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
         if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+        if ((Read-Answer 'code_review') -ceq 'true') { $contexts += 'Code review pin' }
     }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
