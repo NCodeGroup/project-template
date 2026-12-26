@@ -3464,6 +3464,8 @@ Check 'workflow: `address-feedback`, and so each pass of `run-feedback`, brings 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('then every line item 6 has follow it, each where item 6 says it applies and in item 6''s order', 'keep each other `Closes` or `Partly completes` line the description already has'))
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'These lines follow the summary in this order: the steps that changed no file, `Re-planned steps:`, `Issues this plan leaves open:` with its list, `Protected paths changed:` with its list and the authorization line, `Template versions this update takes:` with its list, item 2''s `Hold:` lines, then the `Release:` line and the `Closes`, `Partly completes` and `Refs` lines.')
 Check 'workflow: run-issues refreshes the description with every line ship-plan item 6 lists, from that one list' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('also changes every document, help text and comment that describes it: before you write the step, search the whole repository for them', 'search the same way for every other text about that behavior, and fix them all in this round'))
+Check 'workflow: `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
