@@ -412,7 +412,6 @@ Check 'workflow: planners put an issue the request only refers to on a Refs: lin
 $m = @(Get-MissingText $shipFiles ('the state script''s `refs` line', 'After those come one `Refs <issue reference>` line for each reference on the `refs` line', 'unless the `pr-format` section says where related issues go', 'Never comment on or close an issue on the `refs` line'))
 $m += @(Get-MissingText 'template\.claude\commands\continue-plan.md' '`issue`, `refs`, `feedback`, `steps`')
 Check 'workflow: ship-plan names the Refs: issues in the pull request and never closes them, and continue-plan shows them' (-not $m) ($m -join '; ')
-# run-issues refreshes these lines with every other line, from ship-plan item 6 alone, as a check below holds.
 $m = @(foreach ($p in 'template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') {
     $full = Join-Path $repoRoot $p
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -ne (Read-GeneratedText (Join-Path $repoRoot 'workflow\Get-PlanState.ps1'))) { $p }
@@ -3476,6 +3475,9 @@ $m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCo
 Check 'workflow: a command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows' (-not $m) ($m -join '; ')
 $m = @(foreach ($tf in 'A lesson whose change edits a file that `.template/template-owned.txt` lists', 'When the list is there and can''t be read, file the lesson nowhere') { if (-not $templateFeedbackText.Contains($tf)) { "workflow\templates\_template-feedback.md: missing $tf" } })
 Check 'workflow: Problems and Lessons sends a lesson about a file the template owns where template-feedback sends a problem (ADR-0946)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue') + (Get-CommandCopies 'triage-issues') + (Get-CommandCopies 'ship-plan')) '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh api "repos/{owner}/{repo}/issues/<number>" | ConvertFrom-Json).body`')
+$m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; $b = (gh api')
+Check 'workflow: a command reads an issue''s body as UTF-8 on Windows before it saves it again' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
