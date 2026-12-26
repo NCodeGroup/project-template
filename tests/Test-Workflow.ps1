@@ -44,7 +44,7 @@ Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 $executorChecks = @(
     @{ Path = 'template\.github\agents\copilot-implementer.agent.md'; Text = "model: 'Claude Sonnet 5.5 (copilot)'" }
     @{ Path = 'template\.github\agents\plan-executor.agent.md'; Text = 'model: claude-sonnet-5.5' }
-    @{ Path = 'template\.claude\agents\plan-executor.md'; Text = 'model: claude-sonnet-5-5' }
+    @{ Path = 'template\.claude\agents\plan-executor.md'; Text = 'model: sonnet' }
     @{ Path = 'template\.github\prompts\execute-step.prompt.md'; Text = 'Claude Sonnet 5.5 (copilot)' }
 )
 $executorMissing = @($executorChecks | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot $_.Path)).Contains($_.Text) } | ForEach-Object Path)

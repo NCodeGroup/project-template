@@ -58,7 +58,7 @@ param(
     [string]$FastLocalModel = 'ornith:9b (ollama-models)',
     [string]$CopilotExecutorModel = 'Claude Sonnet 5.5 (copilot)',
     [string]$CopilotFastModel = 'Claude Haiku 5.5 (copilot)',
-    [string]$ClaudeExecutorModel = 'claude-sonnet-5-5',
+    [string]$ClaudeExecutorModel = 'sonnet',
     [string]$CliExecutorModel = 'claude-sonnet-5.5',
     [string]$CliPlanningModel = 'claude-opus-5.5',
     [string]$CliStageModel = 'claude-sonnet-5.5',
