@@ -3430,6 +3430,10 @@ $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('put the line `- 
 Check 'workflow: `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can''t tell' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff') + (Get-CommandCopies 'plan-feature') + (Get-CommandCopies 'plan-docs') + (Get-CommandCopies 'plan-issue')) ('For each file or behavior the change removes or alters, search the accepted decision records', 'brings the license statement and each list of what is vendored up to date'))
 Check 'workflow: the feature and docs kinds and `review-plan-diff` sweep once for the decision records, documents and license statements a change makes stale' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'Check every other premise a step rests on the same way')
+$m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'First check the premise of each blocker and should-fix')
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'a text whose premise doesn''t hold gets no step, and its reply says why')
+Check 'workflow: the plan format, `review-plan-diff` and `run-issues`'' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

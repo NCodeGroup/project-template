@@ -407,6 +407,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
   - **For:** Always
+- `review-plan-diff`, the plan format and `run-issues`' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it
+  - **For:** Always
 - The plan format and `review-plan-diff` allow `$` in a `(?m)` pattern that anchors a line of a longer text
   - **For:** Always
 - `review-plan-diff` compares a decision record a plan writes with the records the default branch gained since the plan branched
