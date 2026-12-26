@@ -512,6 +512,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues`
 
+- `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage's commands a time limit and no open standard input, as `replan-step`'s and `review-plan-diff`'s dry runs do
+  - **For:** Always
 - `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass
   - **For:** Always
 - `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round's reviews once `next` is `ship-plan` or starts with `wait`

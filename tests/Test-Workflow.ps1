@@ -3451,6 +3451,10 @@ $m = @(Get-MissingText (Get-CommandCopies 'plan-issue' | Where-Object { $_ -notl
 Check 'workflow: the Copilot copies of the worktree commands, such as `plan-issue`, say that their commands are PowerShell 7 and how a bash host runs them' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('the version check of each tool a file there pins', 'give the planner the one setup line that puts it first on `PATH`', 'this run installs none without my word'))
 Check 'workflow: `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('to stop its dry run after an hour', 'write one line that says which stage starts, on what, and what comes next', 'a time limit and no open standard input'))
+$m += @(Get-MissingText ((Get-CommandCopies 'review-plan-diff') + (Get-CommandCopies 'plan-issue') + (Get-CommandCopies 'replan-step')) 'under a time limit and with no open standard input')
+$m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'stop running checks once that time has passed')
+Check 'workflow: `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage''s commands a time limit and no open standard input, as `replan-step`''s and `review-plan-diff`''s dry runs do' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
