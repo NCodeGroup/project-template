@@ -63,9 +63,10 @@
     holds at the pull request's head, and missing when it names another, since .template/Publish-Release.ps1 tags no
     merge whose version.json holds another version than that line (the template's ADR-0945). A line with a prerelease
     label such as -alpha is missing too, since that script refuses it, and so is one that starts with a version but
-    isn't major.minor.patch alone, such as 1.2 or 1.2.3 (patch), since that script reads it as no line. The part is not
-    required when the description has no line that starts with a version, the head has no version.json or AGENTS.md's
-    Landing section says release: none.
+    isn't major.minor.patch alone, such as 1.2 or 1.2.3 (patch), since that script reads it as no line. Both are missing
+    with or without a version.json. The part is not required when the description has no line that starts with a
+    version, AGENTS.md's Landing section says release: none, or the line is major.minor.patch and the head has no
+    version.json.
 
 .PARAMETER KeepIssue
     For the merge-gate workflow: keeps one open merge-gate issue while a part is missing or the gate is unenforceable,
