@@ -1,0 +1,13 @@
+{
+  "1": {
+    "number": 1,
+    "title": "Trim the name Get-Greeting greets",
+    "body": "## What\n\n`Get-Greeting -Name ' Ada '` returns `Hello,  Ada !`.\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/1",
+    "labels": [],
+    "assignees": [],
+    "author": { "login": "fixture-owner" },
+    "type": "Task"
+  }
+}

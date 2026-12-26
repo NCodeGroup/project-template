@@ -36,6 +36,75 @@ function Invoke-Git {
     git -c user.name=template-test -c user.email=template-test@example.invalid @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
+# A generated file's text; a Copilot skill's SKILL.md gives the text the skill held before its split, its parts back
+# in place (the template's ADR-0907), and a body partial a command shares with its Copilot variant, such as
+# workflow\templates\_run-epic-body.md, gives its text with each {{PROMPT:_<name>}} include expanded, as every copy
+# holds it, so a check of it still finds a paragraph moved into a part of its own (the template's ADR-0904). Every
+# other template is read as it stands, since some checks look for an include token itself in one.
+function Read-GeneratedText([string]$Full) {
+    $leaf = Split-Path -Leaf $Full
+    if ($leaf -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) }
+    elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
+    else { [IO.File]::ReadAllText($Full) }
+}
+# Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing",
+# or one line that says the path list is empty or unset, since such a check would otherwise check nothing and pass.
+function Get-MissingText([string[]]$Path, [string[]]$Text) {
+    if (-not @($Path | Where-Object { $_ }).Count) { 'Get-MissingText: no file to check, since the path list is empty or unset'; return }
+    foreach ($p in $Path) {
+        $full = Join-Path $repoRoot $p
+        if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing"; continue }
+        $content = Read-GeneratedText $full
+        foreach ($t in $Text) { if (-not $content.Contains($t)) { "${p}: $t" } }
+    }
+}
+# Returns $true when the text still switches or creates a branch after the strings that command may hold, those
+# $switchAllowed gives it beside its checks, are removed.
+function Test-MainCheckoutSwitch([string]$Name, [string]$Text) {
+    foreach ($x in @($switchAllowed[$Name])) { if ($x) { $Text = $Text.Replace($x, '') } }
+    return [bool]($Text -match '\bgit switch\b|\bgit checkout -[bB]\b')
+}
+# Each part a split skill's entry lists, a "- `references/<name>.md`: <case>" line, that the skill's table of cases has
+# no key for: a part the table lacks is pinned by nothing, so each table's check below fails on it too.
+function Get-UnlistedPart([string]$Entry, [Collections.IDictionary]$Cases, [string]$Label) {
+    foreach ($listed in [regex]::Matches($Entry, '(?m)^- `references/([a-z0-9-]+)\.md`: ')) {
+        $name = $listed.Groups[1].Value
+        if (-not $Cases.Contains($name)) { "${Label}: lists $name, which its table of cases lacks" }
+    }
+}
+# plan-issue's Copilot skill keeps each kind's instructions in a part of its own, which its entry's list names with the
+# case for that kind, widened only by ", or" and another case, so a run reads that part for every plan of the kind it
+# chose: for each kind the issue-kinds table maps, the part kind-<kind>, or the parts kind-<kind>-1, kind-<kind>-2 and
+# on, joined in that order, open with the kind's heading and end with the kind's body as plan-issue includes it. Each
+# kind the table names is a name of lowercase letters, digits and hyphens, so the check reads every kind there (the
+# template's ADR-0906).
+function Get-KindPartFault([string]$Table, [string]$Skill, [string]$Label) {
+    $cells = @([regex]::Matches($Table, '(?m)^\| `[^|\n]+ \| ([^|\n]+) \|$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cne 'by its type and text, as below' })
+    $kinds = @($cells | Where-Object { $_ -cmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' })
+    if (-not $kinds) { "${Label}: the issue-kinds table maps no kind" }
+    foreach ($cell in $cells) { if ($cell -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') { "${Label}: the issue-kinds table's kind '$cell' isn't a name of lowercase letters, digits and hyphens" } }
+    $entry = [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md'))
+    foreach ($kind in $kinds) {
+        $names = @(if (Test-Path -LiteralPath (Join-Path $Skill "references\kind-$kind.md")) { "kind-$kind" } else { for ($n = 1; Test-Path -LiteralPath (Join-Path $Skill "references\kind-$kind-$n.md"); $n++) { "kind-$kind-$n" } })
+        if (-not $names) { "${Label}: no part for the $kind kind"; continue }
+        foreach ($name in $names) {
+            $listCase = [regex]::Match($entry, '(?m)^- `references/' + [regex]::Escape($name) + '\.md`: (.+)$').Groups[1].Value
+            if (-not $listCase.StartsWith("when the kind of plan is $kind")) { "${Label}\SKILL.md: its list doesn't name $name for the $kind kind" }
+            elseif ($listCase -cnotmatch ('^when the kind of plan is ' + [regex]::Escape($kind) + '(?:, or .+)?$')) { "${Label}\SKILL.md: its list reads $name only for some $kind plans" }
+        }
+        $joined = @($names | ForEach-Object { [IO.File]::ReadAllText((Join-Path $Skill "references\$_.md")).TrimEnd("`n") }) -join "`n"
+        $body = (Expand-HybridPart (Expand-HybridInclude "{{BODY:plan-$kind|the issue above}}")).Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+        if (-not ($joined.StartsWith('### ') -and $joined.EndsWith($body))) { "${Label}: the parts for the $kind kind don't hold its heading and its body" }
+    }
+}
+# The worktree section's items that make a new worktree are a part of each Copilot skill that holds them, read when a
+# run sets up its worktree, while every other render keeps them in place (the template's ADR-0906).
+function Get-NewWorktreeFault([string]$Skill, [string]$Label) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Skill 'references\new-worktree.md'))) { "${Label}: its new-worktree part has no file" }
+    if (-not [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md')).Contains('- `references/new-worktree.md`: when you set up the worktree')) { "${Label}: its list doesn't name the new-worktree part" }
+}
+# A command's generated copies under template/, for Claude Code, VS Code and the Copilot CLI.
+function Get-CommandCopies([string]$Command) { "template\.claude\commands\$Command.md", "template\.github\prompts\$Command.prompt.md", "template\.github\skills\$Command\SKILL.md" }
 
 if (Test-Path $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -64,28 +133,13 @@ $coordinatorMissing = @(
     if (-not [IO.File]::ReadAllText((Join-Path $repoRoot 'template\.claude\commands\orchestrate-plan.md')).Contains('a check the subagent made instead does not count')) { 'template\.claude\commands\orchestrate-plan.md' }
 )
 Check 'workflow: an executor that cannot run the Done-when command leaves the check to the coordinator' (-not $coordinatorMissing) ($coordinatorMissing -join ', ')
-# A generated file's text; a Copilot skill's SKILL.md gives the text the skill held before its split, its parts back
-# in place (the template's ADR-0907), and a body partial a command shares with its Copilot variant, such as
-# workflow\templates\_run-epic-body.md, gives its text with each {{PROMPT:_<name>}} include expanded, as every copy
-# holds it, so a check of it still finds a paragraph moved into a part of its own (the template's ADR-0904). Every
-# other template is read as it stands, since some checks look for an include token itself in one.
-function Read-GeneratedText([string]$Full) {
-    $leaf = Split-Path -Leaf $Full
-    if ($leaf -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) }
-    elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
-    else { [IO.File]::ReadAllText($Full) }
-}
-# Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing",
-# or one line that says the path list is empty or unset, since such a check would otherwise check nothing and pass.
-function Get-MissingText([string[]]$Path, [string[]]$Text) {
-    if (-not @($Path | Where-Object { $_ }).Count) { 'Get-MissingText: no file to check, since the path list is empty or unset'; return }
-    foreach ($p in $Path) {
-        $full = Join-Path $repoRoot $p
-        if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing"; continue }
-        $content = Read-GeneratedText $full
-        foreach ($t in $Text) { if (-not $content.Contains($t)) { "${p}: $t" } }
-    }
-}
+# PowerShell defines a function when execution reaches it, so a check can call a helper only below its definition: each
+# helper of this suite stands above the first check.
+$suiteStatements = [Management.Automation.Language.Parser]::ParseFile($PSCommandPath, [ref]$null, [ref]$null).EndBlock.Statements
+$firstCheckLine = @($suiteStatements | Where-Object { $_.Extent.Text -cmatch '^Check ' })[0].Extent.StartLineNumber
+$suiteHelpers = @($suiteStatements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] })
+$m = @($suiteHelpers | Where-Object { $_.Extent.StartLineNumber -gt $firstCheckLine } | ForEach-Object { "$($_.Name), line $($_.Extent.StartLineNumber)" })
+Check 'workflow: every helper function of this suite is defined above its first check' ($suiteHelpers.Count -gt 0 -and -not $m) ($m -join '; ')
 # A check whose path list is empty or unset checks nothing, so Get-MissingText reports that as a missing text.
 $m = @(Get-MissingText @() 'x') + @(Get-MissingText $null 'x')
 Check 'workflow: Get-MissingText fails a check whose path list is empty or unset' ($m.Count -eq 2 -and @($m | Where-Object { $_ -ceq 'Get-MissingText: no file to check, since the path list is empty or unset' }).Count -eq 2) ($m -join '; ')
@@ -534,11 +588,6 @@ $switchAllowed = @{
     'plan-template-update' = @('`git switch -c build/project-template-<tag>`')
     'address-feedback'     = @('`git switch feedback-<number>`')
 }
-# Returns $true when the text still switches or creates a branch after the strings that command may hold are removed.
-function Test-MainCheckoutSwitch([string]$Name, [string]$Text) {
-    foreach ($x in @($switchAllowed[$Name])) { if ($x) { $Text = $Text.Replace($x, '') } }
-    return [bool]($Text -match '\bgit switch\b|\bgit checkout -[bB]\b')
-}
 $m = @(foreach ($dir in 'template\.claude\commands', 'template\.claude\agents', 'template\.github\prompts', 'template\.github\skills', 'template\.github\agents') {
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot $dir) -Recurse -File) {
         $name = if ($file.Name -eq 'SKILL.md') { $file.Directory.Name } elseif ($file.Directory.Name -eq 'references') { $file.Directory.Parent.Name } else { $file.Name -replace '\.(prompt|agent)\.md$|\.md$', '' }
@@ -597,14 +646,6 @@ $m += @(foreach ($tree in 'template\', '') {
         foreach ($name in $listed) { if (-not (Test-Path -LiteralPath (Join-Path $skill "references\$name.md"))) { "$tree.github\skills\run-issues: lists $name, which has no part" } }
     })
 Check 'workflow: run-issues-all-in''s Copilot copies read run-issues'' SKILL.md whole and then each part its list names whose case applies, and run-issues'' Copilot skill opens with the note and a list of its parts (ADR-0906)' (-not $m) ($m -join '; ')
-# Each part a split skill's entry lists, a "- `references/<name>.md`: <case>" line, that the skill's table of cases has
-# no key for: a part the table lacks is pinned by nothing, so each table's check below fails on it too.
-function Get-UnlistedPart([string]$Entry, [Collections.IDictionary]$Cases, [string]$Label) {
-    foreach ($listed in [regex]::Matches($Entry, '(?m)^- `references/([a-z0-9-]+)\.md`: ')) {
-        $name = $listed.Groups[1].Value
-        if (-not $Cases.Contains($name)) { "${Label}: lists $name, which its table of cases lacks" }
-    }
-}
 $m = @(Get-UnlistedPart "- ``references/a.md``: every run`n- ``references/b.md``: every run`n" ([ordered]@{ 'a' = 'every run' }) 'skill')
 Check 'workflow: the part-case checks name a part a split skill''s list holds that its table of cases lacks' ($m.Count -eq 1 -and $m[0] -ceq 'skill: lists b, which its table of cases lacks') ($m -join '; ')
 # ship-plan's Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in
@@ -856,7 +897,7 @@ $m += @(Get-MissingText 'USAGE.md' 'on a `Completes:` line of `PLAN.md`')
 $m += @(if ($followUpCheckText.Contains('--search')) { 'workflow\templates\_follow-up-check.md: lists the issues with --search' })
 Check 'workflow: ship-plan, run-issues and run-feedback close the open follow-up issues a pull request completes, found since the branch left the default branch, and comment on one it partly completes once it lands (#428)' (-not $m) ($m -join '; ')
 # With integrate: direct no pull request closes the follow-up issues a plan's work completes, so ship-plan looks for them before that push too and closes each one on the Completes: line once the commits land (#430).
-$m = @(Get-MissingText $followUpShipFiles ('4. First, when `landed` isn''t `yes`, find the follow-up issues this plan''s work completes.', 'or, with `integrate: direct`, item 10 comments on and closes each once the commits land', 'First, once `landed` is `yes`, close each open issue on the plan''s `Completes:` line', 'Close them before the issues on the `Issue:` line'))
+$m = @(Get-MissingText $followUpShipFiles ('4. First, when `landed` isn''t `yes`, find the follow-up issues this plan''s work completes.', 'or, with `integrate: direct`, item 10 comments on and closes each once the commits land', 'First, close each open issue on the plan''s `Completes:` line', 'Close them before the issues on the `Issue:` line'))
 $m += @(foreach ($p in $followUpShipFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('when `integrate` is `pull-request` and `landed` isn''t `yes`')) { "${p}: skips the follow-up check with integrate: direct" } })
 $m += @(Get-MissingText 'workflow\templates\_plan-format.md' 'or, with `integrate: direct`, `/ship-plan` closes them once the commits land')
 $m += @(Get-MissingText $rulesJinja 'after it looks for the same follow-up issues, and once the commits land it comments on and closes each one its work completes')
@@ -1257,31 +1298,6 @@ $joinFaults = @(
     if ((Join-HybridPart $joinSkill) -cne [IO.File]::ReadAllText((Join-Path $joinSkill 'SKILL.md'))) { 'a skill with no references folder isn''t given as it is' }
 )
 Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops, each with its own message, on an entry without the note, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn''t name and a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
-# plan-issue's Copilot skill keeps each kind's instructions in a part of its own, which its entry's list names with the
-# case for that kind, widened only by ", or" and another case, so a run reads that part for every plan of the kind it
-# chose: for each kind the issue-kinds table maps, the part kind-<kind>, or the parts kind-<kind>-1, kind-<kind>-2 and
-# on, joined in that order, open with the kind's heading and end with the kind's body as plan-issue includes it. Each
-# kind the table names is a name of lowercase letters, digits and hyphens, so the check reads every kind there (the
-# template's ADR-0906).
-function Get-KindPartFault([string]$Table, [string]$Skill, [string]$Label) {
-    $cells = @([regex]::Matches($Table, '(?m)^\| `[^|\n]+ \| ([^|\n]+) \|$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cne 'by its type and text, as below' })
-    $kinds = @($cells | Where-Object { $_ -cmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' })
-    if (-not $kinds) { "${Label}: the issue-kinds table maps no kind" }
-    foreach ($cell in $cells) { if ($cell -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') { "${Label}: the issue-kinds table's kind '$cell' isn't a name of lowercase letters, digits and hyphens" } }
-    $entry = [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md'))
-    foreach ($kind in $kinds) {
-        $names = @(if (Test-Path -LiteralPath (Join-Path $Skill "references\kind-$kind.md")) { "kind-$kind" } else { for ($n = 1; Test-Path -LiteralPath (Join-Path $Skill "references\kind-$kind-$n.md"); $n++) { "kind-$kind-$n" } })
-        if (-not $names) { "${Label}: no part for the $kind kind"; continue }
-        foreach ($name in $names) {
-            $listCase = [regex]::Match($entry, '(?m)^- `references/' + [regex]::Escape($name) + '\.md`: (.+)$').Groups[1].Value
-            if (-not $listCase.StartsWith("when the kind of plan is $kind")) { "${Label}\SKILL.md: its list doesn't name $name for the $kind kind" }
-            elseif ($listCase -cnotmatch ('^when the kind of plan is ' + [regex]::Escape($kind) + '(?:, or .+)?$')) { "${Label}\SKILL.md: its list reads $name only for some $kind plans" }
-        }
-        $joined = @($names | ForEach-Object { [IO.File]::ReadAllText((Join-Path $Skill "references\$_.md")).TrimEnd("`n") }) -join "`n"
-        $body = (Expand-HybridPart (Expand-HybridInclude "{{BODY:plan-$kind|the issue above}}")).Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
-        if (-not ($joined.StartsWith('### ') -and $joined.EndsWith($body))) { "${Label}: the parts for the $kind kind don't hold its heading and its body" }
-    }
-}
 $kindTable = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_issue-kinds.md')).Body
 $kindFaults = @(foreach ($tree in 'template\', '') { Get-KindPartFault $kindTable (Join-Path $repoRoot "$tree.github\skills\plan-issue") "$tree.github\skills\plan-issue" })
 Check 'workflow: plan-issue''s Copilot skill keeps each kind''s instructions in parts its entry names for every plan of that kind, which hold the kind''s heading and body (ADR-0906)' (-not $kindFaults) ($kindFaults -join '; ')
@@ -1303,12 +1319,6 @@ $kindGuardFaults = @(foreach ($guard in $kindGuards) {
     if (-not $found.Contains($guard.Message)) { "$($guard.Case): $(if ($found) { $found } else { 'no fault' })" }
 })
 Check 'workflow: the check of plan-issue''s kind parts names a changed part, a dropped list line, a missing part file, a narrowed case and a table kind it can''t read (ADR-0906)' (-not $kindGuardFaults) ($kindGuardFaults -join '; ')
-# The worktree section's items that make a new worktree are a part of each Copilot skill that holds them, read when a
-# run sets up its worktree, while every other render keeps them in place (the template's ADR-0906).
-function Get-NewWorktreeFault([string]$Skill, [string]$Label) {
-    if (-not (Test-Path -LiteralPath (Join-Path $Skill 'references\new-worktree.md'))) { "${Label}: its new-worktree part has no file" }
-    if (-not [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md')).Contains('- `references/new-worktree.md`: when you set up the worktree')) { "${Label}: its list doesn't name the new-worktree part" }
-}
 $m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') { Get-NewWorktreeFault (Join-Path $repoRoot "$tree.github\skills\$cmd") "$tree.github\skills\$cmd" } })
 Check 'workflow: each Copilot skill that makes a new worktree reads its items from the new-worktree part, which its entry names (ADR-0906)' (-not $m) ($m -join ', ')
 # A part that takes a list's first items leaves none of the list behind: the line after a part's pointer line starts no
@@ -2013,7 +2023,7 @@ $m = @(Get-MissingText $shipFiles ('Each line has a target repository.', 'A line
 Check 'workflow: ship-plan files a follow-up line that names another repository there, with that repository label, and never in this repository' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('Make the label once per run in each target repository', 'since every issue, pull request and commit it names is private', 'or a repository the line itself names', 'For such a line, when the read of that first issue'))
 Check 'workflow: ship-plan labels, words and links a follow-up by the repository it is filed in, and names no private issue in a public one' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $shipFiles ('in that repository with its own label, or here, with a Repositories callout naming it, when another owner holds it, once the plan has landed', 'lets `finish-plan` go on.'))
+$m = @(Get-MissingText $shipFiles ('in that repository with its own label, or here, with a Repositories callout naming it, when another owner holds it, at the time item 9 says', 'lets `finish-plan` go on.'))
 $m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the mark names another repository', 'as one to take up from a session in that repository'))
 Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository the follow-up was filed in')
@@ -3055,7 +3065,6 @@ $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('except that Pu
 Check 'workflow: run-feedback names each step a pass re-planned on the Re-planned steps: line of the pull request description it saves' (-not $m) ($m -join '; ')
 
 # Each rule a command keeps for a case its runs met is in every copy of that command.
-function Get-CommandCopies([string]$Command) { "template\.claude\commands\$Command.md", "template\.github\prompts\$Command.prompt.md", "template\.github\skills\$Command\SKILL.md" }
 # An outside story's pull request is read in its target, an outside plan's stops read its target's diff, a run's prefix
 # comes before a snapshot's words, a plan leaves an issue it doesn't complete off its Issue: line and its description
 # names it, the merge step lists a source's own edits, and triage names a wait on an open pull request.
@@ -3366,10 +3375,11 @@ Check 'workflow: run-epic shows a Ready story the project keeps from coordinatin
 $m = @(Get-MissingText @($templateFeedbackCopies | Where-Object Want | ForEach-Object Path) ('Attach no repository to this session to file an item: when this session can''t reach the repository an item goes to, file nothing for it, list it as item 5 says, and never ask me about it', 'a repository this session can''t reach, a failed read or a post that failed'))
 $m += @(Get-MissingText $epicCloudFiles ('filing those this session can and attaching no repository for the rest', 'it lists each item it couldn''t file, in full, with the command that files it, but a lesson about a project only when the story is in that same project''s repository'))
 Check 'workflow: every command attaches no repository to file a problem or lesson, lists what it can''t file without asking, and a run-epic worker lists it in its result comment' (-not $m) ($m -join '; ')
-# ExitWorktree acts only on a worktree session it opened, so without one the command leaves the worktree itself.
-$m = @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') ('When the tool answers that this session has no active worktree session, it changed nothing', 'so make no second call: change the shell''s folder to the main checkout, the folder the first `worktree` line of `git worktree list --porcelain` names, and remove the worktree from there'))
-$m += @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') 'or, where the tool holds no worktree session, by changing the shell''s folder, run `git worktree unlock')
-Check 'workflow: finish-plan leaves the worktree by changing the shell''s folder, with no second call, when ExitWorktree reports no active worktree session' (-not $m) ($m -join '; ')
+# ExitWorktree acts only on a worktree session it opened, and never for a subagent with a folder of its own, so in both
+# cases the command leaves the worktree itself.
+$m = @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') ('When the tool answers that this session has no active worktree session, or that it can''t be called from a subagent with a folder of its own, such as `ExitWorktree cannot be called from a subagent with a cwd override`, it changed nothing', 'When the tool refuses for another reason, such as when this session didn''t create the worktree', 'so make no second call: change the shell''s folder to the main checkout, the folder the first `worktree` line of `git worktree list --porcelain` names, and remove the worktree from there'))
+$m += @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') 'or, where the tool holds no worktree session or refuses a subagent with a folder of its own, by changing the shell''s folder, run `git worktree unlock')
+Check 'workflow: finish-plan leaves the worktree by changing the shell''s folder, with no second call, when ExitWorktree reports no active worktree session or refuses a subagent with a folder of its own' (-not $m) ($m -join '; ')
 # PowerShell expands $(...) and backticks in a title given on the command line, and gh -F keeps a file's last line break,
 # so the check also runs the command the text gives on a file that ends with one.
 $titleFiles = $issuePlanFiles + @('.claude\commands\plan-issue.md', '.github\prompts\plan-issue.prompt.md', '.github\skills\plan-issue\SKILL.md')
@@ -3482,6 +3492,18 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Cons
 $m += @(Get-MissingText (Get-CommandCopies 'plan-issue') 'from the body read after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command')
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'read as `ship-plan` item 6 reads a description')
 Check 'workflow: `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Then skip items 7, 8 and 10, as item 7 says, and go on with items 9 and 11 to 13.', '7. Items 7, 8 and 10 run only once the plan has landed: `landed` is `yes`, or item 6 pushed the commits to `<default>` in this run.', 'so the run tags nothing, publishes nothing and closes no issue', '10. Close the issues, only once the plan has landed, as item 7 says.', 'and run a command that tags only where that case gives it'))
+Check 'workflow: `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Otherwise, as in a run that has just opened its pull request, skip all three', 'or item 7 has this run skip item 10, comment once on the first issue on the plan''s `Issue:` line', 'Otherwise item 10''s comments list them instead.'))
+Check 'workflow: `ship-plan` lists the follow-ups on the plan''s first issue itself in a run that skips closing it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'in place of either where `changelog-entries` is `files` and the changelog has no section for `<version>`', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
+Check 'workflow: `ship-plan` writes a version''s notes with `Publish-Release.ps1 -Notes` where the project keeps entry files' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('filing each follow-up as item 9 says, unless the task', 'with the merged pull request''s link, which isn''t the one the line holds when that pull request closed unmerged', 'When that run of the state script prints `issue-state: CLOSED`', 'First file the follow-ups as item 9 says, counting the plan as landed in that pull request', 'never comment on it or close it. Then report'))
+Check 'workflow: `ship-plan` files an outside plan''s follow-ups before it closes issues, and names the merged pull request and the issue state it read again' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('at the time item 9 says, unless I name it as one to drop.'))
+Check 'workflow: `ship-plan`''s landing summary says follow-ups are filed when item 9 says' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('When item 6 pushed the commits to `<default>` in this run, first run the state script again, and in this item and items 8 to 12 read each of its values', 'but read `landed` as `yes` and `merge` as `-`', 'When that run of the script fails, stop and say so', '- Nothing is missing: `release` is `none`, `<version>` is `-`, or `tag` is `present` and `published` is `yes`', '- `merge` is `-`, as after a direct push, in this run or an earlier one. Tag nothing', 'Otherwise stop, and say what `tag` reads', '- Otherwise a pull request merged as `<merge>`', 'so run no other command that tags, and skip item 8', '- `tag` is `absent`, as when the workflow''s run failed: run `git fetch origin`, then `git tag -a <version> -m <version> <merge>` and `git push origin refs/tags/<version>`', '- `tag` reads anything else, such as `taken`: tag nothing, stop', 'When `merge` isn''t `-`, the tag workflow''s run on `<merge>` failed', 'or, when no pull request landed the plan, as with `integrate: direct`, with the link of the release or the commit'))
+Check 'workflow: `ship-plan` reads the state again after a direct push, and stops for want of a merged pull request only when it has a tag to make' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

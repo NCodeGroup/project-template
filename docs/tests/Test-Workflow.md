@@ -45,6 +45,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every generated copy that passes a title to `gh api` takes it from a file, never on the command line, and the command it gives before the call leaves no line break after the title
   - **For:** Always
+- Every helper function of `tests/Test-Workflow.ps1` is defined above its first check, so a check can call it wherever the check stands
+  - **For:** Always
 - Every planning command brings a plan branch that holds no commit of its own up to the default branch before it reads code, and again right before it writes `PLAN.md`
   - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
@@ -246,7 +248,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `finish-plan` finishes an outside plan once its pull request into the target has merged or closed, without asking whether to push, and stops while it is open or can't be read
   - **For:** Always
-- `finish-plan` makes no second `ExitWorktree` call when the tool reports no active worktree session: it changes the shell's folder to the main checkout and removes the worktree from there
+- `finish-plan` makes no second `ExitWorktree` call when the tool reports no active worktree session or refuses a subagent with a folder of its own: it changes the shell's folder to the main checkout and removes the worktree from there
   - **For:** Always
 - finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
   - **For:** Always
@@ -707,6 +709,18 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` stops before landing a release plan whose `PublicAPI.Unshipped.txt` files still hold entries, which the state script it reads counts on its `unshipped-api` line for a version of 1.0.0 or later
   - **For:** Always
 - `ship-plan` stops for a stale review only before the plan lands, and, when `rerender` names a version, merges the default branch in and renders the plan's answers again at it
+  - **For:** Always
+- `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request
+  - **For:** Always
+- `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
+  - **For:** Always
+- `ship-plan` writes a version's notes with `Publish-Release.ps1 -Notes` where the project keeps entry files
+  - **For:** Always
+- `ship-plan` files an outside plan's follow-ups before it closes issues, and names the merged pull request and the issue state it read again
+  - **For:** Always
+- `ship-plan`'s landing summary says follow-ups are filed when item 9 says
+  - **For:** Always
+- `ship-plan` reads the state again after a direct push, and stops for want of a merged pull request only when it has a tag to make
   - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
