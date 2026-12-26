@@ -33,6 +33,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A command reads an issue's body as UTF-8 on Windows before it saves it again
   - **For:** Always
+- `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
+  - **For:** Always
 - Every command attaches no repository to file a problem or lesson, lists an item whose repository the session can't reach without asking, and a `run-epic` worker lists it below its result's lines, a project's lesson only in that project's own repository (ADR-0941)
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs

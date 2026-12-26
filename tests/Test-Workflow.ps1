@@ -3478,6 +3478,10 @@ Check 'workflow: Problems and Lessons sends a lesson about a file the template o
 $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue') + (Get-CommandCopies 'triage-issues') + (Get-CommandCopies 'ship-plan')) '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh api "repos/{owner}/{repo}/issues/<number>" | ConvertFrom-Json).body`')
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; $b = (gh api')
 Check 'workflow: a command reads an issue''s body as UTF-8 on Windows before it saves it again' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command', '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; gh issue view <number> <repo args> --json state,title,body`', 'read and saved as Issue Links below says'))
+$m += @(Get-MissingText (Get-CommandCopies 'plan-issue') 'from the body read after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command')
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'read as `ship-plan` item 6 reads a description')
+Check 'workflow: `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
