@@ -90,7 +90,7 @@
     - It exits 1 when it can't read the policies or is refused, or the token setting or the fork approval policy fails, saying for a refusal that asks to upgrade the organization's plan that it needs GitHub Team or above and to run it per repository, and otherwise naming the `admin:org` scope
   - Also with `-OrganizationPolicy`, code security configurations and hardening:
     - It names each organization code security configuration that enables CodeQL's default setup without allowing advanced setup, and reports a refused read, writing nothing
-    - It reads every page of them by the cursor of the answer before it, and reports a page it can't read as the whole list not read, naming and changing none
+    - It reads every page of them by the cursor of the answer before it, and reports a page it can't read, or a next page an answer already gave, as the whole list not read, naming and changing none
     - With `-AllowAdvancedSetup` it has each one the organization owns allow advanced setup, sending its other code scanning options as it read them, and writes nothing for one that allows it, for GitHub's own or an enterprise's, which it still names, or with `-WhatIf`
     - It then fails the run where GitHub refuses the read or the write, a 409 saying to try again later, where the configuration can't be read again or still doesn't allow it, and where its default setup or enforcement changed, which it names
     - Then it reports each hardening control on, off and not readable

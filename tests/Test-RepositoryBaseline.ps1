@@ -2324,7 +2324,7 @@ try {
     Check 'advanced setup: -WhatIf says would set and writes nothing' ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $r.Output.Contains("organization orgAdvanced: advanced setup allowed in the code security configuration 'Everything': would set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvanced')
     Check 'advanced setup: without the switch the configuration is named with the command, and not written' ($r.ExitCode -eq 0 -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner orgAdvanced')) "$($r.Changes -join '|') $($r.Output)"
-    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson', 'orgAdvancedPageRefused', 'orgAdvancedNoCursor') {
+    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson', 'orgAdvancedPageRefused', 'orgAdvancedNoCursor', 'orgAdvancedRepeats') {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $name)
         Check "advanced setup: $name, whose configurations can't be read, fails the run with the switch and writes to none" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization ${name}: code security configurations: not available (") -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
     }
