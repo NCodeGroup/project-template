@@ -3445,6 +3445,8 @@ $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-featur
 Check 'workflow: the plan format has a Done-when negate a match on a command''s output with -not, never with -notmatch' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'A check that an emulator, a simulator or a virtual machine can answer is no person''s work')
 Check 'workflow: the plan format marks only a check that needs the physical device as a person''s, never one an emulator can answer' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision that names a version, a lock file or a release, and the `Release:` line', 'drop or rewrite it when another pull request landed that release'))
+Check 'workflow: `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan''s commit' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
