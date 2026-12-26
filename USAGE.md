@@ -519,7 +519,7 @@ In Claude Code each pass works in a worktree of its own, `.claude/worktrees/feed
   - It plans on Opus, in the Copilot Planner or Hybrid Planner in Copilot Chat or the `planning-stage` agent in Copilot CLI.
   - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
   - It executes through `/orchestrate-plan` in its own session.
-  - `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan.
+  - `/run-feedback` waits between passes on the watcher, run in the shell tool's asynchronous mode, or with a foreground sleep where it can't, and each check bills the Copilot plan.
   - Run them without approval prompts:
     - Bypass Approvals or Autopilot in Copilot Chat.
     - `/allow-all` or `--allow-all` in Copilot CLI.
