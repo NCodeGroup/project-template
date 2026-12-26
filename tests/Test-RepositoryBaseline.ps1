@@ -477,7 +477,8 @@ if ($path -match '^repos/[^/]+/([^/]+)/actions/runs\?head_sha=([^&]+)') {
 # fail:<code>, notjson (a 200 whose body is not JSON) or object (an object where a list belongs); one not in orgs is
 # 404. As GitHub does, it pages the list by cursor alone: the Link header of a page that has a next one gives that
 # page's cursor, any other cursor is refused with 422, and a page number changes nothing. codeSecurityNext, when set,
-# is what goes wrong after the first page: fail:<code> refuses the next one, and nocursor leaves its cursor out.
+# is what goes wrong after the first page: fail:<code> refuses the next one, nocursor leaves its cursor out, and repeat
+# names the page it is on as the next one, up to ten times, after which it names none, so a reader that follows it ends.
 if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     $org = $data.orgs[$Matches[1]]
     $query = "$($Matches[2])"
@@ -492,6 +493,11 @@ if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     if ($start -lt 0) { Out-Answer 422 '{"message":"Stand-in knows no such cursor"}' }
     $next = "$($org.codeSecurityNext)"
     if ($start -and $next.StartsWith('fail:')) { Out-Answer ([int]$next.Substring(5)) '{"message":"Stand-in refused the next page"}' }
+    if ($start -and $next -eq 'repeat') {
+        $asked = @(Get-Content -LiteralPath $log | Where-Object { $_ -match 'code-security/configurations\?' }).Count
+        $repeats = if ($asked -le 10) { "<https://api.github.com/organizations/1/code-security/configurations?per_page=$size&after=cursor%3A$start%3D>; rel=`"next`"" } else { '' }
+        Out-Answer 200 '[]' $repeats
+    }
     $after = if ($next -ne 'nocursor') { "&after=cursor%3A$($start + $size)%3D" }
     $url = 'https://api.github.com/organizations/1/code-security/configurations?per_page='
     $links = @(if ($start) { "<$url$size&before=cursor%3A$start%3D>; rel=`"prev`"" }; if ($start + $size -lt $items.Count) { "<$url$size$after>; rel=`"next`"" })
@@ -1232,6 +1238,7 @@ $orgs = @{
     orgAdvancedPages = New-ScanningOrg -Others 200
     orgAdvancedPageRefused = New-ScanningOrg -Others 100 -Next 'fail:502'
     orgAdvancedNoCursor = New-ScanningOrg -Others 100 -Next 'nocursor'
+    orgAdvancedRepeats = New-ScanningOrg -Others 100 -Next 'repeat'
     orgScanningObject = @{ policies = @(); codeSecurity = 'object' }
     orgScanningNone = @{ policies = @(); codeSecurity = @() }
     orgScanningRefused = @{ policies = @(); codeSecurity = 'fail:403' }
@@ -2273,6 +2280,7 @@ try {
     foreach ($case in @(
             @{ Name = 'orgAdvancedPageRefused'; Why = 'HTTP 502: Stand-in refused the next page' }
             @{ Name = 'orgAdvancedNoCursor'; Why = 'the answer names a next page without its cursor' }
+            @{ Name = 'orgAdvancedRepeats'; Why = 'the answer names a next page it already gave' }
             @{ Name = 'orgScanningObject'; Why = 'the answer is not a list' })) {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Name)
         Check "org code scanning: $($case.Name), whose list can't be read whole, is reported as not available and names no configuration" ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains("organization $($case.Name): code security configurations: not available ($($case.Why)); run it as") -and -not $r.Output.Contains("'Everything' enables")) $r.Output
