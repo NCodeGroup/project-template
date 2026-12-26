@@ -15,6 +15,9 @@
     - `dod.ps1` checks a library's README layout with `.template/Test-Readme.ps1` before the build, as CI does, and runs no README stage for another project
     - `dod.ps1` takes Node.js from `.template/Use-Node.ps1` when it isn't on `PATH`, and fails at the Markdown stage when that script throws
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
+  - Run in a Git repository that ignores a folder holding a project, such as `artifacts`:
+    - `Update-PublicApi.ps1` skips that project, and takes it when `-Project` names it
+    - `Update-PublicApi.ps1` warns with Git's error and takes every project when Git can't read the repository, and warns of nothing outside a Git work tree
   - With two packable projects, one referencing the other:
     - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build
     - `Update-PublicApi.ps1` exits 2 then, 1 when a build fails for another reason, naming the project, and 0 when each project builds

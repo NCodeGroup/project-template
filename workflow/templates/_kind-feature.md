@@ -6,3 +6,4 @@ Research first, then design:
 4. Identify what could break: callers of changed functions, stored or serialized formats, public APIs, migrations, performance.
 5. Decide how each part is verified — unit tests first, then an integration or end-to-end check if the project has them. Tooling the later steps use is a part too: plan it as an early step of its own, with tests of its own, before the first step that uses it.
 6. If a requirement is ambiguous in a way that changes the design, ask me before writing the plan.
+7. Sweep once for what the change makes stale, and plan the edit of each place found: {{PROMPT:_stale-sweep}}

@@ -8,11 +8,15 @@ Each section's checks are in name order: add a check at its place in that order,
 
 ## Always
 
+- `.github/workflows/code-review.yml`, the template's copy of it, its `code-review-pin.yml` and `.github/workflows/test-template.yml` pin the same NCode Review release
+  - **For:** Always
 - `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
   - **For:** Always
 - `.github/workflows/test-template.yml` installs pnpm in its suite job with one `pnpm/action-setup` pinned to a commit, reading `tests/node/package.json`, after Node.js is set up and before the suites run
   - **For:** Always
 - `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
+  - **For:** Always
+- `.github/workflows/test-template.yml`'s required `test` job passes only when its job that loads the pinned NCode Review, in a step that never runs, did
   - **For:** Always
 - `check-markdown.mjs` names a list item that only links a decision record, also one whose next line is a nested item, and passes one that names its title, a citation in a sentence and one whose indented next line goes on with its text
   - **For:** Always
@@ -147,6 +151,7 @@ Each section's checks are in name order: add a check at its place in that order,
     - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishChart.ps1` runs from the source are the rendered ones
     - There `SECURITY.md` says how to verify a chart, with the `gh attestation verify` and cosign commands and its `chart.json` record, and leaves out the immutable-releases paragraph; without `publish-chart.yml` it has none of them
     - Without `release_policy` set, a render with `helm_chart` gets `release: tag+release`, and `python-chart-empty-entry` and `python-chart-twice` are refused
+  - `.github/workflows/code-review-pin.yml` exactly with `code_review`: its one job, `Code review pin`, names the action at `code-review.yml`'s pin in a step that never runs, on `pull_request` and `merge_group`, with no permissions and no secret
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
@@ -171,6 +176,8 @@ Each section's checks are in name order: add a check at its place in that order,
 - `docs/decisions/README.md` says a record that one record replaces while another amends it, in the same change, names both on its status line and index row and drops its amended-by note
   - **For:** Every render
 - `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
+  - **For:** Every render
+- `project-template.instructions.md` has a change amend a decision record it contradicts with a new one, never edit it
   - **For:** Every render
 - `project-template.instructions.md` retires a plan at a push by hand only once its `Reviewed:` line names the pushed commit
   - **For:** Every render
@@ -250,6 +257,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - .NET layer present, or absent
   - **For:** .NET, or every other stack
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
+  - It names no call nested inside a lambda or anonymous method passed as an argument, also in parentheses or a cast, and names one inside a lambda a local holds
   - It names no array creation, such as `new byte[length]`, and names a call in an array's length or elements, and an awaited one
   - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
   - It reads a `-Path` that `pwsh -File` passes as one comma-separated string as a list of paths, and keeps whole an entry that names an existing file or folder, such as a folder whose name holds a comma

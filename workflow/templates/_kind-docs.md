@@ -6,3 +6,4 @@
 6. {{PROMPT:_words-unchanged}}
 7. When the documents are decision records whose options need research, do that research while you plan, and any experiment the choice needs, such as running the programs under each candidate: write each fact under `## Facts`, with its source and the date you read it, and each experiment's method, setup and result there too, so each record, which you give whole, rests on those facts and adds no claim of its own.
 8. When the plan's records link each other forward, such as a record that cites one a later step writes, each step's check leaves out the links to records the plan writes later, and a last check-only step, `- Files: none`, follows every link once all the records exist.
+9. Sweep once for what the change makes stale, and plan the edit of each place found: {{PROMPT:_stale-sweep}}

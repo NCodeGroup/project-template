@@ -477,7 +477,8 @@ if ($path -match '^repos/[^/]+/([^/]+)/actions/runs\?head_sha=([^&]+)') {
 # fail:<code>, notjson (a 200 whose body is not JSON) or object (an object where a list belongs); one not in orgs is
 # 404. As GitHub does, it pages the list by cursor alone: the Link header of a page that has a next one gives that
 # page's cursor, any other cursor is refused with 422, and a page number changes nothing. codeSecurityNext, when set,
-# is what goes wrong after the first page: fail:<code> refuses the next one, and nocursor leaves its cursor out.
+# is what goes wrong after the first page: fail:<code> refuses the next one, nocursor leaves its cursor out, and repeat
+# names the page it is on as the next one, up to ten times, after which it names none, so a reader that follows it ends.
 if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     $org = $data.orgs[$Matches[1]]
     $query = "$($Matches[2])"
@@ -492,6 +493,11 @@ if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     if ($start -lt 0) { Out-Answer 422 '{"message":"Stand-in knows no such cursor"}' }
     $next = "$($org.codeSecurityNext)"
     if ($start -and $next.StartsWith('fail:')) { Out-Answer ([int]$next.Substring(5)) '{"message":"Stand-in refused the next page"}' }
+    if ($start -and $next -eq 'repeat') {
+        $asked = @(Get-Content -LiteralPath $log | Where-Object { $_ -match 'code-security/configurations\?' }).Count
+        $repeats = if ($asked -le 10) { "<https://api.github.com/organizations/1/code-security/configurations?per_page=$size&after=cursor%3A$start%3D>; rel=`"next`"" } else { '' }
+        Out-Answer 200 '[]' $repeats
+    }
     $after = if ($next -ne 'nocursor') { "&after=cursor%3A$($start + $size)%3D" }
     $url = 'https://api.github.com/organizations/1/code-security/configurations?per_page='
     $links = @(if ($start) { "<$url$size&before=cursor%3A$start%3D>; rel=`"prev`"" }; if ($start + $size -lt $items.Count) { "<$url$size$after>; rel=`"next`"" })
@@ -1232,6 +1238,7 @@ $orgs = @{
     orgAdvancedPages = New-ScanningOrg -Others 200
     orgAdvancedPageRefused = New-ScanningOrg -Others 100 -Next 'fail:502'
     orgAdvancedNoCursor = New-ScanningOrg -Others 100 -Next 'nocursor'
+    orgAdvancedRepeats = New-ScanningOrg -Others 100 -Next 'repeat'
     orgScanningObject = @{ policies = @(); codeSecurity = 'object' }
     orgScanningNone = @{ policies = @(); codeSecurity = @() }
     orgScanningRefused = @{ policies = @(); codeSecurity = 'fail:403' }
@@ -2273,6 +2280,7 @@ try {
     foreach ($case in @(
             @{ Name = 'orgAdvancedPageRefused'; Why = 'HTTP 502: Stand-in refused the next page' }
             @{ Name = 'orgAdvancedNoCursor'; Why = 'the answer names a next page without its cursor' }
+            @{ Name = 'orgAdvancedRepeats'; Why = 'the answer names a next page it already gave' }
             @{ Name = 'orgScanningObject'; Why = 'the answer is not a list' })) {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Name)
         Check "org code scanning: $($case.Name), whose list can't be read whole, is reported as not available and names no configuration" ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains("organization $($case.Name): code security configurations: not available ($($case.Why)); run it as") -and -not $r.Output.Contains("'Everything' enables")) $r.Output
@@ -2316,7 +2324,7 @@ try {
     Check 'advanced setup: -WhatIf says would set and writes nothing' ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $r.Output.Contains("organization orgAdvanced: advanced setup allowed in the code security configuration 'Everything': would set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvanced')
     Check 'advanced setup: without the switch the configuration is named with the command, and not written' ($r.ExitCode -eq 0 -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner orgAdvanced')) "$($r.Changes -join '|') $($r.Output)"
-    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson', 'orgAdvancedPageRefused', 'orgAdvancedNoCursor') {
+    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson', 'orgAdvancedPageRefused', 'orgAdvancedNoCursor', 'orgAdvancedRepeats') {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $name)
         Check "advanced setup: $name, whose configurations can't be read, fails the run with the switch and writes to none" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization ${name}: code security configurations: not available (") -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
     }
@@ -3049,6 +3057,7 @@ try {
         'defines build-and-test by the job id with CRLF line endings' = @("on:`r`n  pull_request:`r`njobs:`r`n  build-and-test:`r`n    runs-on: x`r`n", 'build-and-test', $true)
         'defines Markdown checks by the job name with CRLF line endings' = @("on:`r`n  pull_request:`r`njobs:`r`n  markdown:`r`n    name: Markdown checks`r`n    runs-on: x`r`n", 'Markdown checks', $true)
         'defines Dependency review in the template workflow' = @($dependencyReview, 'Dependency review', $true)
+        'defines Code review pin in the template workflow' = @((Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/code-review-pin.yml') -Raw), 'Code review pin', $true)
         "doesn't define Markdown checks for a step's name" = @("on:`n  pull_request:`njobs:`n  markdown:`n    runs-on: x`n    steps:`n      - run: x`n        name: Markdown checks`n", 'Markdown checks', $false)
         "doesn't define compile by the id of a named job" = @("on:`n  pull_request:`njobs:`n  compile:`n    name: Compile`n    runs-on: x`n", 'compile', $false)
         "doesn't define lint by the id of a matrix job" = @("on:`n  pull_request:`njobs:`n  lint:`n    strategy:`n      matrix:`n        os: [a, b]`n    runs-on: x`n", 'lint', $false)
@@ -3155,6 +3164,9 @@ try {
     Check 'manifest: a CRLF answers file gives the checks the required_checks answer names, as an LF one does' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+    $reviewContexts = @(Get-RequiredContexts "stack: python`ncode_review: true`n") -join '|'
+    $noReviewContexts = @(Get-RequiredContexts "stack: python`ncode_review: false`n") -join '|'
+    Check 'manifest: Get-RequiredContexts names Code review pin exactly where the answers say code_review: true' ($reviewContexts -ceq 'build-and-test|Markdown checks|Dependency review|Code review pin' -and $noReviewContexts -ceq 'build-and-test|Markdown checks|Dependency review') "$reviewContexts / $noReviewContexts"
     $r = Invoke-Baseline @('-Repo', 'mfCommaCheck')
     Check 'manifest: a comma written twice in the required_checks answer is a comma in a check''s name, which is required whole once a workflow defines its job' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $commaContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Test the baseline,, the rulesets, build-and-test,Benchmark gate`n")

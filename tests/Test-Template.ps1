@@ -862,6 +862,7 @@ foreach ($case in $cases) {
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
     Check "${name}: project-template.instructions.md says a list of decision records gives each one's title, and a citation in a sentence says its decision" ($rulesText.Contains('a list of records gives each one''s title after its link') -and $rulesText.Contains('a citation in a sentence says the decision in words beside its link')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md has a change amend a decision record it contradicts with a new one, never edit it" ($rulesText.Contains('A decision record it contradicts is amended by a new record, never edited beyond its status line') -and -not $rulesText.Contains('update the comments, docs and decision records it touches')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md retires a plan at a push by hand only once its Reviewed: line names the pushed commit" ($rulesText.Contains('and its `Reviewed:` line names the commit you push, delete `PLAN.md`') -and $rulesText.Contains('When every step is done and no `Reviewed:` line names that commit, keep it too')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says the links that end a changelog entry are references" ($rulesText.Contains('while the links in parentheses that end a changelog entry are references and need none')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says a rule a review must read goes in a project instruction file whose applyTo covers its files" ($rulesText.Contains('goes in a project instruction file whose `applyTo` covers those files')) 'project-template.instructions.md'
@@ -934,6 +935,12 @@ foreach ($case in $cases) {
             $nestedArrayCode = $LASTEXITCODE
             $nestedArrayWant = "array/Array.cs:7:23: G() in an argument of Write`narray/Array.cs:8:24: G() in an argument of Write`narray/Array.cs:9:21: H() in an argument of Check`nNested calls: 3 found"
             Check "${name}: .template/Test-NestedCalls.ps1 names no array creation in an argument, and names a call in an array's length or elements, and an awaited one" ($nestedArrayCode -eq 1 -and ($nestedArrayOut -join "`n") -ceq $nestedArrayWant) ($nestedArrayOut -join ' | ')
+            # The rule leaves the body of a lambda passed as an argument alone, whatever calls it nests.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'lambda') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'lambda\Lambda.cs'), "class Lambda`n{`n    void M()`n    {`n        Run(() => Use(Other(1)));`n        Run((Action)(() => Use(Other(2))));`n        Run(delegate { Use(Other(3)); });`n        Run(x => { Each(y => Use(Other(4))); });`n        var held = () => Use(Other(5));`n        Run(held);`n    }`n}`n")
+            $nestedLambdaOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'lambda') 2>&1 | ForEach-Object { "$_" })
+            $nestedLambdaCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 leaves alone a call nested inside a lambda or anonymous method passed as an argument, also in parentheses or a cast, and names one inside a lambda a local holds" ($nestedLambdaCode -eq 1 -and ($nestedLambdaOut -join "`n") -ceq "lambda/Lambda.cs:9:30: Other(5) in an argument of Use`nNested calls: 1 found") ($nestedLambdaOut -join ' | ')
             [IO.File]::WriteAllText((Join-Path $nestedFolder 'clean\Clean.cs'), "class Clean`n{`n    void M(string text)`n    {`n        var trimmed = text.Trim();`n        Use(trimmed);`n    }`n}`n")
             $nestedCleanOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'clean') 2>&1 | ForEach-Object { "$_" })
             $nestedCleanCode = $LASTEXITCODE
@@ -1456,6 +1463,16 @@ foreach ($case in $cases) {
         Check "${name}: the code review caller checks out only the default branch, without persisted credentials, and never the pull request's head" ($checkouts -eq 1 -and [regex]::Matches($caller, '(?m)^\s+persist-credentials: false\r?$').Count -eq 1 -and -not $caller.Contains('refs/pull/') -and -not $caller.Contains('head.sha')) $caller
         $answers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
         Check "${name}: the answer is recorded" ($answers -match '(?m)^code_review: true?$') $answers
+    }
+    # The check that loads the NCode Review release a pull request pins: the runner loads the action of a step that never
+    # runs too.
+    $pinPath = Join-Path $dest '.github\workflows\code-review-pin.yml'
+    Check "${name}: code-review-pin.yml is there exactly when the project runs NCode Review" ((Test-Path -LiteralPath $pinPath) -eq $wantsReview) "exists=$(Test-Path -LiteralPath $pinPath) wanted=$wantsReview"
+    if ($wantsReview) {
+        $pinText = (Get-Content -LiteralPath $pinPath -Raw) -replace "`r", ''
+        $pinUses = [regex]::Matches($pinText, '(?m)^\s+(?:- )?uses: (.+)$')
+        $callerPin = [regex]::Match((Get-Content -LiteralPath $reviewCaller -Raw), '(?m)^\s+uses: (NCodeGroup/code-review@[^\r\n]+)').Groups[1].Value
+        Check "${name}: code-review-pin.yml's one job, Code review pin, names the action at code-review.yml's pin in a step that never runs, on pull_request and merge_group, with no permissions and no secret" ($pinUses.Count -eq 1 -and $callerPin -and $pinUses[0].Groups[1].Value -ceq $callerPin -and $pinText.Contains("        if: false`n        uses: NCodeGroup/code-review@") -and $pinText -match '(?m)^    name: Code review pin$' -and [regex]::Matches($pinText, '(?m)^    runs-on: ').Count -eq 1 -and $pinText -match '(?m)^  pull_request:$' -and $pinText -match '(?m)^  merge_group:$' -and $pinText -match '(?m)^permissions: \{\}$' -and -not $pinText.Contains('secrets.')) $pinText
     }
     $ci = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\ci.yml') -Raw
     Check "${name}: CI sets up Node.js from .node-version exactly when the project uses Node.js" ($ci.Contains('node-version-file: .node-version') -eq $usesNode -and ([regex]::Matches($ci, 'uses: actions/setup-node@').Count -eq [int]$usesNode)) $ci
@@ -2008,6 +2025,12 @@ Check 'repository: every text file ends with exactly one newline' (-not $badEnd)
 # This repository runs the template's NCode Review caller as is, so a change to either copy must land in both.
 $reviewCallers = @('.github\workflows\code-review.yml', 'template\.github\workflows\code-review.yml' | ForEach-Object { Join-Path $repoRoot $_ })
 Check 'repository: .github/workflows/code-review.yml is identical to template/.github/workflows/code-review.yml (copy the changed one over the other)' (@($reviewCallers | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }).Count -eq 2 -and (Get-FileHash -LiteralPath $reviewCallers[0]).Hash -eq (Get-FileHash -LiteralPath $reviewCallers[1]).Hash) ($reviewCallers -join ', ')
+# Each workflow here that names NCode Review pins the same commit, so the job that loads the pin loads the one the review runs.
+$reviewPinFiles = '.github\workflows\code-review.yml', '.github\workflows\test-template.yml', 'template\.github\workflows\code-review.yml', 'template\.github\workflows\code-review-pin.yml'
+$reviewPins = @(foreach ($file in $reviewPinFiles) { $found = [regex]::Matches([IO.File]::ReadAllText((Join-Path $repoRoot $file)), '(?m)^\s+(?:- )?uses: (NCodeGroup/code-review@[^\r\n]+)'); if ($found.Count) { $found | ForEach-Object { $_.Groups[1].Value } } else { "none in $file" } })
+Check 'repository: code-review.yml, code-review-pin.yml and test-template.yml pin the same NCode Review release (move the pin in each one together)' (@($reviewPins | Select-Object -Unique).Count -eq 1) (@($reviewPins | Select-Object -Unique) -join ', ')
+$testWorkflow = [IO.File]::ReadAllText((Join-Path $repoRoot '.github\workflows\test-template.yml'))
+Check 'repository: the required test job passes only when the job that loads the pinned NCode Review did' ($testWorkflow -match '(?m)^    needs: \[suite, workflows, review-pin\]\r?$' -and $testWorkflow.Contains('REVIEW_PIN: ${{ needs.review-pin.result }}') -and $testWorkflow.Contains('&& test "$REVIEW_PIN" = success') -and $testWorkflow -match "(?m)^        if: false\r?\n        uses: NCodeGroup/code-review@") 'test-template.yml'
 # Names of the tests/Test-*.ps1 scripts under $Root that .github/workflows/test-template.yml has no "run: ./tests/<name>" line for.
 function Get-UnlistedTestScript([string]$Root) {
     $yml = [IO.File]::ReadAllText((Join-Path $Root '.github\workflows\test-template.yml'))

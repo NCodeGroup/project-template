@@ -680,6 +680,7 @@ function Get-RequiredContexts([string]$AnswersText) {
         if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
         if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
         if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+        if ((Read-Answer 'code_review') -ceq 'true') { $contexts += 'Code review pin' }
     }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
@@ -2503,10 +2504,12 @@ function Set-OrganizationEventPolicy {
 
 # Reads every page of the organization's code security configurations. GitHub pages this list by cursor alone: an
 # answer's Link header gives the next page's, which is passed back as it came, and the last page has none. Returns the
-# configurations, or why they couldn't be read: a page refused, not JSON or not a list, or a next page without a cursor,
-# counts as unreadable, never as the end of the list. It calls gh itself, since Invoke-HostApi returns no headers.
+# configurations, or why they couldn't be read: a page refused, not JSON or not a list, a next page without a cursor, or
+# one an earlier answer gave already, counts as unreadable, never as the end of the list. It calls gh itself, since
+# Invoke-HostApi returns no headers.
 function Read-CodeSecurityConfigurations {
     $items = [Collections.Generic.List[object]]::new()
+    $followed = [Collections.Generic.HashSet[string]]::new()
     $cursor = ''
     do {
         $lines = @(& gh api --include "orgs/$Owner/code-security/configurations?per_page=${hardeningPageSize}$cursor" 2>$null)
@@ -2523,6 +2526,7 @@ function Read-CodeSecurityConfigurations {
         $next = if ($link -match '<([^>]*)>;\s*rel="next"') { $Matches[1] }
         $cursor = if ($next -match '[?&](after=[^&]+)') { "&$($Matches[1])" } else { '' }
         if ($next -and -not $cursor) { return [pscustomobject]@{ Items = $null; Why = 'the answer names a next page without its cursor' } }
+        if ($cursor -and -not $followed.Add($cursor)) { return [pscustomobject]@{ Items = $null; Why = 'the answer names a next page it already gave' } }
     } while ($cursor)
     [pscustomobject]@{ Items = $items.ToArray(); Why = $null }
 }

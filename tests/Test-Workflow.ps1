@@ -317,6 +317,13 @@ $m = @(Get-MissingText $shipFiles ('gh pr create --base <default> --head <branch
 # The REST-forms rule's text is left out of the search: it gives each command's REST form, not a command ship-plan runs.
 $m += @(foreach ($p in $shipFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Replace((Read-HybridTemplateFile (Join-Path $workflow 'templates\_github-rest.md')).Body.Trim(), '') -match '--(title|search) ["'']') { "${p}: a title or search in quotes" } })
 Check 'workflow: ship-plan passes titles from a file, never in the command line' (-not $m) ($m -join '; ')
+# A title can quote a command in backticks, or $(...), so each command that files an issue takes its title from a
+# file. The REST-forms rule is left out: it gives each command's REST form with a placeholder.
+$m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $workflow 'templates') -File -Filter '*.md') {
+        if ($file.Name -ceq '_github-rest.md') { continue }
+        foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName), 'gh issue create [^`]*--title (?!\(Get-Content -Raw <title file>\)\.Trim\(\))[^`]*')) { "$($file.Name): $($match.Value)" }
+    })
+Check 'workflow: every command that files an issue passes its title from a file' (-not $m) ($m -join '; ')
 # Adopt-Project.ps1 is in the template's repository only, so a project's files name it as the template's.
 $m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template') -Recurse -File -Force) {
         foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName), "(?<!template's ``?)Adopt-Project\.ps1")) { "$($file.FullName.Substring($repoRoot.Length + 1)) at $($match.Index)" }
@@ -692,8 +699,8 @@ $m += @(Get-MissingText $noRebaseShipFiles ('which must then merge with a merge 
 $m += @(Get-MissingText 'USAGE.md' ('Comments that the pull request must now merge with a merge commit or a squash, never by rebasing.', 'they take a merge commit, else a squash, never a rebase'))
 $m += @(foreach ($p in @('workflow\templates\_land-auto.md', 'workflow\templates\ship-plan.md', 'workflow\templates\run-issues.md', 'workflow\templates\run-issues-copilot.md', 'USAGE.md', 'docs\tests.md') + $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles + $noRebaseShipFiles) { $full = Join-Path $repoRoot $p; if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing" } else { $t = (Read-GeneratedText $full); foreach ($x in 'only `merge` will do', 'with a merge commit, not by rebasing', 'When this command has posted that the pull request must not merge by rebasing') { if ($t.Contains($x)) { "${p}: still says $x" } } } })
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md' ('- **Status:** Accepted', '- **Amends:** 0065'))
-$m += @(Get-MissingText 'template\docs\decisions\project-template\0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md' '- **Status:** Accepted (amended by 0089 and 0913)')
-$m += @(Get-MissingText 'decision-index\every-project\0089.md' '[0089](0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)') + @(Get-MissingText 'decision-index\every-project\0065.md' '(amends 0006, 0022 and 0033; amended by 0089 and 0913) |')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md' '- **Status:** Accepted (amended by 0089, 0913 and 0943)')
+$m += @(Get-MissingText 'decision-index\every-project\0089.md' '[0089](0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)') + @(Get-MissingText 'decision-index\every-project\0065.md' '(amends 0006, 0022 and 0033; amended by 0089, 0913 and 0943) |')
 Check 'workflow: after a renumber or merge step, a pull request lands with a merge commit or a squash, never by rebasing, and ADR-0089 records it (#778)' (-not $m) ($m -join '; ')
 # Stop the Line leaves Dependabot's update jobs out of the runs on the default branch's newest commit: they build, release, publish and deploy nothing of the commit and can't be re-run, as ADR-0069 records (#702).
 $m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`dependabot=<url>` for each Dependabot update job that failed, which never stops the line (ADR-0069)', 'The check leaves out the Dependabot update jobs', 'as a Dependabot update that needs a person, never as a stopped line'))
@@ -3408,6 +3415,57 @@ $m += @(foreach ($trim in $titleTrims.Keys) {
         if ([IO.File]::ReadAllText($titleFile) -cne $titleText) { "$($titleTrims[$trim]): its command doesn't leave the title alone in the file" }
     })
 Check 'workflow: every command, prompt and agent that passes a title to gh api takes it from a file, with the line break after it taken off before the call, never on the command line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('or the worktree holds commits the pull request lacks, such as a step reviewed after the last push, which `ship-plan` pushes', 'until `next` starts with `wait`, or is `ship-plan`, as the commits not yet pushed make it', 'or is `ship-plan`, as the commits this item pushes below make it'))
+Check 'workflow: `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round''s reviews once `next` is `ship-plan` or starts with `wait`' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'finish-plan') ('as `(pid <N> start <M>)`', 'only when the `Tgid:` line of `/proc/<N>/status` holds `<N>`', 'the ID was reused, so the session no longer runs'))
+Check 'workflow: `finish-plan` takes a worktree lock''s process ID that names a thread, or a process started at another time than the lock names, as reused' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $doneWhenExecutors 'and keep its number and its whole title as they are, never shortened')
+Check 'workflow: every executor keeps a done step''s title whole' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('the changelog step''s Done-when also packs each package whose public API or suppression file the plan changes', 'the plan adds the scan''s own exception for that value in that step', 'so the script answers it with exit 3 by design'))
+Check 'workflow: the plan format has the last step pack where the gate doesn''t, plan a secret scan''s exception with the value that needs it, and run a command-only step by hand' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'use the commit that line names, and review only the commits after it')
+$m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'with the commit `PLAN.md`''s `Start:` line names as what it compares against')
+Check 'workflow: `review-plan-diff` compares an `address-feedback` run''s plan with its `Start:` commit, which `address-feedback` hands it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('put the line `- Checks passed at: <reviewed>`', 'run only the checks that read a file it lists, plus the plan''s Test command', 'Run everything when the line is missing, a read fails'))
+Check 'workflow: `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can''t tell' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff') + (Get-CommandCopies 'plan-feature') + (Get-CommandCopies 'plan-docs') + (Get-CommandCopies 'plan-issue')) ('For each file or behavior the change removes or alters, search the accepted decision records', 'brings the license statement and each list of what is vendored up to date'))
+Check 'workflow: the feature and docs kinds and `review-plan-diff` sweep once for the decision records, documents and license statements a change makes stale' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'Check every other premise a step rests on the same way')
+$m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'First check the premise of each blocker and should-fix')
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'a text whose premise doesn''t hold gets no step, and its reply says why')
+Check 'workflow: the plan format, `review-plan-diff` and `run-issues`'' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('each path must be one the `- Files:` line names, or lie in a folder or a set it names', 'commit nothing, mark the step `[?]`'))
+$m += @(Get-MissingText $doneWhenExecutors 'create each new file under the exact path its edit gives')
+$m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('Name each file on a step''s `- Files:` line by its whole path, never by a pattern', 'first tests that each new file exists at its exact path'))
+Check 'workflow: `orchestrate-plan` commits only staged paths a step''s Files line names, the executor creates no file under a pattern, and the plan format names each file whole and tests each new one at its exact path' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'so keep every formatter off it')
+$m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('read back from disk each file it edited', 'compare the indentation of the step''s blocks with the file''s before you blame the code'))
+Check 'workflow: the plan format keeps formatters off `PLAN.md`, and `orchestrate-plan` compares a block''s indentation before it blames the code and reads an edited file from disk before its check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'so it is true for almost any output. To require that no line holds a text, write `-not ($o -match ''<text>'')`')
+Check 'workflow: the plan format has a Done-when negate a match on a command''s output with -not, never with -notmatch' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'A check that an emulator, a simulator or a virtual machine can answer is no person''s work')
+Check 'workflow: the plan format marks only a check that needs the physical device as a person''s, never one an emulator can answer' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision that names a version, a lock file or a release, and the `Release:` line', 'drop or rewrite it when another pull request landed that release'))
+Check 'workflow: `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan''s commit' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue' | Where-Object { $_ -notlike '*.claude*' }) 'The commands here are PowerShell 7. Where the session''s shell is bash,')
+Check 'workflow: the Copilot copies of the worktree commands, such as `plan-issue`, say that their commands are PowerShell 7 and how a bash host runs them' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('the version check of each tool a file there pins', 'give the planner the one setup line that puts it first on `PATH`', 'this run installs none without my word'))
+Check 'workflow: `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('to stop its dry run after an hour', 'write one line that says which stage starts, on what, and what comes next', 'a time limit and no open standard input'))
+$m += @(Get-MissingText ((Get-CommandCopies 'review-plan-diff') + (Get-CommandCopies 'plan-issue') + (Get-CommandCopies 'replan-step')) 'under a time limit and with no open standard input')
+$m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'stop running checks once that time has passed')
+Check 'workflow: `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage''s commands a time limit and no open standard input, as `replan-step`''s and `review-plan-diff`''s dry runs do' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-feedback') + (Get-CommandCopies 'run-issues')) 'makes one check of each open pull request, watches nothing further')
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'A session that can''t wait between passes')
+Check 'workflow: `ship-plan`, `run-feedback` and `run-issues` make one check and name `run-feedback` in the report when the session can''t wait between checks' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('or `(waits on <reference>)`, name only closed issues', 'after its Repositories callout when it has one, with a `Waits on` callout', 'that plan ends the pre-release, so its last step follows the bullet on the first stable version'))
+Check 'workflow: `plan-issue` takes a title''s `(waits on …)` off once its blockers closed and reads a wait''s callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') '`- Hold: <what the person checks>`: `/ship-plan` writes it into the pull request''s description')
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('item 6 writes each into the pull request''s description as it stands without its `- `', 'item 2''s `Hold:` lines, then the `Release:` line', 'or `PLAN.md`''s `## Decisions` has a line that starts with `- Hold: `, open it as a draft'))
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues') ('Never land a pull request whose description has a line that starts with `Hold: `', 'then each `Hold:` line, as `ship-plan` item 2 says'))
+$m += @(Get-MissingText (Get-CommandCopies 'run-feedback') 'Never land a pull request whose description has a line that starts with `Hold: `')
+$m += @(Get-MissingText (Get-CommandCopies 'run-epic') ('else `my check before the merge` when its pull request''s description has a line that starts with `Hold: `', 'unless its item 1 finds a `Hold:` line in the description'))
+Check 'workflow: a plan names a person''s check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request''s description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

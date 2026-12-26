@@ -37,13 +37,13 @@ Each kind of pin has one thing that keeps it current:
 The pins inside `template/` — the actions in `ci.yml.jinja` and in the `.github/actions/install-dotnet` action, and the SDK in `global.json` — are in merged files, which each project's Dependabot keeps current on its own; this repository's Dependabot doesn't move them.
 
 - A template release that moves the same pin to a different version conflicts on that line (keep the newer version), so change a pin in the template only when you change that step anyway, or to keep new projects from starting far behind.
-- The pins in the template-owned workflows, such as `scorecard.yml`, `tag-release.yml`, `template-update.yml` and `code-review-auto-merge.yml`, are replaced by each update instead.
+- The pins in the template-owned workflows, such as `scorecard.yml`, `tag-release.yml`, `template-update.yml`, `code-review-pin.yml` and `code-review-auto-merge.yml`, are replaced by each update instead.
   - When a project's Dependabot moved one past the template's, the update keeps the project's newer pin and lists it under Kept.
   - This repository's Dependabot moves those pins too, so a new project doesn't start behind.
 
 ## The NCode Review Bump That Merges Itself
 
-A Dependabot pull request that only moves the NCode Review pin in `.github/workflows/code-review.yml` to a newer minor or patch release merges itself.
+A Dependabot pull request that only moves the NCode Review pin, in `.github/workflows/code-review.yml` and `.github/workflows/code-review-pin.yml`, to a newer minor or patch release merges itself.
 
 - `.github/workflows/code-review-auto-merge.yml` runs from the default branch on `pull_request_target` for Dependabot's pull requests from the repository itself, with only `contents: write` and `pull-requests: write`, and checks nothing out.
 - It reads the update with `dependabot/fetch-metadata`, which must name `NCodeGroup/code-review` alone.
@@ -56,6 +56,7 @@ A Dependabot pull request that only moves the NCode Review pin in `.github/workf
 - The bump then merges once the checks the default branch requires pass, and, where the ruleset requires an approval, once it is approved.
   - Where NCode Review's approver is set up, `code-review.yml` reviews Dependabot's pull requests by itself and the NCode Review Approver approves a clean review, so the bump merges with no person's action ([ADR-0041](../template/docs/decisions/project-template/0041-ncode-review-reviews-and-approves-dependabots-pull-requests.md)).
   - The workflow approves nothing.
+  - One of those checks, `Code review pin`, loads the release the pull request pins, so one whose action file doesn't load doesn't merge ([ADR-0944](../template/docs/decisions/project-template/0944-a-pin-update-of-ncode-review-loads-the-release-before-it-merges.md)).
 - A major release, which can change the inputs the caller passes, a pull request that updates other dependencies too, and any other change wait for you.
 - The bump comes in a pull request of its own whatever else moved.
   - Dependabot puts every other action update of a week in one pull request, but `.github/dependabot.yml` gives `NCodeGroup/code-review` a group of its own, `ncode-review`.

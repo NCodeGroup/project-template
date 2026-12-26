@@ -9,6 +9,7 @@
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
     - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
+    - It counts such a mark also after a hyphen or an en dash, in parentheses, with the issue as a link or an address, or with a period after it, and counts as filed no line that only names an issue, and no mark in another case or whose number has a digit other than 0 to 9
     - It reads a follow-up wrapped across indented lines as one, marked at the end of its last line
   - Landing policy:
     - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
@@ -51,6 +52,7 @@
   - Next command:
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
     - It names `ship-plan` as the next command for an open pull request that conflicts
+    - It names `ship-plan` as the next command for an open pull request whose head lacks commits the branch holds, and neither `ship-plan` nor `wait` when the clone lacks that head
     - It leaves an untracked file the plan's `- Planner files:` line names out of `dirty`
     - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag
     - It names `finish-plan` or `ship-plan`, never `review-plan-diff`, for a landed plan whose review went stale, as after a merge-only push to its pull request

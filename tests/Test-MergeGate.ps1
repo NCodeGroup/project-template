@@ -473,6 +473,12 @@ try {
     $ruleChecks.required_status_checks = @($ruleChecks.required_status_checks | Where-Object { $_.context -in 'build-and-test', 'Markdown checks', 'Dependency review' }); Set-GateState $s
     $r = Invoke-Gate
     Check 'checks: a Python project with curated contributions needs build-and-test, Markdown checks and Dependency review only' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Line $r 'merge gate: required check reproducible-build') -and -not (Test-Line $r 'merge gate: required check Check sign-off')) $r.Output
+    $s = New-GateState; $s.files['.copier-answers.yml'] = "stack: python`ncode_review: true`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: a project whose answers say code_review: true needs Code review pin' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required check Code review pin: missing')) $r.Output
+    $s = New-GateState; $s.files['.copier-answers.yml'] = "stack: python`ncode_review: false`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: a project whose answers say code_review: false needs no Code review pin' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('Code review pin')) $r.Output
     $extraAnswers = "stack: dotnet`nnuget_package: true`ncontributions: open`ncontainer_dockerfile: src/api/Dockerfile`nhelm_chart: charts/api`ne2e_check: End-to-end tests`n"
     $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers; Set-GateState $s
     $r = Invoke-Gate

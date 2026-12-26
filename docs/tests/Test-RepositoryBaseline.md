@@ -37,6 +37,7 @@
     - A repository without `.copier-answers.yml` prints nothing new
     - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, `Get-RequiredContexts` adds each entry once, matching case, and a CRLF answers file gives the same checks as an LF one
     - Answers with neither `_src_path` nor `stack` require only the checks they name, LF or CRLF, beside a required check a workflow still names, and answers with one of the two keep the template's jobs
+    - `Get-RequiredContexts` names `Code review pin` exactly where the answers say `code_review: true`
     - A comma written twice in the `required_checks` answer is a comma in a check's name, which is required whole once a workflow defines its job; `Get-RequiredContexts` reads each other comma as a separator, and an answer Copier folds onto an indented second line whole, from an LF or a CRLF answers file
     - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
     - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
@@ -90,7 +91,7 @@
     - It exits 1 when it can't read the policies or is refused, or the token setting or the fork approval policy fails, saying for a refusal that asks to upgrade the organization's plan that it needs GitHub Team or above and to run it per repository, and otherwise naming the `admin:org` scope
   - Also with `-OrganizationPolicy`, code security configurations and hardening:
     - It names each organization code security configuration that enables CodeQL's default setup without allowing advanced setup, and reports a refused read, writing nothing
-    - It reads every page of them by the cursor of the answer before it, and reports a page it can't read as the whole list not read, naming and changing none
+    - It reads every page of them by the cursor of the answer before it, and reports a page it can't read, or a next page an answer already gave, as the whole list not read, naming and changing none
     - With `-AllowAdvancedSetup` it has each one the organization owns allow advanced setup, sending its other code scanning options as it read them, and writes nothing for one that allows it, for GitHub's own or an enterprise's, which it still names, or with `-WhatIf`
     - It then fails the run where GitHub refuses the read or the write, a 409 saying to try again later, where the configuration can't be read again or still doesn't allow it, and where its default setup or enforcement changed, which it names
     - Then it reports each hardening control on, off and not readable

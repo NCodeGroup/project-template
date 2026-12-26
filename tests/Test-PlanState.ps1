@@ -579,11 +579,11 @@ if ($args[0] -eq 'api') {
 exit 1
 '@
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StandInLog.ps1') -Destination (Join-Path $bin 'StandInLog.ps1')
-function Set-MergedRequest([string]$Merge, [string]$Head, [string]$Newer = '', [string]$Base = 'main', [int]$Number = 6) {
+function Set-MergedRequest([string]$Merge, [string]$Head, [string]$Newer = '', [string]$Base = 'main', [int]$Number = 6, [string]$NewerHead = $Head) {
     $item = @{ number = $Number; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $Merge; head = @{ sha = $Head; ref = 'worktree-merged' }; base = @{ ref = $Base } }
     $items = @($item)
     if ($Newer) {
-        $newerItem = @{ number = 8; state = $Newer.ToLowerInvariant(); merged_at = $null; merge_commit_sha = $null; head = @{ sha = $Head; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
+        $newerItem = @{ number = 8; state = $Newer.ToLowerInvariant(); merged_at = $null; merge_commit_sha = $null; head = @{ sha = $NewerHead; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
         $items = @($newerItem, $item)
     }
     Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject $items -Depth 3)
@@ -679,7 +679,7 @@ try {
     $state = Get-State $sq.Repo
     Check 'next: commits after a merged pull request need a new branch' (($state['landed'] -eq 'no') -and ($state['next'] -like 'none pull request #6 merged*')) "landed='$($state['landed'])' next='$($state['next'])' expected landed 'no' and next 'none pull request #6 merged*'"
 
-    Set-MergedRequest $sq.Squash $sq.Head -Newer 'OPEN'
+    Set-MergedRequest $sq.Squash $sq.Head -Newer 'OPEN' -NewerHead (Get-Head $sq.Repo)
     $r = Test-State (Get-State $sq.Repo) @{ pr = '8 OPEN'; landed = 'no'; next = 'wait pull request #8 is open: run ship-plan again once it merges' }
     Check 'next: a newer open pull request is waited for when no merged one holds HEAD' $r.Ok $r.Detail
 
@@ -897,6 +897,34 @@ try {
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Filed gap: a. $dash filed as #12`n- Tracked gap: b. $dash already tracked as owner/backlog#3`n- Dropped gap: c. $dash dropped`n`n## Notes`n`n- Not a follow-up.`n")
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
     Check 'follow-ups: filed, tracked and dropped follow-ups let a merged plan finish' $r.Ok $r.Detail
+
+    $marks = @(
+        '- Hyphen gap: a - filed as #12'
+        '- Dashes gap: b. -- already tracked as owner/backlog#3'
+        "- En dash gap: c. $([char]0x2013) filed as owner/backlog#4"
+        '- Parentheses gap: d (filed as owner/backlog#5).'
+        "- Period gap: e. $dash filed as #13."
+        "- Link gap: f. $dash filed as [owner/backlog#6](https://github.com/owner/backlog/issues/6)"
+        "- Address gap: g. $dash already tracked as https://github.com/owner/backlog/issues/7"
+        "- Dropped gap: h. $dash dropped."
+    ) -join "`n"
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n$marks`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
+    Check 'follow-ups: a mark written with a hyphen, in parentheses, with a period, as a link or as the issue''s address counts as filed' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Prose gap: ask why #12 was filed.`n- Hyphen gap: show a row as removed - dropped`n- Named gap: say what is filed as #12 in the guide`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '3'; next = 'ship-plan' }
+    Check 'follow-ups: a line that only names an issue, or ends with dropped after a hyphen, still counts as unfiled' $r.Ok $r.Detail
+
+    $marks = @(
+        "- Filed case gap: a. $dash Filed as #12"
+        "- Tracked case gap: b. $dash Already tracked as owner/backlog#3"
+        "- Dropped case gap: c. $dash Dropped"
+        "- Digit gap: d. $dash filed as #$([char]0x0661)$([char]0x0662)"
+    ) -join "`n"
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n$marks`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '4'; next = 'ship-plan' }
+    Check 'follow-ups: a mark in another case, or whose number has a digit other than 0 to 9, still counts as unfiled' $r.Ok $r.Detail
 
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Next gap: d. $dash next`n")
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
@@ -1124,7 +1152,7 @@ Invoke-Git clone -q --bare $lateOrigin $prOrigin
 Push-Location $lateRepo
 try { Invoke-Git remote set-url origin $prOrigin }
 finally { Pop-Location }
-Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 9; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $lateRepo); baseRefName = 'main' }) -Depth 3)
+Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 9; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $lateRepo) }; base = @{ ref = 'main' } }) -Depth 3)
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
@@ -1525,7 +1553,7 @@ try {
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'docs/new file.md, shared.txt'; next = 'ship-plan' }
     Check 'conflicts: names each file that conflicts, in path order' $r.Ok $r.Detail
 
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 4; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $cRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 4; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $cRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $cRepo) @{ pr = '4 OPEN'; renumber = '-'; conflicts = 'docs/new file.md, shared.txt'; next = 'ship-plan' }
     Check 'next: an open pull request that conflicts with the default branch goes back to ship-plan' $r.Ok $r.Detail
 
@@ -1539,6 +1567,10 @@ try {
     }
     finally { Pop-Location }
     Write-Text $cPlan (New-PlanText 'x' (Get-Head $cRepo))
+    $r = Test-State (Get-State $cRepo) @{ pr = '4 OPEN'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'next: an open pull request that lacks commits HEAD has goes back to ship-plan, which pushes them' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 4; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $cRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'none'; next = 'wait pull request #4 is open: run ship-plan again once it merges' }
     Check 'conflicts: none once the default branch is merged in' $r.Ok $r.Detail
 
@@ -1550,6 +1582,10 @@ try {
     finally { Pop-Location }
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'unknown'; next = 'wait pull request #4 is open: run ship-plan again once it merges' }
     Check 'conflicts: unknown when git merge-tree cannot merge the default branch' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 4; state = 'OPEN'; mergeCommit = $null; head = @{ sha = ('e' * 40) }; base = @{ ref = 'main' } }) -Depth 3)
+    $r = Test-State (Get-State $cRepo -NoFetch) @{ pr = '4 OPEN'; next = 'none Git can''t tell whether pull request #4 holds this branch''s commits: run git fetch origin, then this command again' }
+    Check 'next: an open pull request whose head this clone lacks names neither ship-plan nor wait' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 
@@ -1598,7 +1634,7 @@ try {
     $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'docs/decisions/1001-plan.md=1003, docs/decisions/1002-second.md=1004'; conflicts = 'none'; next = 'ship-plan' }
     Check 'decision-renumber: names each record the plan adds whose number the default branch took, with the lowest number neither side uses' $r.Ok $r.Detail
 
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $dRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $dRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $dRepo) @{ pr = '5 OPEN'; renumber = '-'; conflicts = 'none'; next = 'ship-plan' }
     Check 'next: an open pull request whose decision record number another plan took goes back to ship-plan' $r.Ok $r.Detail
 
@@ -1610,6 +1646,7 @@ try {
     }
     finally { Pop-Location }
     Write-Text $dPlan (New-PlanText 'x' (Get-Head $dRepo))
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $dRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'none'; next = 'wait pull request #5 is open: run ship-plan again once it merges' }
     Check 'decision-renumber: none once the plan renumbers its records' $r.Ok $r.Detail
 
@@ -1729,7 +1766,7 @@ try {
     $r = Test-State (Get-State $aRepo) @{ rerender = 'v0.2.0'; conflicts = 'none'; next = 'ship-plan' }
     Check 'rerender: names the version the default branch took when the plan changed another answer' $r.Ok $r.Detail
 
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $aRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $aRepo) @{ pr = '6 OPEN'; rerender = 'v0.2.0'; next = 'ship-plan' }
     Check 'next: an open pull request whose answers must be rendered again at the default branch version goes back to ship-plan' $r.Ok $r.Detail
 
@@ -1740,6 +1777,7 @@ try {
     }
     finally { Pop-Location }
     Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $aRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $aRepo) @{ rerender = 'none'; next = 'wait pull request #6 is open: run ship-plan again once it merges' }
     Check 'rerender: none once the plan merged the default branch in' $r.Ok $r.Detail
 
@@ -1773,7 +1811,7 @@ try {
         Invoke-Git push -q origin HEAD:refs/heads/main
     }
     finally { Pop-Location }
-    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 7; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 7; state = 'OPEN'; mergeCommit = $null; head = @{ sha = (Get-Head $aRepo) }; base = @{ ref = 'main' } }) -Depth 3)
     $r = Test-State (Get-State $aRepo) @{ pr = '7 OPEN'; rerender = 'unknown'; next = 'wait pull request #7 is open: run ship-plan again once it merges' }
     Check 'rerender: unknown, never a version, when the default branch _commit is not shaped like one' $r.Ok $r.Detail
 

@@ -7,6 +7,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## Every Command
 
+- a plan names a person's check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request's description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check
+  - **For:** Always
 - A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
   - **For:** Always
 - A planning command makes no `Plan:` commit when its task says so, as `address-feedback` asks of `plan-bugfix`, whose plan lands on a pull request's branch
@@ -22,6 +24,8 @@ Each check is under the first command it names, or under Every Command when it n
 - Each tool's planning commands create the plan's worktree, and the commands that execute, re-plan, review or finish a plan join it; no Copilot file uses Claude Code's worktree tools
   - **For:** Always
 - Each table of a split Copilot skill's part cases in `tests/Test-Workflow.ps1` has a key for every part the skill's list names, and each table's check names a listed part the table lacks
+  - **For:** Always
+- Every command that files an issue passes its title from a file, never on the command line
   - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
   - **For:** Always
@@ -98,6 +102,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
   - **For:** Always
+- The plan format has a Done-when negate a match on a command's output with `-not`, never with `-notmatch`
+  - **For:** Always
 - The plan format has a step that changes part of a wrapped paragraph give the whole paragraph as its text to find and its replacement, rewrapped to the file's width
   - **For:** Always
 - The plan format has a step that makes a file larger give the room left under the size limit the project's tests set, where they set one, and check that size in its Done-when
@@ -106,9 +112,13 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks
   - **For:** Always
+- The plan format has the last step pack where the gate doesn't, plan a secret scan's exception with the value that needs it, and run a command-only step by hand
+  - **For:** Always
 - The plan format keeps a Done-when from reading `PLAN.md`, whose step boxes the executor marks, and its dry run's copy has no `PLAN.md`
   - **For:** Always
 - The plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a `.ps1` file, and its dry run does the same
+  - **For:** Always
+- The plan format marks only a check that needs the physical device as a person's, never one an emulator can answer
   - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
@@ -177,6 +187,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - address-feedback lifts its plan's length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread's last reply says how to get an option done
   - **For:** Always
+- `review-plan-diff` compares an `address-feedback` run's plan with its `Start:` commit, which `address-feedback` hands it
+  - **For:** Always
 
 ## `analyze-decision`
 
@@ -213,6 +225,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - A step may move or delete a file, in the shapes that the plan format, `review-plan-diff`, `execute-step` and `.template/apply-plan-step.mjs` give alike, and each edit names its own file
   - **For:** Always
+- every executor keeps a done step's title whole
+  - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
   - **For:** Always
 - Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)
@@ -228,6 +242,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
   - **For:** Always
+- `finish-plan` takes a worktree lock's process ID that names a thread, or a process started at another time than the lock names, as reused
+  - **For:** Always
 
 ## `offer-issues`
 
@@ -236,6 +252,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `orchestrate-plan`
 
+- `orchestrate-plan` commits only staged paths a step's Files line names, the executor creates no file under a pattern, and the plan format names each file whole and tests each new one at its exact path
+  - **For:** Always
+- `orchestrate-plan` compares a block's indentation before it blames the code and reads an edited file from disk before its check, and the plan format keeps formatters off `PLAN.md`
+  - **For:** Always
 - `orchestrate-plan`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
@@ -284,6 +304,12 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `plan-issue`
 
+- `plan-issue` and the other Copilot worktree commands say that their commands are PowerShell 7 and how a bash host runs them
+  - **For:** Always
+- `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan's commit
+  - **For:** Always
+- `plan-issue` takes a title's `(waits on …)` off once its blockers closed and reads a wait's callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release
+  - **For:** Always
 - `plan-issue`'s Copilot skill reads its numbered steps from the parts `issue-steps-1` and `issue-steps-2` and the choice of its kind from `choosing-the-kind`, which every run reads, and each kind's instructions, the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
   - **For:** Always
 - The TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits, and warn naming it when it stays, in every copy
@@ -393,6 +419,12 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `review-plan-diff`
 
+- `review-plan-diff` and the feature and docs kinds sweep once for the decision records, documents and license statements a change makes stale
+  - **For:** Always
+- `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
+  - **For:** Always
+- `review-plan-diff`, the plan format and `run-issues`' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it
+  - **For:** Always
 - The plan format and `review-plan-diff` allow `$` in a `(?m)` pattern that anchors a line of a longer text
   - **For:** Always
 - `review-plan-diff` compares a decision record a plan writes with the records the default branch gained since the plan branched
@@ -481,9 +513,17 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-feedback` reads the merge state again before a push, and a fix step's check may set a variable for itself or a child process
   - **For:** Always
+- `run-feedback`, `ship-plan` and `run-issues` make one check and name `run-feedback` in the report when the session can't wait between checks
+  - **For:** Always
 
 ## `run-issues`
 
+- `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage's commands a time limit and no open standard input, as `replan-step`'s and `review-plan-diff`'s dry runs do
+  - **For:** Always
+- `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass
+  - **For:** Always
+- `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round's reviews once `next` is `ship-plan` or starts with `wait`
+  - **For:** Always
 - The plan format has each `## After the first CI run` line name the shape of the output to copy, and `run-issues` copies from the job's log only output of that shape, stopping when the log holds none or more than one
   - **For:** Always
 - The template's instructions hand work over as one thing to do, and the report of every generated copy of `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` ends with one command that takes the work to its end, or one decision, never a list of commands to run in turn

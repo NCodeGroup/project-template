@@ -10,7 +10,7 @@
   - A check that file names is missing where the ruleset requires it from another app or from any app
   - A file with only one of the two keeps the jobs the template renders
   - It reports the `required checks` part not readable, with the line that says why, for a repository without `.copier-answers.yml`
-  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
+  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, `Code review pin`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
   - A missing required check's detail names the baseline script that requires it, and says to rename a job CI runs under another name and to require the new name before merging the rename
   - It reads a comma written twice in the `required_checks` answer as a comma in a check's name and requires that check whole, and reads an answer Copier folds onto an indented second line whole
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
