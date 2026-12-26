@@ -232,7 +232,8 @@ foreach ($d in $dest) {
             }
             $copilotSettings['model'] = $CliStageModel
             $copilotSettings['includeCoAuthoredBy'] = $false
-            Write-Generated $copilotSettingsPath ($copilotSettings | ConvertTo-Json -Depth 20)
+            # ConvertTo-Json ends its lines with CRLF on Windows; every generated file is LF.
+            Write-Generated $copilotSettingsPath (($copilotSettings | ConvertTo-Json -Depth 20).Replace("`r`n", "`n"))
         }
     }
     $stateFiles = @(
