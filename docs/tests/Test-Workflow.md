@@ -7,7 +7,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## Every Command
 
-- a plan names a person's check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request's description, no run lands such a pull request, and `run-epic` shows it as waiting on that check
+- a plan names a person's check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request's description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check
   - **For:** Always
 - A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
   - **For:** Always

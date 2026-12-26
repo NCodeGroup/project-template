@@ -19,7 +19,7 @@ label covers only an issue whose whole work needs a person, and an action listed
 2. **The description carries it.** `/ship-plan` writes each of those lines into the pull request's description as
    `Hold: <what the person checks>`, on a line of its own right before the `Release:` line, or before the first of the
    closing lines when there is none. Under `integrate: direct` no pull request can wait, so `/ship-plan` stops and names
-   the check.
+   the check. It opens the pull request of such a plan as a draft.
 3. **A run never lands it.** This adds to ADR-0065 decision 4: a pull request whose description has a `Hold:` line isn't
    clean, whatever its checks say. The run recommends the merge as under `merge: person`, leaves the pull request a
    draft and posts one notice that quotes each `Hold:` line. The person makes the check, marks the pull request ready

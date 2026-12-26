@@ -3461,11 +3461,11 @@ Check 'workflow: `ship-plan`, `run-feedback` and `run-issues` make one check and
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('or `(waits on <reference>)`, name only closed issues', 'after its Repositories callout when it has one, with a `Waits on` callout', 'that plan ends the pre-release, so its last step follows the bullet on the first stable version'))
 Check 'workflow: `plan-issue` takes a title''s `(waits on …)` off once its blockers closed and reads a wait''s callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') '`- Hold: <what the person checks>`: `/ship-plan` writes it into the pull request''s description')
-$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('item 6 writes each into the pull request''s description as it stands without its `- `', 'item 2''s `Hold:` lines, then the `Release:` line'))
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('item 6 writes each into the pull request''s description as it stands without its `- `', 'item 2''s `Hold:` lines, then the `Release:` line', 'or `PLAN.md`''s `## Decisions` has a line that starts with `- Hold: `, open it as a draft'))
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues') ('Never land a pull request whose description has a line that starts with `Hold: `', 'then each `Hold:` line, as `ship-plan` item 2 says'))
 $m += @(Get-MissingText (Get-CommandCopies 'run-feedback') 'Never land a pull request whose description has a line that starts with `Hold: `')
 $m += @(Get-MissingText (Get-CommandCopies 'run-epic') ('else `my check before the merge` when its pull request''s description has a line that starts with `Hold: `', 'unless its item 1 finds a `Hold:` line in the description'))
-Check 'workflow: a plan names a person''s check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request''s description, no run lands such a pull request, and `run-epic` shows it as waiting on that check' (-not $m) ($m -join '; ')
+Check 'workflow: a plan names a person''s check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request''s description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
