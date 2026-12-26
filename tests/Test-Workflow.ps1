@@ -3498,6 +3498,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Otherwise, as in a run 
 Check 'workflow: `ship-plan` lists the follow-ups on the plan''s first issue itself in a run that skips closing it' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
 Check 'workflow: `ship-plan` writes a version''s notes with `Publish-Release.ps1 -Notes` where the project keeps entry files' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('filing each follow-up as item 9 says, unless the task', 'with the merged pull request''s link, which isn''t the one the line holds when that pull request closed unmerged', 'When that run of the state script prints `issue-state: CLOSED`', 'First file the follow-ups as item 9 says, counting the plan as landed in that pull request', 'never comment on it or close it. Then report'))
+Check 'workflow: `ship-plan` files an outside plan''s follow-ups before it closes issues, and names the merged pull request and the issue state it read again' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
