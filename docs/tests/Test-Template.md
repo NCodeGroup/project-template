@@ -182,6 +182,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `project-template.instructions.md` retires a plan at a push by hand only once its `Reviewed:` line names the pushed commit
   - **For:** Every render
+- `project-template.instructions.md` has `/ship-plan`, and a push by hand, close no issue the plan's `## Out of scope` names
+  - **For:** Every render
 - `project-template.instructions.md` says a list of decision records gives each one's title, a citation in a sentence says its decision, and the links that end a changelog entry are references
   - **For:** Every render
 - `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
