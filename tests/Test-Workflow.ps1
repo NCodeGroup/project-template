@@ -3434,6 +3434,10 @@ $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-featur
 $m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'First check the premise of each blocker and should-fix')
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'a text whose premise doesn''t hold gets no step, and its reply says why')
 Check 'workflow: the plan format, `review-plan-diff` and `run-issues`'' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('each path must be one the `- Files:` line names, or lie in a folder or a set it names', 'commit nothing, mark the step `[?]`'))
+$m += @(Get-MissingText $doneWhenExecutors 'create each new file under the exact path its edit gives')
+$m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('Name each file on a step''s `- Files:` line by its whole path, never by a pattern', 'first tests that each new file exists at its exact path'))
+Check 'workflow: `orchestrate-plan` commits only staged paths a step''s Files line names, the executor creates no file under a pattern, and the plan format names each file whole and tests each new one at its exact path' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

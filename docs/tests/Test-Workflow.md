@@ -246,6 +246,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `orchestrate-plan`
 
+- `orchestrate-plan` commits only staged paths a step's Files line names, the executor creates no file under a pattern, and the plan format names each file whole and tests each new one at its exact path
+  - **For:** Always
 - `orchestrate-plan`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
