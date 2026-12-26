@@ -437,6 +437,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
   - **For:** Always
+- `review-plan-diff` gives no `Closes` line to an issue the plan leaves out
+  - **For:** Always
 - `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
   - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
