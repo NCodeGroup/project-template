@@ -187,11 +187,11 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 | Finish, once it has landed | `/finish-plan` | `/finish-plan` | `/finish-plan` |
 | Lost track of where a plan stands | `/continue-plan` | `/continue-plan` | `/continue-plan` |
 | Report the OpenSSF Scorecard gaps, verify the Best Practices answers and write the prompt that registers the project or updates them | `/best-practices` | `/best-practices` | `/best-practices` |
-| Take issues from plan to landing in one session | `/run-issues #42 #43`, or `/run-issues label:bug` | `/run-issues #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues #42 #43` |
-| Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues-all-in #42 #43` |
-| Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/address-feedback #42` |
-| Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-feedback #42` |
-| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-epic #12` |
+| Take issues from plan to landing in one session | `/run-issues #42 #43`, or `/run-issues label:bug` | `/run-issues #42 #43`, in a Local session | `copilot --allow-all`, then `/run-issues #42 #43` |
+| Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --allow-all`, then `/run-issues-all-in #42 #43` |
+| Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --allow-all`, then `/address-feedback #42` |
+| Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --allow-all`, then `/run-feedback #42` |
+| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --allow-all`, then `/run-epic #12` |
 
 - **Claude Code:** the planning commands run on Opus with high effort, whatever the session's model, and `/orchestrate-plan` hands each step to the Sonnet `plan-executor` subagent, checks it, and re-plans what comes back.
   - Each planning command creates a worktree for its plan, keeps `PLAN.md` there, untracked, and names the worktree in its reply.
