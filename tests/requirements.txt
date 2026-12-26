@@ -2,5 +2,5 @@
 # .github/workflows/test-template.yml installs with these pins as constraints and the tests run, and pre-commit, which
 # tests/Test-GitHooks.ps1 runs through uvx. Dependabot's pip entry in .github/dependabot.yml moves them in a reviewed
 # pull request. The tests' own Node.js packages are pinned in tests/node/package.json.
-copier==9.19.1
+copier==9.19.2
 pre-commit==4.7.0
