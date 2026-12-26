@@ -51,7 +51,7 @@
 
 .PARAMETER Landing
     For the landing stage, before it turns on auto-merge: exits 1 unless the gate is complete, whatever else it finds,
-    and adds the part no open merge-gate issue.
+    and adds the part no open merge-gate issue and, with -PullRequest, the part the pull request's Release: line.
 
 .PARAMETER PullRequest
     With -Landing only: the number of the pull request the landing stage is about to land. Where the approver's secret
@@ -59,6 +59,10 @@
     bot's approver is present when the newest review by ncode-review-approver[bot] on that pull request approves its
     head commit, which only a set-up approver can give; the part's detail names that evidence and why the secret
     couldn't be read (the template's ADR-0091). A secret GitHub answers 404 for stays missing.
+    The pull request's Release: line is present when the description's line names the version the root version.json
+    holds at the pull request's head, and missing when it names another, since .template/Publish-Release.ps1 tags no
+    merge whose version.json holds another version than that line (the template's ADR-0945). It is not required when the
+    description has no such line, the head has no version.json or AGENTS.md's Landing section says release: none.
 
 .PARAMETER KeepIssue
     For the merge-gate workflow: keeps one open merge-gate issue while a part is missing or the gate is unenforceable,
@@ -370,6 +374,28 @@ function Get-RequiredContexts([string]$AnswersText) {
     }
     $contexts
 }
+# The pull request's Release: line, read as .template/Publish-Release.ps1 reads it, against version.json at its head. A
+# read that fails leaves the part not readable: only a 404 that says Not Found means the head has no version.json.
+function Add-ReleaseLinePart([int]$Number) {
+    $name = "the pull request's Release: line"
+    if ((Get-ReleaseValue $agents.Text) -ceq 'none') { Add-Part $name 'not required' "AGENTS.md's Landing section says release: none"; return }
+    $read = Invoke-HostApi "repos/$Repository/pulls/$Number"
+    if ($read.Status -ne 200) { Add-Part $name 'not readable' "couldn't read #${Number}: $(Get-FailureReason $read)"; return }
+    $pull = try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+    $sha = "$($pull.head.sha)"
+    if ($sha -cnotmatch '^[0-9a-f]{40}\z') { Add-Part $name 'not readable' "#${Number}'s answer names no head commit"; return }
+    $line = [regex]::Match("$($pull.body)", '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$')
+    if (-not $line.Success) { Add-Part $name 'not required' "#${Number}'s description has no Release: line"; return }
+    $head = $sha.Substring(0, 7)
+    $file = Invoke-HostApi "repos/$Repository/contents/version.json?ref=$sha"
+    if ($file.Status -eq 404 -and (Get-FailureReason $file) -ceq 'HTTP 404: Not Found') { Add-Part $name 'not required' "#${Number}'s head $head has no version.json"; return }
+    if ($file.Status -ne 200) { Add-Part $name 'not readable' "couldn't read version.json at #${Number}'s head ${head}: $(Get-FailureReason $file)"; return }
+    $held = try { "$((Get-ContentText $file.Body | ConvertFrom-Json -ErrorAction Stop).version)" } catch { '' }
+    if (-not $held) { Add-Part $name 'not readable' "version.json at #${Number}'s head $head names no version"; return }
+    $said = $line.Groups['version'].Value
+    if ($held -ceq $said.TrimStart('v')) { Add-Part $name 'present' }
+    else { Add-Part $name 'missing' "#${Number}'s description says Release: $said, but version.json at its head $head holds ${held}: change the one that is wrong, since the release workflow tags no merge where the two differ" }
+}
 function Get-RuleParameters([string]$Type) { @($rules | Where-Object { $_.type -eq $Type } | ForEach-Object { $_.parameters }) }
 
 $pullRequests = @(Get-RuleParameters 'pull_request')
@@ -481,6 +507,9 @@ if ($Landing) {
     }
     catch { Add-Part 'no open merge-gate issue' 'not readable' $_.Exception.Message }
 }
+
+# Part 17, only with -Landing and -PullRequest: the description's Release: line.
+if ($Landing -and $PullRequest) { Add-ReleaseLinePart $PullRequest }
 
 foreach ($part in $parts) { Write-Output "merge gate: $($part.Name): $($part.State)$(if ($part.Detail) { " ($($part.Detail))" })" }
 $missing = @($parts | Where-Object State -eq 'missing')
