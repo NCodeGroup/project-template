@@ -3458,6 +3458,8 @@ Check 'workflow: `run-issues` bounds the plan stage, writes a line before a long
 $m = @(Get-MissingText ((Get-CommandCopies 'run-feedback') + (Get-CommandCopies 'run-issues')) 'makes one check of each open pull request, watches nothing further')
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'A session that can''t wait between passes')
 Check 'workflow: `ship-plan`, `run-feedback` and `run-issues` make one check and name `run-feedback` in the report when the session can''t wait between checks' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('or `(waits on <reference>)`, name only closed issues', 'after its Repositories callout when it has one, with a `Waits on` callout', 'that plan ends the pre-release, so its last step follows the bullet on the first stable version'))
+Check 'workflow: `plan-issue` takes a title''s `(waits on …)` off once its blockers closed and reads a wait''s callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

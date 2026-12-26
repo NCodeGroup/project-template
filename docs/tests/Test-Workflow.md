@@ -306,6 +306,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan's commit
   - **For:** Always
+- `plan-issue` takes a title's `(waits on …)` off once its blockers closed and reads a wait's callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release
+  - **For:** Always
 - `plan-issue`'s Copilot skill reads its numbered steps from the parts `issue-steps-1` and `issue-steps-2` and the choice of its kind from `choosing-the-kind`, which every run reads, and each kind's instructions, the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
   - **For:** Always
 - The TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits, and warn naming it when it stays, in every copy
