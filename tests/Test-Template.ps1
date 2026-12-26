@@ -2025,6 +2025,12 @@ Check 'repository: every text file ends with exactly one newline' (-not $badEnd)
 # This repository runs the template's NCode Review caller as is, so a change to either copy must land in both.
 $reviewCallers = @('.github\workflows\code-review.yml', 'template\.github\workflows\code-review.yml' | ForEach-Object { Join-Path $repoRoot $_ })
 Check 'repository: .github/workflows/code-review.yml is identical to template/.github/workflows/code-review.yml (copy the changed one over the other)' (@($reviewCallers | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }).Count -eq 2 -and (Get-FileHash -LiteralPath $reviewCallers[0]).Hash -eq (Get-FileHash -LiteralPath $reviewCallers[1]).Hash) ($reviewCallers -join ', ')
+# Each workflow here that names NCode Review pins the same commit, so the job that loads the pin loads the one the review runs.
+$reviewPinFiles = '.github\workflows\code-review.yml', '.github\workflows\test-template.yml', 'template\.github\workflows\code-review.yml', 'template\.github\workflows\code-review-pin.yml'
+$reviewPins = @(foreach ($file in $reviewPinFiles) { $found = [regex]::Matches([IO.File]::ReadAllText((Join-Path $repoRoot $file)), '(?m)^\s+(?:- )?uses: (NCodeGroup/code-review@[^\r\n]+)'); if ($found.Count) { $found | ForEach-Object { $_.Groups[1].Value } } else { "none in $file" } })
+Check 'repository: code-review.yml, code-review-pin.yml and test-template.yml pin the same NCode Review release (move the pin in each one together)' (@($reviewPins | Select-Object -Unique).Count -eq 1) (@($reviewPins | Select-Object -Unique) -join ', ')
+$testWorkflow = [IO.File]::ReadAllText((Join-Path $repoRoot '.github\workflows\test-template.yml'))
+Check 'repository: the required test job passes only when the job that loads the pinned NCode Review did' ($testWorkflow -match '(?m)^    needs: \[suite, workflows, review-pin\]\r?$' -and $testWorkflow.Contains('REVIEW_PIN: ${{ needs.review-pin.result }}') -and $testWorkflow.Contains('&& test "$REVIEW_PIN" = success') -and $testWorkflow -match "(?m)^        if: false\r?\n        uses: NCodeGroup/code-review@") 'test-template.yml'
 # Names of the tests/Test-*.ps1 scripts under $Root that .github/workflows/test-template.yml has no "run: ./tests/<name>" line for.
 function Get-UnlistedTestScript([string]$Root) {
     $yml = [IO.File]::ReadAllText((Join-Path $Root '.github\workflows\test-template.yml'))

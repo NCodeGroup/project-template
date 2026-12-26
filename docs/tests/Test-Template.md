@@ -8,11 +8,15 @@ Each section's checks are in name order: add a check at its place in that order,
 
 ## Always
 
+- `.github/workflows/code-review.yml`, the template's copy of it, its `code-review-pin.yml` and `.github/workflows/test-template.yml` pin the same NCode Review release
+  - **For:** Always
 - `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
   - **For:** Always
 - `.github/workflows/test-template.yml` installs pnpm in its suite job with one `pnpm/action-setup` pinned to a commit, reading `tests/node/package.json`, after Node.js is set up and before the suites run
   - **For:** Always
 - `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
+  - **For:** Always
+- `.github/workflows/test-template.yml`'s required `test` job passes only when its job that loads the pinned NCode Review, in a step that never runs, did
   - **For:** Always
 - `check-markdown.mjs` names a list item that only links a decision record, also one whose next line is a nested item, and passes one that names its title, a citation in a sentence and one whose indented next line goes on with its text
   - **For:** Always

@@ -254,17 +254,33 @@ jobs:
       - name: Fail on an alert ADR-0077 doesn't accept
         run: node tests/node/codeql-alerts.mjs codeql-results/actions.sarif template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md
 
+  # The review runs the default branch's workflow, so nothing else loads a new NCode Review release before the pull
+  # request that pins it merges. The runner loads the action of a step that never runs too, while it sets the job up, so
+  # this job fails when the release doesn't load (the template's ADR-0944).
+  review-pin:
+    name: Load the pinned NCode Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Load NCode Review at the pinned commit
+        if: false
+        uses: NCodeGroup/code-review@4f98fc6e470f0b15b3cbd114b76fdf79f189a829 # v1.12.2
+      - name: Say what this job proves
+        run: echo "The runner loaded the pinned NCode Review release while it set this job up."
+
   # The ruleset requires a check named test, and a check named after each matrix entry of the suite job that its
   # required_status_checks rule lists: renaming, grouping or removing such an entry changes a required check. This job
-  # passes only when every suite and every workflows analysis passed.
+  # passes only when every suite and every workflows analysis passed and the pinned NCode Review loaded.
   test:
-    needs: [suite, workflows]
+    needs: [suite, workflows, review-pin]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check that every suite and every workflows analysis passed
+      - name: Check that every suite and every workflows analysis passed, and that the pinned NCode Review loaded
         env:
           RESULT: ${{ needs.suite.result }}
           WORKFLOWS: ${{ needs.workflows.result }}
-        run: test "$RESULT" = success && test "$WORKFLOWS" = success
+          REVIEW_PIN: ${{ needs.review-pin.result }}
+        run: test "$RESULT" = success && test "$WORKFLOWS" = success && test "$REVIEW_PIN" = success
