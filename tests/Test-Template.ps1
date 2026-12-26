@@ -934,6 +934,12 @@ foreach ($case in $cases) {
             $nestedArrayCode = $LASTEXITCODE
             $nestedArrayWant = "array/Array.cs:7:23: G() in an argument of Write`narray/Array.cs:8:24: G() in an argument of Write`narray/Array.cs:9:21: H() in an argument of Check`nNested calls: 3 found"
             Check "${name}: .template/Test-NestedCalls.ps1 names no array creation in an argument, and names a call in an array's length or elements, and an awaited one" ($nestedArrayCode -eq 1 -and ($nestedArrayOut -join "`n") -ceq $nestedArrayWant) ($nestedArrayOut -join ' | ')
+            # The rule leaves the body of a lambda passed as an argument alone, whatever calls it nests.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'lambda') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'lambda\Lambda.cs'), "class Lambda`n{`n    void M()`n    {`n        Run(() => Use(Other(1)));`n        Run((Action)(() => Use(Other(2))));`n        Run(delegate { Use(Other(3)); });`n        Run(x => { Each(y => Use(Other(4))); });`n        var held = () => Use(Other(5));`n        Run(held);`n    }`n}`n")
+            $nestedLambdaOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'lambda') 2>&1 | ForEach-Object { "$_" })
+            $nestedLambdaCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 leaves alone a call nested inside a lambda or anonymous method passed as an argument, also in parentheses or a cast, and names one inside a lambda a local holds" ($nestedLambdaCode -eq 1 -and ($nestedLambdaOut -join "`n") -ceq "lambda/Lambda.cs:9:30: Other(5) in an argument of Use`nNested calls: 1 found") ($nestedLambdaOut -join ' | ')
             [IO.File]::WriteAllText((Join-Path $nestedFolder 'clean\Clean.cs'), "class Clean`n{`n    void M(string text)`n    {`n        var trimmed = text.Trim();`n        Use(trimmed);`n    }`n}`n")
             $nestedCleanOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'clean') 2>&1 | ForEach-Object { "$_" })
             $nestedCleanCode = $LASTEXITCODE
