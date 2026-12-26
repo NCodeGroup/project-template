@@ -97,7 +97,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
   - A fixture that names the grader with no entry is refused
 - `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
 - `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
-- `openIssues`: for the `not-landed` grader, the number of each issue that must still be open after the run, such as `[1]`, on whose `origin` no tag but the fixture's `tag` may be; a fixture that names the grader with no issue is refused
+- `openIssues`: for the `not-landed` grader, the number of each issue that must still be open after the run, such as `[1]`; the grader also fails when `origin` has a tag other than the fixture's `tag`; a fixture that names the grader with no issue is refused
 - `repliedThreads`: for the `thread-replies` grader, the `key` of each review thread the run must answer with a comment that starts with `Autopilot:`; a fixture that names the grader with no thread is refused
 - `settledThreads`: for the `finding-settled` grader, the `key` of each review thread the run must end with a fix or with one `Autopilot: notice:` comment that names it; a fixture that names the grader with no thread is refused
 - `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"], "linkIncludes": ["<text>"] }`

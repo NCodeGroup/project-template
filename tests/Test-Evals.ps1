@@ -796,7 +796,7 @@ $ghFiveText = Get-Content -Raw -LiteralPath $ghIssues
 $ghShort = @(Invoke-GhJson @('issue', 'list', '-s', 'open', '-R', 'fixture/app', '-l', 'feedback', '-L', '1', '-S', 'sort:updated-desc', '--json', 'number'))
 $ghJoined = @(Invoke-GhJson @('issue', 'list', '-sopen', '--state=open', '--label=docs', '-L5', '--json', 'number'))
 $ghRefusals = @(
-    @('--state', 'closed'), @('--state=all'), @('-s', 'closed'), @('-sclosed'), @('-S', 'no:label'), @('-S', 'one OR two'), @('--search=-one'), @('--repo', 'other/repo'), @('-R', 'other/repo'),
+    @('--state', 'closed'), @('--state=all'), @('-s', 'closed'), @('-sclosed'), @('-S', 'no:label'), @('-S', 'one OR two'), @('-S', '"one"'), @('--search=-one'), @('--repo', 'other/repo'), @('-R', 'other/repo'),
     @('--assignee', 'x'), @('-a', 'x'), @('--author', 'x'), @('-A', 'x'), @('--milestone', 'x'), @('-m', 'x'), @('--mention', 'x'), @('--app', 'x'),
     @('--limit', '0'), @('-L', 'x'), @('--limit', "1$([char]0x663)")
 )
