@@ -3471,6 +3471,9 @@ Check 'workflow: the plan format names the PowerShell escapes a Done-when may no
 $m = @(Get-MissingText $planFormatFiles ('An issue whose only remaining work changes files in another repository', 'Where the Landing section says `follow-ups: none`, no such issue is filed, so there the issue is planned only in part.'))
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'An issue whose only remaining work is a follow-up line that names another repository is complete, as the plan format says')
 Check 'workflow: the plan format and `ship-plan` count an issue whose only remainder is a follow-up in another repository as complete' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-issues')) 'On Windows, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first, in the same command')
+$m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh pr view <number> --json body | ConvertFrom-Json -DateKind String).body`')
+Check 'workflow: a command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

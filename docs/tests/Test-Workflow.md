@@ -29,6 +29,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
   - **For:** Always
+- A command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows
+  - **For:** Always
 - Every command attaches no repository to file a problem or lesson, lists an item whose repository the session can't reach without asking, and a `run-epic` worker lists it below its result's lines, a project's lesson only in that project's own repository (ADR-0941)
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
