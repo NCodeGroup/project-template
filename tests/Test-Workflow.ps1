@@ -3438,6 +3438,9 @@ $m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('each path must b
 $m += @(Get-MissingText $doneWhenExecutors 'create each new file under the exact path its edit gives')
 $m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('Name each file on a step''s `- Files:` line by its whole path, never by a pattern', 'first tests that each new file exists at its exact path'))
 Check 'workflow: `orchestrate-plan` commits only staged paths a step''s Files line names, the executor creates no file under a pattern, and the plan format names each file whole and tests each new one at its exact path' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'so keep every formatter off it')
+$m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('read back from disk each file it edited', 'compare the indentation of the step''s blocks with the file''s before you blame the code'))
+Check 'workflow: the plan format keeps formatters off `PLAN.md`, and `orchestrate-plan` compares a block''s indentation before it blames the code and reads an edited file from disk before its check' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
