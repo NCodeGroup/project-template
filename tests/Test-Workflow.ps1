@@ -229,7 +229,7 @@ Check 'workflow: a session''s push branch: ship-plan, run-issues and address-fee
 # The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial, read with its part token lines dropped, as every render but a Copilot skill drops them.
 $sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in'; '_run-epic-body' = 'run-epic' }
 $m = @(foreach ($bodyName in $sharedBodies.Keys) {
-        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1').Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
+        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1').Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs').Replace('{{WATCH_SCRIPT}}', '.template/watch-pull-requests.mjs')
         $bodyCommand = $sharedBodies[$bodyName]
         $bodyFiles = foreach ($bodyTree in 'template\', '') { "$bodyTree.claude\commands\$bodyCommand.md"; "$bodyTree.github\prompts\$bodyCommand.prompt.md"; "$bodyTree.github\skills\$bodyCommand\SKILL.md" }
         Get-MissingText $bodyFiles $bodyText | ForEach-Object { ($_ -split ': ', 2)[0] + ": the text of $bodyName.md is missing" }
@@ -422,6 +422,11 @@ $m = @(foreach ($p in 'template\.template\check-default-branch.mjs', '.template\
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\check-default-branch.mjs'))) { $p }
 })
 Check 'workflow: the generated check-default-branch.mjs copies match workflow/check-default-branch.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
+$m = @(foreach ($p in 'template\.template\watch-pull-requests.mjs', '.template\watch-pull-requests.mjs') {
+    $full = Join-Path $repoRoot $p
+    if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\watch-pull-requests.mjs'))) { $p }
+})
+Check 'workflow: the generated watch-pull-requests.mjs copies match workflow/watch-pull-requests.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
 $testHunk = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-HunkApplied' }, $true) | Select-Object -First 1
 $results = if ($testHunk) {
     & {
@@ -1084,6 +1089,9 @@ Check 'workflow: installer writes both variants for every tool' ($installed -mat
 # The installer writes check-default-branch.mjs, which Stop the Line runs, beside the Get-PlanState.ps1 it writes.
 $installedCheck = Join-Path $both '.template\check-default-branch.mjs'
 Check 'workflow: the installer writes check-default-branch.mjs beside Get-PlanState.ps1, from workflow/check-default-branch.mjs' ((Test-Path -LiteralPath $installedCheck) -and (Read-GeneratedText $installedCheck) -ceq (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) $installedCheck
+# The installer writes watch-pull-requests.mjs, which Watch the Pull Request runs, beside the check it writes.
+$installedWatch = Join-Path $both '.template\watch-pull-requests.mjs'
+Check 'workflow: the installer writes watch-pull-requests.mjs beside check-default-branch.mjs, from workflow/watch-pull-requests.mjs' ((Test-Path -LiteralPath $installedWatch) -and (Read-GeneratedText $installedWatch) -ceq (Read-GeneratedText (Join-Path $workflow 'watch-pull-requests.mjs'))) $installedWatch
 # The installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, in each tool's copy; a
 # copy of workflow/ renders a fixture command, and Get-HybridPromptText takes another path through -CheckScript.
 $checkRoot = Join-Path $Work 'check-script'
