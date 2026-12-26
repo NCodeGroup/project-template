@@ -2773,7 +2773,8 @@ $m = @(Get-MissingText $watchFiles ('## Watch the Pull Request', $watchText))
 $m += @(foreach ($p in $watchFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('Start-Sleep -Seconds 300')) { "${p}: still sleeps a fixed five minutes" } })
 $m += @(foreach ($t in 'subscribe_pr_activity', 'up to 300', 'up to 240, so each check lands within a five-minute prompt cache', '`state=failed` means a read failed', 'code-scanning/alerts?ref=refs/pull/<number>/merge', 'secret-scanning/alerts?state=open', 'Dependabot alerts describe the default branch') { if (-not $watchText.Contains($t)) { "workflow\templates\_pr-watch.md: missing $t" } })
 Check 'workflow: the runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order' (-not $m) ($m -join '; ')
-# Between checks the runs wait on the watcher Get-HybridPromptText puts beside the check, and poll in model turns only without it.
+# Between checks the runs wait on the watcher Get-HybridPromptText puts beside the check, and poll in model turns
+# only without it.
 $m = @(Get-MissingText $watchFiles 'node ".template/watch-pull-requests.mjs" --until <until> <number>@<since>')
 $homeWatch = Get-HybridPromptText -Name 'run-feedback' -Placeholder 'x' -CheckScript '$HOME/.claude/check-default-branch.mjs'
 $m += @(if (-not $homeWatch.Contains('node "$HOME/.claude/watch-pull-requests.mjs" --until <until> <number>@<since>')) { 'Get-HybridPromptText -CheckScript: no watcher beside the check' })
@@ -2782,7 +2783,8 @@ Check 'workflow: the runs wait between checks on the watcher Get-HybridPromptTex
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives a session that waits in model turns, up to 240 seconds')
 $m += @(if ((Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Contains('every five minutes')) { 'workflow\templates\_stop-the-line.md: still checks every five minutes' })
 Check 'workflow: Stop the Line checks a merge commit''s runs on the wait Watch the Pull Request gives' (-not $m) ($m -join '; ')
-# Each tool's copy waits on the watcher in its tool's way, and no generated command sleeps past 240 seconds between model-turn checks.
+# Each tool's copy waits on the watcher in its tool's way, and no generated command sleeps past 240 seconds
+# between model-turn checks.
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'Between passes, run the watcher that Watch the Pull Request below gives')
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'between checks, run the watcher that section gives')
 $m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) 'Where a command you follow waits between checks on its watcher, run the watcher')
@@ -2814,7 +2816,7 @@ Check 'workflow: run-issues-all-in watches its pull request after the merge reco
 
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('each pass counting as one check of every open pull request of the epic''s stories', 'waiting between passes as `run-feedback`''s Watch the Pull Request says for its checks, on its watcher'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = (Read-GeneratedText (Join-Path $repoRoot $p)); foreach ($x in 'five minutes first', 'Seconds 300') { if ($t.Contains($x)) { "${p}: still has $x" } } })
-Check 'workflow: run-epic sleeps between autopilot passes on the wait run-feedback''s Watch the Pull Request gives' (-not $m) ($m -join '; ')
+Check 'workflow: run-epic waits between autopilot passes on the watcher, or on the wait run-feedback''s Watch the Pull Request gives where it can''t run' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('and a `parallel:<n>` word, which sets `<limit>`', 'no story ahead of it in its repository is Ready', 'take the Ready and In progress actions of different stories side by side'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = (Read-GeneratedText (Join-Path $repoRoot $p)); foreach ($x in 'limit of two', 'Waiting or Ready') { if ($t.Contains($x)) { "${p}: still has $x" } } })

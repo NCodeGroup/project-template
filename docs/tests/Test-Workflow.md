@@ -500,7 +500,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
   - **For:** Always
-- `run-epic` sleeps between autopilot passes on that wait, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
+- `run-epic` waits between autopilot passes on the watcher, or on that wait where it can't run, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
   - **For:** Always
 - `run-epic` waits on nuget.org only for a release that has a `.nupkg` asset, and its Claude Code copies give a worker `repo:` words for the other repositories its story needs, which the worker attaches before its action
   - **For:** Always
