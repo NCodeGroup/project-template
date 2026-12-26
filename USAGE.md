@@ -290,7 +290,8 @@ Add `wait:<hours>` to the request to change the limit, such as `/run-issues #42 
 
 While it waits, it watches each draft pull request until it merges or closes:
 
-- It checks about every minute while a check run or a review is pending, and backs off to every five minutes while nothing moves.
+- Between checks it runs `.template/watch-pull-requests.mjs` in the background, which reads the pull request about every minute while a check run is pending and backs off to every five minutes while nothing moves, with no model turns.
+- The watcher wakes the run only for a review, a comment, a finished check run, a conflict, an out-of-date branch, a merge or a close; a session that can't run it in the background checks in model turns, at most four minutes apart.
 - In a Claude Code cloud session it also subscribes to the pull request's events, so an event starts the next check at once.
 - Each check fixes what holds the pull request back, in this order: a conflict, or a branch the default branch's rules require to be up to date, by merging the default branch in; failing checks; review feedback; and code scanning alerts on its changes.
 - A secret scanning alert on one of its commits holds the merge recommendation back for you, since only you can revoke the secret; Dependabot alerts describe the default branch, so the run reads none.
@@ -406,7 +407,7 @@ In Copilot Chat and Copilot CLI, `/run-issues` takes the same requests and runs 
 - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
 - It executes through `/orchestrate-plan` in its own session.
 - A stop after an entry's `PLAN.md` is written leaves that worktree for `/continue-plan issue-<number>`, and the run goes on with the next entry.
-- It checks a waiting draft pull request about every minute, backing off to every five minutes while nothing moves, with a foreground sleep while no other entry has a stage to run, and each check bills the Copilot plan.
+- It waits on a draft pull request through the watcher, run in the shell tool's asynchronous mode; where it can't, it checks about every minute, backing off to every four minutes while nothing moves, with a foreground sleep while no other entry has a stage to run, and each check bills the Copilot plan.
 - Run it without approval prompts:
   - Bypass Approvals or Autopilot in Copilot Chat.
   - `/allow-all` or `--allow-all` in Copilot CLI.
@@ -433,7 +434,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
   - On an epic with no stories yet, it asks nothing, posts nothing and names `/decompose-issue #12` as the one thing to run first.
   - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
-  - Between passes, autopilot sleeps about a minute while a story's pull request has a check run or a review pending, and up to five minutes while nothing moves ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
+  - Between passes, autopilot waits for up to an hour on the watcher over its stories' open pull requests, and sleeps up to four minutes where the watcher can't run or no story has an open pull request ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
   - Autopilot keeps the session busy for as long as the epic runs, possibly days, and every pass costs what one pass costs; under `merge: person` it still stops at each merge recommendation until you merge.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
