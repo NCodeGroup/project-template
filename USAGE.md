@@ -554,6 +554,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
+  - So does `/ship-plan` for a plan with a `- Hold:` line, a check a person makes before the merge, whatever the `draft` line says.
 - For an outside plan, whose `Target:` line names another repository, it pushes the branch of that repository's clone to the repository, or to your fork of it when the session can't push there, and opens a draft pull request into its default branch with the plan's `## Pull request to the target` text.
   - It creates no fork: when it needs one you haven't made, it stops and gives the command.
   - It runs no gate, writes no changelog entry, tags and publishes nothing, and writes nothing else to another owner's repositories; when it can't push or open the pull request, it stops and gives the commands to run.
