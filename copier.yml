@@ -64,7 +64,11 @@ _merged_files:
 # file's name never holds a condition, so every path checks out on any OS. An empty line excludes nothing; an entry can list several paths, one per line.
 # Each pattern reads its answer through a default or an `is defined` test, because an update renders the old version's files with these patterns before the project has that answer.
 _exclude:
-  - "{% if code_review is defined and not code_review %}.github/workflows/code-review.yml{% endif %}"
+  - |-
+    {% if code_review is defined and not code_review %}
+    .github/workflows/code-review.yml
+    .github/workflows/code-review-pin.yml
+    {% endif %}
   - |-
     {% if (contributions is defined and contributions != 'open') or (claim_replies is defined and not claim_replies) %}
     .github/workflows/claim-replies.yml

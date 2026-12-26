@@ -147,6 +147,7 @@ Each section's checks are in name order: add a check at its place in that order,
     - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishChart.ps1` runs from the source are the rendered ones
     - There `SECURITY.md` says how to verify a chart, with the `gh attestation verify` and cosign commands and its `chart.json` record, and leaves out the immutable-releases paragraph; without `publish-chart.yml` it has none of them
     - Without `release_policy` set, a render with `helm_chart` gets `release: tag+release`, and `python-chart-empty-entry` and `python-chart-twice` are refused
+  - `.github/workflows/code-review-pin.yml` exactly with `code_review`: its one job, `Code review pin`, names the action at `code-review.yml`'s pin in a step that never runs, on `pull_request` and `merge_group`, with no permissions and no secret
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`

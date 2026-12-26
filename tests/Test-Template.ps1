@@ -1464,6 +1464,16 @@ foreach ($case in $cases) {
         $answers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
         Check "${name}: the answer is recorded" ($answers -match '(?m)^code_review: true?$') $answers
     }
+    # The check that loads the NCode Review release a pull request pins: the runner loads the action of a step that never
+    # runs too.
+    $pinPath = Join-Path $dest '.github\workflows\code-review-pin.yml'
+    Check "${name}: code-review-pin.yml is there exactly when the project runs NCode Review" ((Test-Path -LiteralPath $pinPath) -eq $wantsReview) "exists=$(Test-Path -LiteralPath $pinPath) wanted=$wantsReview"
+    if ($wantsReview) {
+        $pinText = (Get-Content -LiteralPath $pinPath -Raw) -replace "`r", ''
+        $pinUses = [regex]::Matches($pinText, '(?m)^\s+(?:- )?uses: (.+)$')
+        $callerPin = [regex]::Match((Get-Content -LiteralPath $reviewCaller -Raw), '(?m)^\s+uses: (NCodeGroup/code-review@[^\r\n]+)').Groups[1].Value
+        Check "${name}: code-review-pin.yml's one job, Code review pin, names the action at code-review.yml's pin in a step that never runs, on pull_request and merge_group, with no permissions and no secret" ($pinUses.Count -eq 1 -and $callerPin -and $pinUses[0].Groups[1].Value -ceq $callerPin -and $pinText.Contains("        if: false`n        uses: NCodeGroup/code-review@") -and $pinText -match '(?m)^    name: Code review pin$' -and [regex]::Matches($pinText, '(?m)^    runs-on: ').Count -eq 1 -and $pinText -match '(?m)^  pull_request:$' -and $pinText -match '(?m)^  merge_group:$' -and $pinText -match '(?m)^permissions: \{\}$' -and -not $pinText.Contains('secrets.')) $pinText
+    }
     $ci = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\ci.yml') -Raw
     Check "${name}: CI sets up Node.js from .node-version exactly when the project uses Node.js" ($ci.Contains('node-version-file: .node-version') -eq $usesNode -and ([regex]::Matches($ci, 'uses: actions/setup-node@').Count -eq [int]$usesNode)) $ci
     Check "${name}: CI runs no commit attribution check, and not on an edit" (-not $ci.Contains('Test-CommitAttribution') -and -not $ci.Contains('commit-attribution:') -and $ci.Contains('merge_group:') -and $ci.Contains('types: [opened, synchronize, reopened]')) $ci
