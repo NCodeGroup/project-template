@@ -25,8 +25,8 @@ fails, once the merge can't be taken back.
    `major.minor.patch` alone, such as `1.2` or `1.2.3 (patch)`, since that script reads it as no line.
 3. The part is not required when the description has no `Release:` line that starts with a version, the Landing section
    says `release: none`, or the line is `major.minor.patch` alone and the head has no `version.json`. A line with a
-   label or more than the version is missing without that file too. A read that fails leaves it not readable, and the
-   check refuses as for any other part.
+   label, or one that starts with a version but isn't `major.minor.patch` alone, is missing without that file too. A
+   read that fails leaves it not readable, and the check refuses as for any other part.
 4. This adds a part to ADR-0064 decision 2's check before a landing. It changes ADR-0091's last word on the reads: the
    check reads the pull request whenever `-PullRequest` is given, and its reviews only when the approver's secret can't
    be read.
