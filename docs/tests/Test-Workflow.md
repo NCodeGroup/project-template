@@ -714,6 +714,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
   - **For:** Always
+- `ship-plan` never closes an issue the plan leaves out or plans only in part, and names it in its report
+  - **For:** Always
 - `ship-plan` writes a version's notes with `Publish-Release.ps1 -Notes` where the project keeps entry files
   - **For:** Always
 - `ship-plan` files an outside plan's follow-ups before it closes issues, and names the merged pull request and the issue state it read again

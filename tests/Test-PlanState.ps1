@@ -880,6 +880,38 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ issue = '#7'; refs = '#8'; 'issue-state' = 'CLOSED'; 'issue-states' = '#7=CLOSED'; next = 'finish-plan' }
     Check 'issues: an open issue on the Refs: line keeps no plan open' $r.Ok $r.Detail
 
+    # An issue on the Issue: line that ## Out of scope names is one the plan leaves out or plans only in part.
+    $scopePlan = Join-Path $gh.Repo 'PLAN.md'
+    $issueLog = Join-Path $bin 'issue-paths.txt'
+    Set-IssueStates @{ '7' = 'CLOSED'; '8' = 'OPEN'; '9' = 'OPEN' }
+    Remove-Item -LiteralPath $issueLog -ErrorAction Ignore
+    Write-Text $scopePlan ((New-PlanText 'x' (Get-Head $gh.Repo) '#7 #8 owner/other#9') + "`n## Out of scope`n`n- The second half of #8 waits on a decision.`n- A person's work in`n  Owner/Other#9.`n`n## Notes`n`n- #7 is done.`n")
+    $r = Test-State (Get-State $gh.Repo) @{ 'issue-state' = 'CLOSED'; 'issue-states' = '#7=CLOSED #8=LEFT-OUT owner/other#9=LEFT-OUT'; next = 'finish-plan' }
+    $issuePaths = @(Get-Content -LiteralPath $issueLog)
+    Check 'issues: an open issue the plan''s Out of scope names reads as left out, is not read and keeps no plan open' ($r.Ok -and $issuePaths.Count -eq 1) "$($r.Detail) paths: $($issuePaths -join ', ')"
+
+    Set-IssueStates @{ '7' = 'OPEN'; '8' = 'CLOSED' }
+    Write-Text $scopePlan ((New-PlanText 'x' (Get-Head $gh.Repo) '#7 #8') + "`n## Out of scope`n`n- #8: the rest waits on a person.`n")
+    $r = Test-State (Get-State $gh.Repo) @{ 'issue-state' = 'OPEN'; 'issue-states' = '#7=OPEN #8=LEFT-OUT'; next = 'ship-plan' }
+    Check 'issues: an open issue the plan completes keeps it open beside one it leaves out' $r.Ok $r.Detail
+
+    Write-Text $scopePlan ((New-PlanText 'x' (Get-Head $gh.Repo) '#7') + "`n## Out of scope`n`n- #77 and owner/other#7 are other work.`n- https://github.com/owner/other/issues/7 too.`n`n## Notes`n`n- #7 is done.`n")
+    $r = Test-State (Get-State $gh.Repo) @{ 'issue-state' = 'OPEN'; 'issue-states' = '#7=OPEN'; next = 'ship-plan' }
+    Check 'issues: Out of scope lines that name another issue, or #7 of another repository, leave no issue out' $r.Ok $r.Detail
+
+    # An issue of this repository can also be named with the repository, which origin's address gives.
+    $namedOrigin = Join-Path $Work 'named/github.com/acme/demo.git'
+    New-Item -ItemType Directory -Force (Split-Path -Parent $namedOrigin) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $Work 'github.com/origin.git') -Destination $namedOrigin -Recurse
+    Invoke-Git -C $gh.Repo remote set-url origin $namedOrigin
+    $m = @(foreach ($name in '#7', '`#7`', 'acme/demo#7', 'https://github.com/Acme/demo/issues/7') {
+            Write-Text $scopePlan ((New-PlanText 'x' (Get-Head $gh.Repo) '#7') + "`n## Out of scope`n`n- Half of ${name}: it waits on a person.`n")
+            $r = Test-State (Get-State $gh.Repo -NoFetch) @{ 'issue-state' = '-'; 'issue-states' = '#7=LEFT-OUT'; next = 'finish-plan' }
+            if (-not $r.Ok) { "${name}: $($r.Detail)" }
+        })
+    Check 'issues: Out of scope names an issue bare, in a code span, with this repository or by its address, and issue-state is - when it names every one' (-not $m) ($m -join '; ')
+    Invoke-Git -C $gh.Repo remote set-url origin (Join-Path $Work 'github.com/origin.git')
+
     Write-Text (Join-Path $gh.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $gh.Repo) '#7')
     Set-IssueStates @{ '8' = 'OPEN' }
     $r = Test-State (Get-State $gh.Repo) @{ 'issue-state' = 'unknown'; 'issue-states' = '#7=unknown' }
@@ -2289,6 +2321,9 @@ try {
     Set-OutsidePlan
     $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 MERGED'; 'issue-state' = 'OPEN'; next = 'ship-plan' }
     Check 'outside: once its pull request into the target merges, ship-plan comes next while an issue of this repository on the Issue: line is open' $r.Ok $r.Detail
+    Set-OutsidePlan 'x' '#7' "`n## Out of scope`n`n- Half of #7 waits on a person.`n"
+    $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 MERGED'; 'issue-states' = '#7=LEFT-OUT'; next = 'finish-plan' }
+    Check 'outside: once its pull request into the target merges, an open issue its Out of scope names doesn''t hold the plan' $r.Ok $r.Detail
     Set-IssueStates @{ '7' = 'CLOSED'; '3' = 'OPEN' }
     Set-OutsidePlan 'x' '#7 octo-org/target-clone#3'
     $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 MERGED'; 'issue-state' = 'OPEN'; next = 'finish-plan' }

@@ -30,7 +30,11 @@
     another plan took first (the template's ADR-0081), release is the highest such tag, and
     tag is present. issue is the plan's Issue: line, which names one issue or up to three separated by spaces;
     issue-states gives each one's state as <reference>=<state>, and issue-state is OPEN while any of them is open,
-    CLOSED when all are closed, and unknown otherwise. refs is the plan's Refs: line, the issues it relates to without
+    CLOSED when all are closed, and unknown otherwise. An issue on the Issue: line that a line of the plan's
+    ## Out of scope section names, bare, with its repository or by its address, is one the plan leaves out or plans only
+    in part, so its work isn't done: issue-states gives it as <reference>=LEFT-OUT, its state isn't read, and it counts
+    for neither issue-state, which is - when the plan leaves out every issue, nor next.
+    refs is the plan's Refs: line, the issues it relates to without
     resolving them; the script reads no state for them. feedback is the number on the plan's Pull request: line above
     its first ## heading, written #<number>, in ASCII digits: the pull request whose feedback an /address-feedback run's
     plan answers, or -. For such a plan, pr names that pull request and its state, read by its number (gh api
@@ -400,6 +404,28 @@ function Get-UnfiledFollowUps([string[]]$Lines) {
         if ($inSection -and "$line" -match '^[-*] \S' -and "$line" -notmatch '^[-*] (?:none|nothing)\.?\s*$') { $last = "$line" }
     }
     $count
+}
+
+# The issues a text names, each as <owner/repo>#<number> in lower case: by address, as <owner/repo>#<number>, or bare,
+# as #<number>, which is an issue of $OwnRepo.
+function Get-NamedIssue([string]$Text, [string]$OwnRepo) {
+    $address = 'https?://[^/\s]+/(?<repo>[^/\s]+/[^/\s]+)/(?:issues|pull)/(?<number>[0-9]+)'
+    $full = '(?<![\w/.-])(?<repo>[\w.-]+/[\w.-]+)#(?<number>[0-9]+)'
+    foreach ($match in [regex]::Matches($Text, "$address|$full|(?<![A-Za-z0-9_])#(?<number>[0-9]+)")) {
+        $repo = if ($match.Groups['repo'].Success) { $match.Groups['repo'].Value } else { $OwnRepo }
+        "$repo#$($match.Groups['number'].Value)".ToLowerInvariant()
+    }
+}
+
+# The references in $Refs, those of a plan's Issue: line, that its ## Out of scope section, up to the next ## heading,
+# names: the plan leaves such an issue out, or plans it only in part, so /ship-plan never closes it.
+function Get-LeftOutIssue([string[]]$Lines, [string[]]$Refs, [string]$OwnRepo) {
+    $inSection = $false
+    $named = @(foreach ($line in $Lines) {
+            if ("$line" -match '^## ') { $inSection = ("$line" -match '^## Out of scope\s*$'); continue }
+            if ($inSection) { Get-NamedIssue "$line" $OwnRepo }
+        })
+    foreach ($ref in $Refs) { if (@(Get-NamedIssue $ref $OwnRepo | Where-Object { $_ -cin $named }).Count) { $ref } }
 }
 
 # The paths PLAN.md's first line that starts with "- Planner files:", above its ## Steps heading, gives in backticks:
@@ -981,7 +1007,9 @@ try {
         if ($LASTEXITCODE -eq 0) { $releaseCall = Start-Concurrent $folder 'gh' $releaseArgs }
     }
     $issueRefs = @($issue -split '[\s,]+' | Where-Object { $_ -and $_ -ne '-' })
-    $issueCalls = @(foreach ($ref in $issueRefs) { Start-Concurrent $folder 'Get-IssueState' @($ref, $hostName) -Functions 'Get-IssueState' })
+    $ownRepo = if ($originUrl -match 'github\.com[:/\\]([^/\\]+)[/\\]([^/\\]+?)(?:\.git)?[/\\]?\z') { "$($Matches[1])/$($Matches[2])" } else { '' }
+    $leftOut = if ($issueRefs.Count) { @(Get-LeftOutIssue $lines $issueRefs $ownRepo) } else { @() }
+    $issueCalls = @(foreach ($ref in $issueRefs) { if ($ref -cin $leftOut) { $null } else { Start-Concurrent $folder 'Get-IssueState' @($ref, $hostName) -Functions 'Get-IssueState' } })
     # The pull requests merged into the default branch most recently, whose Release: lines name the versions it is
     # releasing: one page of 20, sorted by when GitHub last updated each, as merging one does.
     $mergedRequestsCall = $null
@@ -1233,11 +1261,12 @@ try {
     $issueState = '-'; $issueStates = '-'; $ownIssueOpen = $false
     if ($issue -ne '-') {
         $refs = $issueRefs
-        $states = @(foreach ($call in $issueCalls) { (Receive-Concurrent $call).Value })
+        $states = @(foreach ($call in $issueCalls) { if ($call) { (Receive-Concurrent $call).Value } else { 'LEFT-OUT' } })
+        $planned = @($states | Where-Object { $_ -ne 'LEFT-OUT' })
         $issueStates = @(for ($i = 0; $i -lt $refs.Count; $i++) { "$($refs[$i])=$($states[$i])" }) -join ' '
         # An outside plan's pull request closes the target's issues; ship-plan closes only this repository's.
         $ownIssueOpen = @(for ($i = 0; $i -lt $refs.Count; $i++) { if ($refs[$i] -cmatch '^#[0-9]+\z' -and $states[$i] -eq 'OPEN') { $refs[$i] } }).Count -gt 0
-        $issueState = if ($states -contains 'OPEN') { 'OPEN' } elseif (@($states | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
+        $issueState = if (-not $planned.Count) { '-' } elseif ($planned -contains 'OPEN') { 'OPEN' } elseif (@($planned | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
     }
 
     # A file the planner wrote for a step to commit, which the plan names on its Planner files line, is no uncommitted
