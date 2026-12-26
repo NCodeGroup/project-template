@@ -161,9 +161,9 @@
     .gitlab, .template, .claude, .githooks, .husky, .vscode or build, a file the workflow's protected-path rule names,
     such as AGENTS.md or package.json, or a .props, .targets or .csproj file, matched ignoring case. A copy is a file
     workflow/Install-HybridWorkflow.ps1 writes, under .claude/commands, .claude/agents, .github/agents, .github/prompts
-    or .github/skills, or as .template/Get-PlanState.ps1 or .template/check-default-branch.mjs, at the root or under
-    template/, in a repository that holds that installer and workflow/templates, as the project template does (the
-    template's ADR-0096).
+    or .github/skills, or as .template/Get-PlanState.ps1, .template/check-default-branch.mjs or
+    .template/watch-pull-requests.mjs, at the root or under template/, in a repository that holds that installer and
+    workflow/templates, as the project template does (the template's ADR-0096).
     changelog-format is keep-a-changelog when the changelog has a ## [Unreleased] or ## [<version>] heading, other when
     it has neither, and missing without the file; changelog-version is its newest release, with a leading v when the
     plan's Release: version has one, or -. changelog-backfill names the version tags merged into HEAD, shaped like
