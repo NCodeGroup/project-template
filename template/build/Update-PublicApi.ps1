@@ -29,6 +29,7 @@
 
     A project is packable unless its name ends in .Tests or it sets IsPackable to false. A project file Git
     ignores, such as one a script leaves under artifacts, is a build's output and left out, unless -Project names it.
+    When Git fails to say which ones it ignores, the script warns with Git's error and takes every project.
 
     It exits 0 when each project builds with its updated files, and 2 when it printed a symbol to remove or mark
     "*REMOVED*", or a project whose errors stopped a build: the files are updated, and those lines need a hand edit
@@ -76,9 +77,16 @@ else {
     $ignored = @()
     if ($found.Count -and (Get-Command git -ErrorAction SilentlyContinue)) {
         $paths = @($found | ForEach-Object { [IO.Path]::GetRelativePath($root, $_).Replace('\', '/') })
-        $ignored = @(git -C $root -c core.quotePath=false check-ignore -- @paths 2>$null)
-        if ($LASTEXITCODE -notin 0, 1) { $ignored = @() }
+        $output = @(git -C $root -c core.quotePath=false check-ignore -- @paths 2>&1)
+        $code = $LASTEXITCODE
         $global:LASTEXITCODE = 0
+        if ($code -in 0, 1) { $ignored = @($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) }
+        else {
+            # Git exits with 128 outside a work tree and for a repository it can't read: only the second has a .git.
+            $folder = $root
+            while ($folder -and -not (Test-Path -LiteralPath (Join-Path $folder '.git'))) { $folder = Split-Path -Parent $folder }
+            if ($folder) { Write-Warning "Couldn't ask Git which projects it ignores, so none is left out: $(($output | Out-String).Trim())" }
+        }
     }
     $found | Where-Object { [IO.Path]::GetRelativePath($root, $_).Replace('\', '/') -notin $ignored }
 }

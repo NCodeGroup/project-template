@@ -11,6 +11,8 @@
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. In a Git repository that
     ignores a folder holding a project, Update-PublicApi.ps1 skips that project, and takes it when -Project names it.
+    When Git can't read that repository, Update-PublicApi.ps1 warns with Git's error and takes every project, and
+    outside a Git work tree it takes every project without a warning.
     With two packable projects, one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the
     project that reported it.
     When dotnet format rewrites PublicAPI.Unshipped.txt without lines it held, Update-PublicApi.ps1 keeps them.
@@ -69,7 +71,7 @@ function Invoke-Stubbed {
     if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
     $path = $env:PATH
     if ($NoNode) { $env:PATH = '' }
-    try { $output = & $Script @ScriptArgs 2>&1 | Out-String; $code = $LASTEXITCODE } finally { $env:PATH = $path }
+    try { $output = & $Script @ScriptArgs 2>&1 3>&1 | Out-String; $code = $LASTEXITCODE } finally { $env:PATH = $path }
     [pscustomobject]@{ Output = $output; Calls = @($calls); ExitCode = $code }
 }
 
@@ -143,6 +145,14 @@ $run = Invoke-Stubbed (Join-Path $ignoring 'build/Update-PublicApi.ps1') -Script
 $named = Invoke-Stubbed (Join-Path $ignoring 'build/Update-PublicApi.ps1') -ScriptArgs @{ Release = $true; Project = (Join-Path $ignoring 'artifacts/xml-examples/Examples.csproj') }
 Check 'Update-PublicApi.ps1 skips a project Git ignores, such as one a script left under artifacts, and takes one -Project names' `
 ($run.ExitCode -eq 0 -and $run.Output.Contains('src/Demo/Demo.csproj') -and -not $run.Output.Contains('Examples.csproj') -and $named.Output.Contains('artifacts/xml-examples/Examples.csproj')) "$($run.Output) | $($named.Output)"
+
+# Git exits with the same code for a repository whose config it can't parse as outside a work tree.
+Write-Text (Join-Path $ignoring '.git/config') "[core`n"
+$unread = Invoke-Stubbed (Join-Path $ignoring 'build/Update-PublicApi.ps1') -ScriptArgs @{ Release = $true }
+$outside = Invoke-Stubbed (Join-Path $plain 'build/Update-PublicApi.ps1') -ScriptArgs @{ Release = $true }
+$warning = "Couldn't ask Git which projects it ignores"
+Check 'Update-PublicApi.ps1 warns with Git''s error and takes every project when Git can''t read the repository, and warns of nothing outside a Git work tree' `
+($unread.ExitCode -eq 0 -and $unread.Output.Contains($warning) -and $unread.Output.Contains('.git/config') -and $unread.Output.Contains('artifacts/xml-examples/Examples.csproj: moved') -and $outside.ExitCode -eq 0 -and $outside.Output.Contains('src/Demo/Demo.csproj: moved') -and -not $outside.Output.Contains($warning)) "$($unread.Output) | $($outside.Output)"
 
 # Building B builds A, which B references: MSBuild ends each error line with the project that reported it.
 $two = Join-Path $Work 'two'
