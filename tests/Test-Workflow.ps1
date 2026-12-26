@@ -3423,6 +3423,9 @@ $m = @(Get-MissingText $doneWhenExecutors 'and keep its number and its whole tit
 Check 'workflow: every executor keeps a done step''s title whole' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('the changelog step''s Done-when also packs each package whose public API or suppression file the plan changes', 'the plan adds the scan''s own exception for that value in that step', 'so the script answers it with exit 3 by design'))
 Check 'workflow: the plan format has the last step pack where the gate doesn''t, plan a secret scan''s exception with the value that needs it, and run a command-only step by hand' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'use the commit that line names, and review only the commits after it')
+$m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'with the commit `PLAN.md`''s `Start:` line names as what it compares against')
+Check 'workflow: `review-plan-diff` compares an `address-feedback` run''s plan with its `Start:` commit, which `address-feedback` hands it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

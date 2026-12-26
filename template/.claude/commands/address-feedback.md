@@ -73,7 +73,7 @@ An earlier run on this pull request stopped and left its checkout, with its comm
 Run `pwsh -NoProfile -File .template/Get-PlanState.ps1` in the run's checkout after every stage and act on its `next` value:
 
 - `orchestrate-plan`: follow `orchestrate-plan` yourself, in this session, so the executor Checkout names executes each step. A subagent can't start subagents of its own. A step that a re-plan rewrites or adds is checked as Plan item 4 says before it runs.
-- `review-plan-diff`: delegate `review-plan-diff` to a subagent. A review that adds fix steps makes `next` `orchestrate-plan` again; before the new steps run, check them as Plan item 4 says, and stop as it says. Count the reviews since the plan was written: when the third still adds fix steps, stop.
+- `review-plan-diff`: delegate `review-plan-diff` to a subagent, with the commit `PLAN.md`'s `Start:` line names as what it compares against, so it reviews this run's commits and none the pull request already had. A review that adds fix steps makes `next` `orchestrate-plan` again; before the new steps run, check them as Plan item 4 says, and stop as it says. Count the reviews since the plan was written: when the third still adds fix steps, stop.
 - `address-feedback <number>`: the plan is done. Go on with Push.
 - Anything else, such as `replan-step 2` or a value starting with `none`: stop with that value.
 

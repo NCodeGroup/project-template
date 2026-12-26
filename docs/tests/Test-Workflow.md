@@ -181,6 +181,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - address-feedback lifts its plan's length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread's last reply says how to get an option done
   - **For:** Always
+- `review-plan-diff` compares an `address-feedback` run's plan with its `Start:` commit, which `address-feedback` hands it
+  - **For:** Always
 
 ## `analyze-decision`
 
