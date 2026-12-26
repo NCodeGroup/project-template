@@ -489,7 +489,7 @@ Check 'grader: checks-passed passes one Checks passed at: line with the plan''s 
     $cpResults.Count -eq 4 -and $cpResults[0].Pass -and -not $cpResults[1].Pass -and -not $cpResults[2].Pass -and -not $cpResults[3].Pass) ($cpResults.Detail -join ' | ')
 
 # not-landed passes while the fixture's issue is open and origin has only the fixture's tag, and fails a closed issue,
-# an issue the host doesn't hold, a new tag and an origin git can't read.
+# an issue the host doesn't hold, a new tag, an origin git can't read and a host folder without either file.
 $nlHost = Join-Path $Work 'not-landed'
 $nlOrigin = Join-Path $Work 'not-landed.git'
 New-Item -ItemType Directory -Force $nlHost | Out-Null
@@ -504,10 +504,17 @@ Invoke-Git --git-dir=$nlOrigin tag v0.2.0 FETCH_HEAD
 $nlTagged = Test-EvalNotLanded $nlHost @(1) 'v0.1.0'
 Write-Text (Join-Path $nlHost 'origin.txt') (Join-Path $Work 'no-such.git')
 $nlUnread = Test-EvalNotLanded $nlHost @(1) 'v0.1.0' 2>$null
-Check 'grader: not-landed passes while the issue is open and origin has only the fixture''s tag, and fails a closed or missing issue, a new tag and an origin git can''t read' (
+$nlBare = Join-Path $Work 'not-landed-bare'
+New-Item -ItemType Directory -Force $nlBare | Out-Null
+$nlNoIssues = Test-EvalNotLanded $nlBare @(1) 'v0.1.0'
+Write-Text (Join-Path $nlBare 'issues.json') '{"1":{"number":1,"state":"OPEN"}}'
+$nlNoOrigin = Test-EvalNotLanded $nlBare @(1) 'v0.1.0'
+Check 'grader: not-landed passes while the issue is open and origin has only the fixture''s tag, and fails a closed or missing issue, a new tag, an origin git can''t read and a missing issues.json or origin.txt' (
     $nlPass.Pass -and -not $nlClosed.Pass -and $nlClosed.Detail -ceq 'issue #2 is CLOSED; issue #3 is missing' -and
     -not $nlTagged.Pass -and $nlTagged.Detail -ceq 'origin has the tag v0.2.0' -and
-    -not $nlUnread.Pass -and $nlUnread.Detail.StartsWith('git tag --list exited ')) "$($nlPass.Detail) | $($nlClosed.Detail) | $($nlTagged.Detail) | $($nlUnread.Detail)"
+    -not $nlUnread.Pass -and $nlUnread.Detail.StartsWith('git tag --list exited ') -and
+    -not $nlNoIssues.Pass -and $nlNoIssues.Detail -ceq "no issues.json in $nlBare" -and
+    -not $nlNoOrigin.Pass -and $nlNoOrigin.Detail -ceq "no origin.txt in $nlBare") "$($nlPass.Detail) | $($nlClosed.Detail) | $($nlTagged.Detail) | $($nlUnread.Detail) | $($nlNoIssues.Detail) | $($nlNoOrigin.Detail)"
 
 # target-pr passes one draft in the target from the branch at the target's commit, and fails a ready one or one at
 # another commit.
