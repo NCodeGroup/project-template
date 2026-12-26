@@ -403,6 +403,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `review-plan-diff`
 
+- `review-plan-diff` and the feature and docs kinds sweep once for the decision records, documents and license statements a change makes stale
+  - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
   - **For:** Always
 - The plan format and `review-plan-diff` allow `$` in a `(?m)` pattern that anchors a line of a longer text
