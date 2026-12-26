@@ -279,6 +279,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - The workflow's token can't read the approver's secret, secret scanning's settings, "Allow auto-merge" or a ruleset's bypass list, so those parts show as `not readable` there, and the baseline checks them with an admin's token. Any other part it can't read, such as a ruleset or a file whose read failed, fails the run and leaves the issue as it is.
 - The landing stage runs `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>`, which exits 1 for a missing part, an open `merge-gate` issue, a part it can't read, and a repository that doesn't say `merge: auto`.
   - Where the approver's secret can't be read, as from a Claude Code cloud session, it counts the approver as set up when its newest review approves the pull request's head ([ADR-0091](../template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
+  - It also compares the pull request's `Release:` line with `version.json` at its head, and counts a line that names another version as a missing part ([ADR-0945](../template/docs/decisions/project-template/0945-the-landing-check-compares-a-pull-requests-release-line-with-its-heads-version.md)).
 
 ### Adopting `merge: auto`
 
