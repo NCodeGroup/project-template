@@ -45,6 +45,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every generated copy that passes a title to `gh api` takes it from a file, never on the command line, and the command it gives before the call leaves no line break after the title
   - **For:** Always
+- Every helper function of `tests/Test-Workflow.ps1` is defined above its first check, so a check can call it wherever the check stands
+  - **For:** Always
 - Every planning command brings a plan branch that holds no commit of its own up to the default branch before it reads code, and again right before it writes `PLAN.md`
   - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
