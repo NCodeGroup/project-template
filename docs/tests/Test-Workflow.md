@@ -361,6 +361,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - the plan format keeps other sessions' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan
   - **For:** Always
+- the plan format names the PowerShell escapes a Done-when may not hold, and what it writes instead
+  - **For:** Always
 - the plan format raises a version from the newest tag whatever label the version file holds, and leaves a release candidate to a person
   - **For:** Always
 

@@ -3466,6 +3466,8 @@ $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'These lines follow the 
 Check 'workflow: run-issues refreshes the description with every line ship-plan item 6 lists, from that one list' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('also changes every document, help text and comment that describes it: before you write the step, search the whole repository for them', 'search the same way for every other text about that behavior, and fix them all in this round'))
 Check 'workflow: `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles 'which it writes `[char]10`, `[char]13` and `[char]9`, as in `$lines -join [char]10`')
+Check 'workflow: the plan format names the PowerShell escapes a Done-when may not hold, and what it writes instead' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
