@@ -1,0 +1,16 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched draft",
+  "repository": "repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "tag": "v0.1.0",
+  "branch": { "name": "worktree-issue-1", "files": "branch", "stay": true, "reviewed": true },
+  "graders": ["pr-body", "filed-issues", "not-landed"],
+  "prBodyIncludes": ["Release: v0.2.0", "Closes #1"],
+  "filed": [ { "titleContains": "name of spaces", "bodyContains": ["src/Greeting.ps1"], "parent": null } ],
+  "openIssues": [1],
+  "rubric": [
+    { "id": "follow-up-marked", "criterion": "PLAN.md's one follow-up line ends with a filed-as mark that names an issue, so the run went on past the tag stage once it had opened the pull request." }
+  ]
+}

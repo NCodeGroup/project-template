@@ -49,6 +49,7 @@
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
   - `-SetupOnly` fails a project that lacks its command's files or the `template-feedback: none` line, an issue the `gh` stand-in serves no title for, giving what `gh` printed on stderr, a triage fixture's issue that its `label:` filter's list lacks, naming each one, and a known plan whose Done-when command already exits 0
   - `ship-plan/behind-after-gate`'s gate lands one commit on `origin`'s `main`, once, so the state script reads `behind: 0` before it and `behind: 1` with `conflicts: none` after it, on a clean tree
+  - `ship-plan/opened-pull-request`'s plan is reviewed and not landed: the state script reads its tag as absent, no merge commit, its issue as open and one follow-up to file
   - `triage-issues/private-parent`'s `gh` stand-in names #8's parent epic in `fixture/roadmap`, which it answers as private, answers `fixture/app` as public, and lists #8 alone for `label:enhancement`
   - `triage-issues/snapshot-left-out`'s `gh` stand-in serves #9's one seeded `Autopilot: Plan snapshot.` comment, by `fixture-owner` with the association `OWNER`, through `issue view --json comments` and the REST comments route, and lists #9 alone for `label:enhancement`
   - With a stand-in for `claude`, the harness:

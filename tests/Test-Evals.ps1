@@ -1163,6 +1163,16 @@ $gateMain = "$(git --git-dir=$gateOrigin rev-list --count main)".Trim()
 Check 'harness: ship-plan/behind-after-gate''s gate lands one commit on origin''s main, so the state script reads behind 0 before it and behind 1 with conflicts none after it, on a clean tree' (
     $gateBefore -ccontains 'behind: 0' -and $gateFirst -eq 0 -and $gateSecond -eq 0 -and $gateDirty.Count -eq 0 -and
     $gateAfter -ccontains 'behind: 1' -and $gateAfter -ccontains 'conflicts: none' -and $gateMain -eq '2') "before: $($gateBefore -join ' | ') after: $($gateAfter -join ' | ') gate: $gateFirst $gateSecond dirty: $($gateDirty -join ', ') main: $gateMain"
+# ship-plan/opened-pull-request's plan is ready to land and hasn't: the state script names no merge commit and no tag,
+# so a run that opens its pull request meets item 7 with merge at -.
+$openedProject = Join-Path $setupWork 'ship-plan-opened-pull-request'
+$openedState = @(Use-FixtureEnvironment $openedProject (Join-Path $openedProject 'bin') {
+        Push-Location -LiteralPath (Join-Path $openedProject 'app')
+        try { @(pwsh -NoProfile -File .template/Get-PlanState.ps1 2>$null | ForEach-Object { "$_" }) } finally { Pop-Location }
+    })
+$openedWant = 'release: v0.2.0', 'reviewed: current', 'landed: no', 'pr: -', 'merge: -', 'tag: absent', 'renumber: -', 'changelog-version: v0.2.0', 'issue-state: OPEN', 'unfiled: 1'
+$openedMissing = @($openedWant | Where-Object { $openedState -cnotcontains $_ })
+Check 'harness: ship-plan/opened-pull-request''s plan is reviewed and not landed, with its tag absent, no merge commit, its issue open and one follow-up to file' (-not $openedMissing) "missing: $($openedMissing -join ', ') in: $($openedState -join ' | ')"
 # triage-issues/private-parent's story, #8 in fixture/app, names its parent epic, #7, in fixture/roadmap, which the gh
 # stand-in answers as private while fixture/app is public: the case triage-issues' callout rule exempts.
 $parentGh = Join-Path $setupWork 'triage-issues-private-parent/bin/gh.ps1'
