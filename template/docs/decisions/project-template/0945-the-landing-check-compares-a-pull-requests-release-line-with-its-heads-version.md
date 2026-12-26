@@ -20,7 +20,8 @@ fails, once the merge can't be taken back.
    version its fixes gave the branch, right after its push. It adds no line to a description that has none.
 2. `.template/Test-MergeGate.ps1 -Landing -PullRequest <number>` has one more part, the pull request's `Release:` line.
    It is present when the line names the version `version.json` holds at the pull request's head, and missing when it
-   names another, so nothing lands until the two agree.
+   names another, so nothing lands until the two agree. A line with a prerelease label such as `-alpha` is missing too,
+   since `.template/Publish-Release.ps1` refuses it.
 3. The part is not required when the description has no `Release:` line, the head has no `version.json`, or the Landing
    section says `release: none`. A read that fails leaves it not readable, and the check refuses as for any other part.
 4. This adds a part to ADR-0064 decision 2's check before a landing. It changes ADR-0091's last word on the reads: the

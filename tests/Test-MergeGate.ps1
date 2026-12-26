@@ -662,6 +662,8 @@ try {
         'a CRLF description without a v' = @("Text.`r`nRelease: 1.2.3`r`nCloses #1", '{ "version": "1.2.3" }', 'present', 0)
         'another version' = @("Release: v1.3.0`n", '{ "version": "1.2.4" }', "missing (#12's description says Release: v1.3.0, but version.json at its head aaaaaaa holds 1.2.4: ", 1)
         'a file with a prerelease label' = @("Release: v1.3.0`n", '{ "version": "1.3.0-alpha" }', "missing (#12's description says Release: v1.3.0, but version.json at its head aaaaaaa holds 1.3.0-alpha: ", 1)
+        'a line with a prerelease label' = @("Release: v1.3.0-alpha`n", '{ "version": "1.3.0-alpha" }', "missing (#12's description says Release: v1.3.0-alpha, a version with a prerelease label", 1)
+        'a lower-case line with a capital V' = @("release: V1.2.3`n", '{ "version": "1.2.3" }', 'present', 0)
         'no line' = @("Text that says Release: v9.9.9 mid-line.`n", '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
         'no description' = @($null, '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
         'no version.json' = @("Release: v1.2.3`n", $null, "not required (#12's head aaaaaaa has no version.json)", 0)
