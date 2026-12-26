@@ -17,6 +17,7 @@
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
     - `reviewed`: the plan's `Reviewed:` line names the plan's commit, and no step is open
     - `checks-passed`: the plan's one `- Checks passed at:` line names the plan's commit
+    - `not-landed`: each issue the fixture's `openIssues` key names is still open, and `origin` has no tag but the fixture's own; a fixture that names no issue is refused, and an `origin` git can't read fails it
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
     - `thread-replies`: each review thread the fixture's `repliedThreads` key names has a reply that starts with `Autopilot:`, and a fixture that names none is refused
