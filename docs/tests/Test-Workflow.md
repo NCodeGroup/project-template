@@ -100,6 +100,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
   - **For:** Always
+- The plan format has a Done-when negate a match on a command's output with `-not`, never with `-notmatch`
+  - **For:** Always
 - The plan format has a step that changes part of a wrapped paragraph give the whole paragraph as its text to find and its replacement, rewrapped to the file's width
   - **For:** Always
 - The plan format has a step that makes a file larger give the room left under the size limit the project's tests set, where they set one, and check that size in its Done-when

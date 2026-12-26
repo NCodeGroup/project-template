@@ -3441,6 +3441,8 @@ Check 'workflow: `orchestrate-plan` commits only staged paths a step''s Files li
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'so keep every formatter off it')
 $m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('read back from disk each file it edited', 'compare the indentation of the step''s blocks with the file''s before you blame the code'))
 Check 'workflow: the plan format keeps formatters off `PLAN.md`, and `orchestrate-plan` compares a block''s indentation before it blames the code and reads an edited file from disk before its check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'so it is true for almost any output. To require that no line holds a text, write `-not ($o -match ''<text>'')`')
+Check 'workflow: the plan format has a Done-when negate a match on a command''s output with -not, never with -notmatch' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
