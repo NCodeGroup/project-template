@@ -87,7 +87,7 @@ The five VS Code agent templates are variant-neutral; the installer renders each
 | [planning-stage.cli.md](planning-stage.cli.md) | `.github/agents/planning-stage.agent.md` | Copilot CLI custom agent (`model: claude-opus-5.5` by default, `-CliPlanningModel`) that a coordinating command hands a planning stage to |
 | [workflow-stage.cli.md](workflow-stage.cli.md) | `.github/agents/workflow-stage.agent.md` | Copilot CLI custom agent (`model: claude-sonnet-5.5` by default, `-CliStageModel`) that a coordinating command hands every other stage to |
 
-In a repository (`-Repo`), the installer also writes Copilot CLI's `.github/copilot/settings.json`, from no template: `model` is `-CliStageModel`, so a session there starts on Sonnet, and `includeCoAuthoredBy` is `false`, so Copilot CLI adds no co-author trailer; every other setting the file holds stays as it is ([ADR-0947](../../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md) decision 8).
+In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer also writes Copilot CLI's `.github/copilot/settings.json`, from no template: `model` is `-CliStageModel`, so a session there starts on Sonnet, and `includeCoAuthoredBy` is `false`, so Copilot CLI adds no co-author trailer; every other setting the file holds stays as it is ([ADR-0947](../../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md) decision 8).
 
 ## Other Files
 
