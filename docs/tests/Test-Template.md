@@ -306,6 +306,7 @@ Each section's checks are in name order: add a check at its place in that order,
     - writes GitHub annotations under GitHub Actions
     - turns every failure into a warning with `-WarnOnly`
     - passes without `global.json`
+    - with stand-ins for `Invoke-RestMethod` and `Start-Sleep`, reads the index again after a reset connection, twice, 5 seconds apart, fails after the third, and leaves an HTTP failure status to `Invoke-RestMethod`'s own retries
   - `build/Test-DotnetSupport.ps1`, with the local `dotnet` reading a fixture solution:
     - reports only the net channel of a project that also targets `netstandard2.0` and `net48`
     - reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel
