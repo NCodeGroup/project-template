@@ -509,6 +509,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-feedback` reads the merge state again before a push, and a fix step's check may set a variable for itself or a child process
   - **For:** Always
+- `run-feedback`, `ship-plan` and `run-issues` make one check and name `run-feedback` in the report when the session can't wait between checks
+  - **For:** Always
 
 ## `run-issues`
 

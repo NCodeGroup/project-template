@@ -3455,6 +3455,9 @@ $m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('to stop its dry run af
 $m += @(Get-MissingText ((Get-CommandCopies 'review-plan-diff') + (Get-CommandCopies 'plan-issue') + (Get-CommandCopies 'replan-step')) 'under a time limit and with no open standard input')
 $m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'stop running checks once that time has passed')
 Check 'workflow: `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage''s commands a time limit and no open standard input, as `replan-step`''s and `review-plan-diff`''s dry runs do' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-feedback') + (Get-CommandCopies 'run-issues')) 'makes one check of each open pull request, watches nothing further')
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'A session that can''t wait between passes')
+Check 'workflow: `ship-plan`, `run-feedback` and `run-issues` make one check and name `run-feedback` in the report when the session can''t wait between checks' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
