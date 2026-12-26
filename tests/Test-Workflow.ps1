@@ -3502,6 +3502,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('filing each follow-up a
 Check 'workflow: `ship-plan` files an outside plan''s follow-ups before it closes issues, and names the merged pull request and the issue state it read again' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('at the time item 9 says, unless I name it as one to drop.'))
 Check 'workflow: `ship-plan`''s landing summary says follow-ups are filed when item 9 says' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('When item 6 pushed the commits to `<default>` in this run, first run the state script again, and in this item and items 8 to 12 read each of its values', 'but read `landed` as `yes` and `merge` as `-`', 'When that run of the script fails, stop and say so', 'When that tag is due and `merge` is `-`, stop and say so', 'When no tag is due, as after a direct push that took its tag along, don''t stop here.', 'When `merge` isn''t `-`, the tag workflow''s run on `<merge>` failed', 'or, when no pull request landed the plan, as with `integrate: direct`, with the link of the release or the commit'))
+Check 'workflow: `ship-plan` reads the state again after a direct push, and stops for want of a merged pull request only when it has a tag to make' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

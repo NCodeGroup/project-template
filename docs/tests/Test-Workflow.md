@@ -720,6 +720,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan`'s landing summary says follow-ups are filed when item 9 says
   - **For:** Always
+- `ship-plan` reads the state again after a direct push, and stops for want of a merged pull request only when it has a tag to make
+  - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
 - `ship-plan` waits for a release workflow run still going on the merge commit before it tags or publishes, and says whether the release came from the workflow or from itself
