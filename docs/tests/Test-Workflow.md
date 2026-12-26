@@ -553,6 +553,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
   - **For:** Always
+- `run-issues` refreshes the description with every line `ship-plan` item 6 lists, from that one list
+  - **For:** Always
 - `run-issues` and `run-feedback` post a round's `/review` request after its replies, a refreshed pull request description keeps the `Release:` line, and a follow-up's fix step puts `Follow-up:` on its `- Change:` line and adds its exception to the Out of scope line it goes against
   - **For:** Always
 - `run-issues` and `run-feedback` post no `/review` request after a second `Autopilot: not changed` reply to a finding under `merge=auto`, and take that judgment as the run's last (ADR-0937)

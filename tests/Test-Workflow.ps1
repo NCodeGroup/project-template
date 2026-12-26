@@ -412,8 +412,7 @@ Check 'workflow: planners put an issue the request only refers to on a Refs: lin
 $m = @(Get-MissingText $shipFiles ('the state script''s `refs` line', 'After those come one `Refs <issue reference>` line for each reference on the `refs` line', 'unless the `pr-format` section says where related issues go', 'Never comment on or close an issue on the `refs` line'))
 $m += @(Get-MissingText 'template\.claude\commands\continue-plan.md' '`issue`, `refs`, `feedback`, `steps`')
 Check 'workflow: ship-plan names the Refs: issues in the pull request and never closes them, and continue-plan shows them' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then one `Refs <issue reference>` line for each reference on its `Refs:` line')
-Check 'workflow: run-issues keeps the Refs lines when it refreshes the pull request description' (-not $m) ($m -join '; ')
+# run-issues refreshes these lines with every other line, from ship-plan item 6 alone, as a check below holds.
 $m = @(foreach ($p in 'template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') {
     $full = Join-Path $repoRoot $p
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -ne (Read-GeneratedText (Join-Path $repoRoot 'workflow\Get-PlanState.ps1'))) { $p }
@@ -851,7 +850,7 @@ $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_f
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
 $m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ($followUpCheckText, 'git log -1 --format=%cI "<first>^"'))
 $m += @(Get-MissingText $followUpShipFiles ('Add each issue the work completes to the `Completes:` line', "$([char]0x2014) partly completes #<number>", 'then one for each reference on its `Completes:` line', 'or `PLAN.md` has a `Completes:` line', 'gh issue edit <number> <repo args> --body-file <file>'))
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('record them in `PLAN.md`, as `ship-plan` item 4 says', 'then one for each reference on its `Completes:` line'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('record them in `PLAN.md`, as `ship-plan` item 4 says', 'after its `Closes` lines, those for the `Completes:` line included, keep each other'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('edit its description except to add the `Closes` and `Partly completes` lines Push adds', 'first comment on each issue a `Partly completes` line of the pull request''s description names', 'Save the description as above whenever it changes, also when the work completes no issue.'))
 $m += @(Get-MissingText $rulesJinja ('then one per issue on its `Completes:` line', 'created since the branch left the default branch'))
 $m += @(Get-MissingText 'USAGE.md' 'on a `Completes:` line of `PLAN.md`')
@@ -2006,8 +2005,6 @@ Check 'workflow: ship-plan renumbers a decision record whose number another plan
 $m = @(Get-MissingText ('template\.claude\commands\plan-template-update.md', 'template\.github\prompts\plan-template-update.prompt.md', 'template\.github\skills\plan-template-update\SKILL.md') '`- Template <tag>: <each change that version brings to this project, a few words each, or no change that reaches this project>; release notes: <address>/releases/tag/<tag>`')
 $m += @(Get-MissingText $shipFiles 'under the line `Template versions this update takes:`')
 Check 'workflow: plan-template-update records each template version it takes as a decision, and ship-plan lists them in the pull request description' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\prompts\run-issues.prompt.md', 'template\.github\skills\run-issues\SKILL.md') 'its `- Template <tag>:` decisions, as `ship-plan` item 6 lists them')
-Check 'workflow: run-issues keeps the template versions when it refreshes a template update pull request description' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-feature.prompt.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.github\agents\copilot-planner.agent.md') 'start the line with that repository in backticks and a colon')
 $m += @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md') 'starting with `` `<owner/repo>`: `` when its files are in another repository')
 Check 'workflow: a follow-up whose files are in another repository starts with that repository, in the plan format and in review-plan-diff' (-not $m) ($m -join '; ')
@@ -2557,9 +2554,6 @@ Check 'workflow: Problems and Lessons files no problem a later template release 
 $m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line is `none`')
 Check 'workflow: ship-plan names in the description each plan step that made no commit' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the line naming each step that has no commit because it changed no file, as `ship-plan` item 6 says')
-Check 'workflow: run-issues keeps the line naming each step with no commit when it refreshes the description' (-not $m) ($m -join '; ')
-
 $m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
 Check 'workflow: plan-template-update reads each version''s release notes as the source of its changes' (-not $m) ($m -join '; ')
 
@@ -2690,7 +2684,7 @@ $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('once item 5 h
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'posted after that round''s replies, as item 7 says')
 Check 'workflow: a run posts its /review request after the replies of the round it pushed, so the review reads each reply' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'the line `Release: <version>` with that line''s version, on a line of its own right before the first `Closes` line, as `ship-plan` item 6 places it')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'That holds the `Release: <version>` line with the version the plan has now, since the release workflow reads it when the pull request merges')
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('after the summary, before the `Release:` and `Closes` lines', 'then a blank line before the `Release:` line when the description has one, as `ship-plan` item 6 places it, and otherwise before the `Closes` lines'))
 Check 'workflow: refreshing the pull request description keeps the Release: line right before the first Closes line' (-not $m) ($m -join '; ')
 
@@ -3056,10 +3050,6 @@ Check 'workflow: the command scorecard, tools/command-scorecard.mjs, passes ever
 # ship-plan names each re-planned step in the pull request description, from the Re-plan step commits it drops and the Decisions lines (ADR-0902 decision 8).
 $m = @(Get-MissingText $shipFiles ('add the line `- Re-plan step <N>: <the rest of the subject>` to the end of the plan''s `## Decisions`', 'the line `Re-planned steps: <N>, <N>.`, such as `Re-planned steps: 2, 5.`', 'whose empty `Re-plan step` commits never land (ADR-0902 decision 8'))
 Check 'workflow: ship-plan names each re-planned step on a Re-planned steps: line of the pull request description' (-not $m) ($m -join '; ')
-
-# run-issues keeps the Re-planned steps: line when it rewrites the pull request description (ADR-0902 decision 8).
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:` and don''t end with ` (written)`, as `ship-plan` item 6 writes it')
-Check 'workflow: run-issues keeps the Re-planned steps: line when it rewrites the pull request description' (-not $m) ($m -join '; ')
 
 # run-feedback names each step a pass re-planned on the Re-planned steps: line of the description it saves (ADR-0902 decision 8).
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('except that Push below adds `Closes` and `Partly completes` lines and keeps a `Re-planned steps:` line in the pull request''s description', 'lines Push adds and keep the `Re-planned steps:` line it writes', 'When lines of the `## Decisions` of the run''s `PLAN.md` start with `- Re-plan step <N>:`, the description also names those steps on its `Re-planned steps:` line', 'so the command scorecard counts the steps re-planned while the pull request is open (ADR-0902 decision 8'))
@@ -3462,7 +3452,7 @@ $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('or `(waits on <referen
 Check 'workflow: `plan-issue` takes a title''s `(waits on …)` off once its blockers closed and reads a wait''s callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') '`- Hold: <what the person checks>`: `/ship-plan` writes it into the pull request''s description')
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('item 6 writes each into the pull request''s description as it stands without its `- `', 'item 2''s `Hold:` lines, then the `Release:` line', 'or `PLAN.md`''s `## Decisions` has a line that starts with `- Hold: `, open it as a draft'))
-$m += @(Get-MissingText (Get-CommandCopies 'run-issues') ('Never land a pull request whose description has a line that starts with `Hold: `', 'then each `Hold:` line, as `ship-plan` item 2 says'))
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues') ('Never land a pull request whose description has a line that starts with `Hold: `', 'then every line item 6 has follow it, each where item 6 says it applies'))
 $m += @(Get-MissingText (Get-CommandCopies 'run-feedback') 'Never land a pull request whose description has a line that starts with `Hold: `')
 $m += @(Get-MissingText (Get-CommandCopies 'run-epic') ('else `my check before the merge` when its pull request''s description has a line that starts with `Hold: `', 'unless its item 1 finds a `Hold:` line in the description'))
 Check 'workflow: a plan names a person''s check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request''s description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check' (-not $m) ($m -join '; ')
@@ -3471,6 +3461,9 @@ Check 'workflow: `review-plan-diff` moves the line that names where the checks p
 $m = @(Get-MissingText (Get-CommandCopies 'address-feedback') ('edit its description but for the `Release:` line, as Push item 8 says', '8. When the run''s commits changed the version the branch releases, bring the description''s `Release:` line in step with it', 'Add no line to a description that has none.', 'a failed read never shows that the line is right'))
 $m += @(Get-MissingText (Get-CommandCopies 'run-feedback') 'and to correct the `Release:` line as `address-feedback`''s Push item 8 says')
 Check 'workflow: `address-feedback`, and so each pass of `run-feedback`, brings a pull request''s `Release:` line in step with the version its fixes gave the branch (ADR-0945)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('then every line item 6 has follow it, each where item 6 says it applies and in item 6''s order', 'keep each other `Closes` or `Partly completes` line the description already has'))
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'These lines follow the summary in this order: the steps that changed no file, `Re-planned steps:`, `Issues this plan leaves open:` with its list, `Protected paths changed:` with its list and the authorization line, `Template versions this update takes:` with its list, item 2''s `Hold:` lines, then the `Release:` line and the `Closes`, `Partly completes` and `Refs` lines.')
+Check 'workflow: run-issues refreshes the description with every line ship-plan item 6 lists, from that one list' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
