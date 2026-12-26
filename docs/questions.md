@@ -26,8 +26,9 @@ Project-owned files take the answers once, when the project is created; template
     - `-Data` takes a list; add the local model with `workflow_tools = 'claude', 'copilot', 'local'`.
 - `code_review`
   - **Default:** Off
-  - **Affects:** The NCode Review bot's workflow, a note after the copy and a line in `AGENTS.md`.
+  - **Affects:** The NCode Review bot's workflows, a note after the copy and a line in `AGENTS.md`.
     - `.github/workflows/code-review.yml` reviews pull requests with the NCode Review bot.
+    - `.github/workflows/code-review-pin.yml` loads the NCode Review release a pull request pins, as the `Code review pin` check the merge gate requires.
     - A note after the copy says to run `tools/Enable-CodeReview.ps1` from a clone of `NCodeGroup/code-review`, which creates the `code-review` environment and gives the repository the organization's secrets.
     - A public repository also needs `pull_request_target` allowed for the code-review workflows from December 2, 2026.
     - `tools/Set-RepositoryBaseline.ps1` does that, and `New-Project.ps1 -CreateRemote` runs it ([Set-RepositoryBaseline.ps1](repository-baseline.md)).

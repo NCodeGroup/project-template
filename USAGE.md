@@ -561,6 +561,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - Once it has opened the pull request, or pushed to an open one, it watches it as `/run-feedback` does, until it merges or closes, or 24 hours pass with nothing to answer; `/run-issues`, which watches its pull requests itself, tells it not to.
   - An outside plan's run watches nothing: its draft speaks to another project's maintainers, and you read it first.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
+  - They never land a pull request whose description has a `Hold:` line, which `/ship-plan` writes for each check a plan leaves to a person before the merge: you make the check, mark it ready and merge it ([ADR-0943](template/docs/decisions/project-template/0943-a-plan-can-hold-its-pull-request-for-a-persons-check.md)).
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
@@ -749,6 +750,8 @@ It answers `contributions` with `curated` for a .NET library and `maintainers` f
 `New-Project.ps1 -CreateRemote` runs it for you. Run the printed command once, from this clone, signed in to `gh` as an administrator of the repository on GitHub.
 
 To have the NCode Review bot review a GitHub project's pull requests, and its NCode Review Approver approve them, answer yes to the `code_review` question when you create it. A project that already exists gets `.github/workflows/code-review.yml` from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }`, run in the project.
+
+That update also adds `.github/workflows/code-review-pin.yml`, whose `Code review pin` check loads the release a pull request pins: once the update has merged, run `tools\Set-RepositoryBaseline.ps1` again, so the ruleset requires it.
 
 Then set the repository up once, as [docs/adopt.md](docs/adopt.md#5-ncode-review) section 5 says, after NCode Review's runbook, [Set Up NCode Review, End to End](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md):
 
