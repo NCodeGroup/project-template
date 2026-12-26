@@ -24,7 +24,8 @@
 // in none of these shapes: it names a file in backticks after Create, Replace the whole of, Append to, Move or Delete,
 // or after In when the name ends in an extension and no word comes right before the In, or when an edit's verb, such as
 // change or add, comes right after the name or among the last four words before the colon at its end, unless the name
-// ends in a slash, which names a folder; or it opens an edit that names no file, as "In the same file, replace:" does;
+// ends in a slash, which names a folder; or it opens an edit with a verb in lower case, as "Then append to `a`:" does;
+// or it opens an edit that names no file, as "In the same file, replace:" does;
 // or it asks for a move or a delete in another form than the two above, as "Then delete `a` and `b`:" does;
 // 2 for a missing or invalid step number or an option it doesn't take; 3 when the step holds no edit in these shapes.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,6 +56,13 @@ const shapes = [
 // A name that ends in a slash is a folder, which prose names before a command, so "In `src/`, run:" is no edit.
 const EDIT_LIKE =
   /(?<![\w`]\s+)\b[Ii]n `[^`]*\.[A-Za-z0-9]+`.*:\s*$|\b[Ii]n `[^`]*[^`/]`,? (?:(?:replace|change|edit|add|insert|remove|delete|append|rewrite|update|modify)\b.*|.*\b(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}):\s*$|\b(?:Create|Replace the whole of|Append to|Move|Delete) `[^`]+`.*:\s*$/;
+
+// The shapes' verbs start with a capital, so one in lower case is an edit the script would skip: create, replace the
+// whole of, append to, move or delete and a name in backticks, where the verb starts the line's text or comes right
+// after a comma, a semicolon, a colon, a period or one of the words then, and, also, next, finally and now, as in
+// "Then replace the whole of `a.md` with:". After any other word the line is prose, as in "Run this to create `a.md`:".
+const EDIT_LOWER =
+  /^\s*(?:- )?(?:Change: )?(?:.*(?:[,;:.]|\b(?:then|and|also|next|finally|now)) )?(?:create|replace the whole of|append to|move|delete) `[^`]+`.*:\s*$/i;
 
 // Each edit names its own file, so a line that opens one without naming it fails the step too: In or in and "the same
 // file", "this file" or "that file", unless a word comes right before the In, as in "The text in the same file now
@@ -142,7 +150,7 @@ export function parseEdits(stepLines, number, firstLine) {
     }
     const shape = shapes.find((candidate) => candidate.pattern.test(stepLines[i]));
     if (!shape) {
-      if (EDIT_NO_BLOCK.test(stepLines[i]) || ((EDIT_LIKE.test(stepLines[i]) || EDIT_NO_FILE.test(stepLines[i])) && opensFence(stepLines, i + 1))) {
+      if (EDIT_NO_BLOCK.test(stepLines[i]) || ([EDIT_LIKE, EDIT_LOWER, EDIT_NO_FILE].some((pattern) => pattern.test(stepLines[i])) && opensFence(stepLines, i + 1))) {
         throw new Error(`step ${number}: line ${lineNumber(i)} opens an edit in no shape the plan format gives: ${stepLines[i].trim()}`);
       }
       i += 1;
