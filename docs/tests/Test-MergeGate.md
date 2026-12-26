@@ -17,6 +17,7 @@
   - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; answers that name a Helm chart make it warn the same for the charts and name `publish-chart.yml`; answers it can't read make it warn that it can't say; under `release: tag+release` it warns nothing
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
   - `-Landing -PullRequest` refuses a pull request whose description's `Release:` line names another version than `version.json` holds at its head or carries a prerelease label, or whose description or `version.json` it can't read, and needs no such line under `release: none`, in a description without one or at a head without `version.json` (ADR-0945)
+  - It also refuses a `Release:` line that starts with a version but isn't `major.minor.patch` alone, such as `1.2`, `v2` or `1.2.3 (patch)`, and takes a line of prose as no line
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
   - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
   - **For:** Always

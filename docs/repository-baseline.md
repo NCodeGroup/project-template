@@ -281,6 +281,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - Where the approver's secret can't be read, as from a Claude Code cloud session, it counts the approver as set up when its newest review approves the pull request's head ([ADR-0091](../template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
   - It also compares the pull request's `Release:` line with `version.json` at its head, and counts a line that names another version as a missing part ([ADR-0945](../template/docs/decisions/project-template/0945-the-landing-check-compares-a-pull-requests-release-line-with-its-heads-version.md)).
   - A line with a prerelease label such as `-alpha` counts as missing too, since `.template/Publish-Release.ps1` refuses it.
+  - So does a line that starts with a version but isn't `major.minor.patch` alone, such as `1.2` or `1.2.3 (patch)`, since that script reads it as no line.
 
 ### Adopting `merge: auto`
 

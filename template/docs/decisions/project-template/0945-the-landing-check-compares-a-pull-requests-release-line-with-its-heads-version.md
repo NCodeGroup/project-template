@@ -21,9 +21,11 @@ fails, once the merge can't be taken back.
 2. `.template/Test-MergeGate.ps1 -Landing -PullRequest <number>` has one more part, the pull request's `Release:` line.
    It is present when the line names the version `version.json` holds at the pull request's head, and missing when it
    names another, so nothing lands until the two agree. A line with a prerelease label such as `-alpha` is missing too,
-   since `.template/Publish-Release.ps1` refuses it.
-3. The part is not required when the description has no `Release:` line, the head has no `version.json`, or the Landing
-   section says `release: none`. A read that fails leaves it not readable, and the check refuses as for any other part.
+   since `.template/Publish-Release.ps1` refuses it, and so is a line that starts with a version but isn't
+   `major.minor.patch` alone, such as `1.2` or `1.2.3 (patch)`, since that script reads it as no line.
+3. The part is not required when the description has no `Release:` line that starts with a version, the head has no
+   `version.json`, or the Landing section says `release: none`. A read that fails leaves it not readable, and the check
+   refuses as for any other part.
 4. This adds a part to ADR-0064 decision 2's check before a landing. It changes ADR-0091's last word on the reads: the
    check reads the pull request whenever `-PullRequest` is given, and its reviews only when the approver's secret can't
    be read.

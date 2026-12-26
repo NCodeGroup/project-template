@@ -62,8 +62,10 @@
     The pull request's Release: line is present when the description's line names the version the root version.json
     holds at the pull request's head, and missing when it names another, since .template/Publish-Release.ps1 tags no
     merge whose version.json holds another version than that line (the template's ADR-0945). A line with a prerelease
-    label such as -alpha is missing too, since that script refuses it. The part is not required when the description has
-    no such line, the head has no version.json or AGENTS.md's Landing section says release: none.
+    label such as -alpha is missing too, since that script refuses it, and so is one that starts with a version but
+    isn't major.minor.patch alone, such as 1.2 or 1.2.3 (patch), since that script reads it as no line. The part is not
+    required when the description has no line that starts with a version, the head has no version.json or AGENTS.md's
+    Landing section says release: none.
 
 .PARAMETER KeepIssue
     For the merge-gate workflow: keeps one open merge-gate issue while a part is missing or the gate is unenforceable,
@@ -388,7 +390,13 @@ function Add-ReleaseLinePart([int]$Number) {
     $labelled = [regex]::Match("$($pull.body)", '(?mi)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+)[ \t]*\r?$')
     if ($labelled.Success) { Add-Part $name 'missing' "#${Number}'s description says Release: $($labelled.Groups['version'].Value), a version with a prerelease label, which the release workflow refuses after the merge: write major.minor.patch"; return }
     $line = [regex]::Match("$($pull.body)", '(?mi)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$')
-    if (-not $line.Success) { Add-Part $name 'not required' "#${Number}'s description has no Release: line"; return }
+    if (-not $line.Success) {
+        # .template/Publish-Release.ps1 reads such a line as none, so the merge wouldn't release the version it names.
+        $unread = [regex]::Match("$($pull.body)", '(?mi)^Release:[ \t]*(?<text>(?:v[0-9]|[0-9]+\.[0-9])[^\r\n]*)')
+        if ($unread.Success) { Add-Part $name 'missing' "#${Number}'s description says Release: $($unread.Groups['text'].Value.Trim()), which the release workflow reads as no Release: line: write major.minor.patch and nothing after it" }
+        else { Add-Part $name 'not required' "#${Number}'s description has no Release: line" }
+        return
+    }
     $head = $sha.Substring(0, 7)
     $file = Invoke-HostApi "repos/$Repository/contents/version.json?ref=$sha"
     if ($file.Status -eq 404 -and (Get-FailureReason $file) -ceq 'HTTP 404: Not Found') { Add-Part $name 'not required' "#${Number}'s head $head has no version.json"; return }

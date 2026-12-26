@@ -21,8 +21,8 @@
     an older commit, a person with that login, and a read that fails leave it not readable, a secret answered 404 stays
     missing, and -PullRequest without -Landing, or below 1, is refused.
     It checks that the description's Release: line is present when it names the version version.json holds at the head,
-    missing when it names another, not required without a line, without a version.json or under release: none, and not
-    readable when a read fails.
+    missing when it names another or starts with a version that isn't major.minor.patch alone, not required without a
+    line, without a version.json or under release: none, and not readable when a read fails.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -664,6 +664,10 @@ try {
         'a file with a prerelease label' = @("Release: v1.3.0`n", '{ "version": "1.3.0-alpha" }', "missing (#12's description says Release: v1.3.0, but version.json at its head aaaaaaa holds 1.3.0-alpha: ", 1)
         'a line with a prerelease label' = @("Release: v1.3.0-alpha`n", '{ "version": "1.3.0-alpha" }', "missing (#12's description says Release: v1.3.0-alpha, a version with a prerelease label", 1)
         'a lower-case line with a capital V' = @("release: V1.2.3`n", '{ "version": "1.2.3" }', 'present', 0)
+        'a line with two numbers' = @("Release: 1.2`n", '{ "version": "1.2.0" }', "missing (#12's description says Release: 1.2, which the release workflow reads as no Release: line: ", 1)
+        'a line with one number after a v' = @("Release: v2`n", '{ "version": "2.0.0" }', "missing (#12's description says Release: v2, which the release workflow reads as no Release: line: ", 1)
+        'a CRLF line with words after the version' = @("Release: 1.2.3 (patch)`r`nCloses #1", '{ "version": "1.2.3" }', "missing (#12's description says Release: 1.2.3 (patch), which the release workflow reads as no Release: line: ", 1)
+        'a line of prose' = @("Release: 2 fixes, as 1.2.3 had.`n", '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
         'no line' = @("Text that says Release: v9.9.9 mid-line.`n", '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
         'no description' = @($null, '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
         'no version.json' = @("Release: v1.2.3`n", $null, "not required (#12's head aaaaaaa has no version.json)", 0)
