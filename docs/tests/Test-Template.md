@@ -60,7 +60,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
 - Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
-  - It fails a line that opens an edit in a shape the plan format doesn't give, such as one whose verb is in lower case after `Then`, or that names no file, and leaves alone a line whose lowercase verb follows other words
+  - It fails a line that opens an edit in a shape the plan format doesn't give, such as one whose verb is in lower case after `Then`, or that names no file, also a move or a delete that no fenced block follows, and leaves alone a line whose lowercase verb follows other words
   - The worked example of an edit in `workflow/templates/_plan-format.md` applies as written
   - A moved file keeps its bytes and its executable bit, and a move or a delete that can't apply changes nothing
   - **For:** Always

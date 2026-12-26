@@ -71,8 +71,10 @@ const EDIT_NO_FILE =
   /(?<![\w`]\s+)\bin (?:the same|this|that) file\b.*:\s*$|\bin (?:the same|this|that) file\b,? (?:(?:replace|change|edit|add|insert|remove|delete|append|rewrite|update|modify)\b.*|.*\b(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}):\s*$|^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also),? )?(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: every)?:\s*$/i;
 
 // A move or a delete takes no fenced block, so a line that asks for one in another form fails the step by itself. Only
-// a line that holds nothing but the verb and names in backticks is one, so prose before a list isn't.
-const EDIT_NO_BLOCK = /^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also),? )?(?:move|delete) `[^`]+`(?:(?:,| and| to) `[^`]+`)*:\s*$/i;
+// a line that ends with the verb and names in backticks is one, with the verb where the pattern for a lowercase verb
+// takes it, so prose such as "Run this to delete `a`:" isn't.
+const EDIT_NO_BLOCK =
+  /^\s*(?:- )?(?:Change: )?(?:.*(?:[,;:.]|\b(?:then|and|also|next|finally|now)),? )?(?:move|delete) `[^`]+`(?:(?:,| and| to) `[^`]+`)*:\s*$/i;
 
 // Whether the first line at or after start that isn't blank opens a fenced block.
 function opensFence(lines, start) {

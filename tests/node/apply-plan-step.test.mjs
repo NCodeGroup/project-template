@@ -387,7 +387,7 @@ test('a line that opens an edit but names no file fails, names the line and writ
 });
 
 test('a line that asks for a move or a delete in another form fails, although no fenced block follows it', () => {
-  for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`]) {
+  for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`, `Finally delete ${q}b.txt${q}:`, `Next, move ${q}b.txt${q} to ${q}c.txt${q}:`, `First edit the list; delete ${q}b.txt${q}:`]) {
     const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), `- Change: ${opener}\n`)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
     try {
       assert.equal(result.status, 1, `a move or delete in another form is skipped without a word: ${opener}`);
