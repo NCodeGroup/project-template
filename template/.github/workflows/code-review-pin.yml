@@ -14,7 +14,9 @@ name: Code review pin
 # It runs on merge_group too, so a merge queue that requires the check gets it.
 #
 # The template owns this file, so a template update replaces it, and keeps a pin of yours that is newer. Dependabot's
-# ncode-review group moves the pin here and in code-review.yml in one pull request.
+# ncode-review group moves the pin here and in code-review.yml in one pull request. An update that adds this file gives
+# it the template's pin, also where your code-review.yml pins a newer release: Dependabot's next pull request for the
+# action then moves this one.
 
 on:
   pull_request:
