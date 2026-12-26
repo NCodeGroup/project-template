@@ -102,6 +102,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives an outside plan no `Release:` line and no changelog step, posts its snapshot only on an issue in a repository of the plan's repository's owner, and has its pull request close only the target's issues
   - **For:** Always
+- The plan format names no issue of the `Issue:` line under `## Out of scope`, which would leave it open
+  - **For:** Always
 - The plan format gives an outside plan's landing a `## Pull request to the target` section of its own, never a line of its Review checklist
   - **For:** Always
 - The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
