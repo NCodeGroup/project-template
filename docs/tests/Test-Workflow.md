@@ -421,6 +421,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `review-plan-diff` and the feature and docs kinds sweep once for the decision records, documents and license statements a change makes stale
   - **For:** Always
+- `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
+  - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
   - **For:** Always
 - `review-plan-diff`, the plan format and `run-issues`' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it

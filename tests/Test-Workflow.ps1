@@ -3426,7 +3426,7 @@ Check 'workflow: the plan format has the last step pack where the gate doesn''t,
 $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'use the commit that line names, and review only the commits after it')
 $m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'with the commit `PLAN.md`''s `Start:` line names as what it compares against')
 Check 'workflow: `review-plan-diff` compares an `address-feedback` run''s plan with its `Start:` commit, which `address-feedback` hands it' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('put the line `- Checks passed at: <reviewed>`', 'run only the checks that read a file it lists, plus the plan''s Test command', 'Run everything when the line is missing, a read fails'))
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('put the line `- Checks passed at: <reviewed>`', 'run only the checks that read a file it lists, plus the plan''s Test command', 'Run everything when the line is missing, a read fails, no commit is `<passed>`'))
 Check 'workflow: `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can''t tell' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff') + (Get-CommandCopies 'plan-feature') + (Get-CommandCopies 'plan-docs') + (Get-CommandCopies 'plan-issue')) ('For each file or behavior the change removes or alters, search the accepted decision records', 'brings the license statement and each list of what is vendored up to date'))
 Check 'workflow: the feature and docs kinds and `review-plan-diff` sweep once for the decision records, documents and license statements a change makes stale' (-not $m) ($m -join '; ')
@@ -3466,6 +3466,8 @@ $m += @(Get-MissingText (Get-CommandCopies 'run-issues') ('Never land a pull req
 $m += @(Get-MissingText (Get-CommandCopies 'run-feedback') 'Never land a pull request whose description has a line that starts with `Hold: `')
 $m += @(Get-MissingText (Get-CommandCopies 'run-epic') ('else `my check before the merge` when its pull request''s description has a line that starts with `Hold: `', 'unless its item 1 finds a `Hold:` line in the description'))
 Check 'workflow: a plan names a person''s check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request''s description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('whose second value, its tree, is the one `git rev-parse "<that commit>^{tree}"` prints', 'When every one of them passed, put `<reviewed>` on the line in place of the commit it names', 'when one failed, leave the line as it is'))
+Check 'workflow: `review-plan-diff` moves the line that names where the checks passed once a later round''s checks pass, and finds its commit by its tree after a rebase' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
