@@ -512,6 +512,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues`
 
+- `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass
+  - **For:** Always
 - `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round's reviews once `next` is `ship-plan` or starts with `wait`
   - **For:** Always
 - The plan format has each `## After the first CI run` line name the shape of the output to copy, and `run-issues` copies from the job's log only output of that shape, stopping when the log holds none or more than one

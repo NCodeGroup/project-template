@@ -3449,6 +3449,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision
 Check 'workflow: `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan''s commit' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue' | Where-Object { $_ -notlike '*.claude*' }) 'The commands here are PowerShell 7. Where the session''s shell is bash,')
 Check 'workflow: the Copilot copies of the worktree commands, such as `plan-issue`, say that their commands are PowerShell 7 and how a bash host runs them' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('the version check of each tool a file there pins', 'give the planner the one setup line that puts it first on `PATH`', 'this run installs none without my word'))
+Check 'workflow: `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
