@@ -170,6 +170,8 @@ Each check is under the first command it names, or under Every Command when it n
   - Each copy has `run-issues-all-in` tell `plan-issue` that `/run-epic` started the story, so `plan-issue` skips its check of the epic's status comment
   - Each copy reads the comments of a Ready story again right before it sets its `started`, and takes no action on a story whose `Plan snapshot.` comment shows another session planned it since the pass read it
   - **For:** Always
+- `workflow/templates/_template-feedback.md` sends a lesson about a file the template owns where `template-feedback` sends a problem (ADR-0946)
+  - **For:** Always
 - `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
   - **For:** Always
 

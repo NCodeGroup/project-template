@@ -682,6 +682,7 @@ Every command and prompt the template ships, except `execute-step`, ends by look
 - A problem with a shipped command, script or file, such as an instruction that couldn't be followed or a state value that misled, becomes an issue labelled `feedback` in the repository the Landing section's `template-feedback` line names, `NCodeGroup/project-template` by default.
 - That repository is public, so the issue describes the shipped text alone and names nothing of your project.
 - A lesson about your project that no change in the run held becomes a follow-up, where the `follow-ups` line sends them.
+- A lesson about a file the template owns, one `.template/template-owned.txt` lists, goes where a problem goes, since an update replaces that file ([ADR-0946](template/docs/decisions/project-template/0946-a-lesson-about-a-file-the-template-owns-goes-to-the-templates-repository.md)).
 - An open issue that already covers one gets a comment instead of a new issue.
 - A problem whose text the template's newest release already changed, while your project runs an older template, is filed nowhere: the report says that a template update handles it.
 - A subagent a run hands a stage to files nothing itself: it returns its items, and the run files them with its own.

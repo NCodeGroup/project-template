@@ -3474,6 +3474,8 @@ Check 'workflow: the plan format and `ship-plan` count an issue whose only remai
 $m = @(Get-MissingText ($planFormatFiles + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-issues')) 'On Windows, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first, in the same command')
 $m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh pr view <number> --json body | ConvertFrom-Json -DateKind String).body`')
 Check 'workflow: a command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows' (-not $m) ($m -join '; ')
+$m = @(foreach ($tf in 'A lesson whose change edits a file that `.template/template-owned.txt` lists', 'When the list is there and can''t be read, file the lesson nowhere') { if (-not $templateFeedbackText.Contains($tf)) { "workflow\templates\_template-feedback.md: missing $tf" } })
+Check 'workflow: Problems and Lessons sends a lesson about a file the template owns where template-feedback sends a problem (ADR-0946)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
