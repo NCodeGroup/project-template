@@ -65,6 +65,11 @@ When a stage leaves `next` as it was, stop: the stage made no progress.
 5. When the `landing` line's `gate` isn't `none`, run the gate as `ship-plan` item 6 says, before the push, and stop when it fails or changes a file.
 6. Run `git fetch origin "refs/heads/<head>"` again, because someone can push while the gate runs, and stop as item 3 says when `origin/<head>` isn't an ancestor of `HEAD`.
 7. Run `git push origin "HEAD:refs/heads/<head>"`.
+8. When the run's commits changed the version the branch releases, bring the description's `Release:` line in step with it, since the release workflow tags the version that line names (ADR-0945).
+   - `<version file>` is `version.json` at the repository root when `git ls-tree --name-only HEAD -- version.json` prints it, else the changelog the `landing` line names when the state script's `changelog-entries` is `changelog`. Skip this item when there is neither, when the `landing` line's `release` is `none`, or when `git diff --quiet "<start>" HEAD -- "<version file>"` or `git diff --quiet "origin/<default>" HEAD -- "<version file>"` exits 0: the run left the file as it was, or a merge of the default branch brought it in.
+   - `<released>` is that file's `version`, or the number in the changelog's first `## [<number>]` heading. Read the description as one string, with `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh pr view <number> --json body | ConvertFrom-Json -DateKind String).body`.
+   - When it has a line `Release: <version>` whose version, without a leading `v`, isn't `<released>`, write the description to a file with that number replaced by `<released>`, its `v` and every other line kept, save it with `gh pr edit <number> --body-file <file>`, and read it back the same way. Add no line to a description that has none.
+   - When a read, a `git diff` or the save fails, the text read back differs, or `<released>` isn't three numbers joined by periods, change nothing more and name it in the report, with the line I have to correct before the merge: a failed read never shows that the line is right.
 
 ## Reply
 

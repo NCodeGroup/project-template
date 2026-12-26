@@ -504,6 +504,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - It asks once, at the start, and ends after 24 hours with nothing to answer.
   - `wait:<hours>` changes that, such as `/run-feedback #42 wait:72`.
 - When the Landing section sets `gate`, each pass runs it before it pushes, after the Landing section's `prelude`, as `/ship-plan` does, and stops when it fails or changes a file.
+- When a fix changes the version the branch releases, both correct the `Release:` line of the pull request's description after the push, since the release workflow tags the version it names.
 - Neither command merges, marks a pull request ready, resolves a thread or force-pushes.
   - Every discussion ends remediated and replied to, fixed in a commit or answered with why nothing changed, nits and findings on protected paths included.
   - You resolve it, as the ruleset's conversation resolution requires before a merge (ADR-0014).

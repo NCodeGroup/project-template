@@ -3468,6 +3468,9 @@ $m += @(Get-MissingText (Get-CommandCopies 'run-epic') ('else `my check before t
 Check 'workflow: a plan names a person''s check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request''s description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('whose second value, its tree, is the one `git rev-parse "<that commit>^{tree}"` prints', 'When every one of them passed, put `<reviewed>` on the line in place of the commit it names', 'when one failed, leave the line as it is'))
 Check 'workflow: `review-plan-diff` moves the line that names where the checks passed once a later round''s checks pass, and finds its commit by its tree after a rebase' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'address-feedback') ('edit its description but for the `Release:` line, as Push item 8 says', '8. When the run''s commits changed the version the branch releases, bring the description''s `Release:` line in step with it', 'Add no line to a description that has none.', 'a failed read never shows that the line is right'))
+$m += @(Get-MissingText (Get-CommandCopies 'run-feedback') 'and to correct the `Release:` line as `address-feedback`''s Push item 8 says')
+Check 'workflow: `address-feedback`, and so each pass of `run-feedback`, brings a pull request''s `Release:` line in step with the version its fixes gave the branch (ADR-0945)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

@@ -173,6 +173,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `address-feedback`
 
+- `address-feedback`, and so each pass of `run-feedback`, brings a pull request's `Release:` line in step with the version its fixes gave the branch (ADR-0945)
+  - **For:** Always
 - `address-feedback`'s Copilot skill reads Rules, Start, Plan, The Push Branch and Checkout from parts every run reads, and Resume from a part read when an earlier run on the pull request is still open, which its entry's list names with that case (ADR-0906)
   - **For:** Always
 - `address-feedback` answers a review bot's finding that only asks a question, or asks for no change, `Autopilot: not changed` and then the answer, and Land the Pull Request resolves such a thread once the bot approves the head
