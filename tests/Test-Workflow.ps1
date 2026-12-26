@@ -3496,6 +3496,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Then skip items 7, 8 an
 Check 'workflow: `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Otherwise, as in a run that has just opened its pull request, skip all three', 'or item 7 has this run skip item 10, comment once on the first issue on the plan''s `Issue:` line', 'Otherwise item 10''s comments list them instead.'))
 Check 'workflow: `ship-plan` lists the follow-ups on the plan''s first issue itself in a run that skips closing it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
+Check 'workflow: `ship-plan` writes a version''s notes with `Publish-Release.ps1 -Notes` where the project keeps entry files' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
