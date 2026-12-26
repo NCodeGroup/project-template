@@ -2803,7 +2803,7 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('Then keep watching t
 $m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('every five minutes')) { "${p}: still checks every five minutes" } })
 Check 'workflow: run-issues-all-in watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under run-epic' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('each pass counting as one check of every open pull request of the epic''s stories', 'sleeping between passes as `run-feedback`''s Watch the Pull Request says for its checks'))
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('each pass counting as one check of every open pull request of the epic''s stories', 'waiting between passes as `run-feedback`''s Watch the Pull Request says for its checks, on its watcher'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = (Read-GeneratedText (Join-Path $repoRoot $p)); foreach ($x in 'five minutes first', 'Seconds 300') { if ($t.Contains($x)) { "${p}: still has $x" } } })
 Check 'workflow: run-epic sleeps between autopilot passes on the wait run-feedback''s Watch the Pull Request gives' (-not $m) ($m -join '; ')
 
@@ -2826,10 +2826,10 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilot
 $m += @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('A read that fails with `(HTTP 404)`, or with `(HTTP 403)`')) { "${p}: still reads every HTTP 404 as no alerts" } })
 Check 'workflow: Watch the Pull Request reads a code scanning HTTP 404 as no alerts only when the same read without the pull request''s ref fails with HTTP 404 too' (-not $m) ($m -join '; ')
 
-# run-epic on autopilot keeps each open pull request's wait between passes for the sleep alone, and sleeps the shortest, or 300 seconds when no story has an open pull request.
-$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Between passes the run keeps the mode and, for the sleep alone, each open pull request''s `<wait>` and the fields its last check read', 'where `<wait>` is the shortest of the waits of the epic''s stories'' open pull requests, when the first of their checks is due', 'or 300 when no story of the epic has an open pull request'))
+# run-epic on autopilot keeps each open pull request's wait between passes for the sleep alone, and sleeps the shortest, or 240 seconds when no story has an open pull request.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Between passes the run keeps the mode and, for the sleep alone, each open pull request''s `<wait>` and the fields its last check read', 'where `<wait>` is the shortest of the waits of the epic''s stories'' open pull requests, when the first of their checks is due', 'or 240 when no story of the epic has an open pull request'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('The run keeps nothing between passes but the mode')) { "${p}: still keeps nothing between passes but the mode" } })
-Check 'workflow: run-epic on autopilot keeps each open pull request''s wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request' (-not $m) ($m -join '; ')
+Check 'workflow: run-epic on autopilot keeps each open pull request''s wait between passes and sleeps the shortest, or 240 seconds when no story has an open pull request' (-not $m) ($m -join '; ')
 
 # run-issues and run-feedback merge the default branch in through ship-plan's The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name, and the step's re-plan resolves them.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('--jq .mergeable_state` prints `dirty` and its `conflicts` line is `unknown`', 'saying in the comment that the default branch was merged in to resolve the conflict GitHub reported', 'and `orchestrate-plan` hands it to its re-plan, which resolves them as `ship-plan`''s The Merge Step says'))
