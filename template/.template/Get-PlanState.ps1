@@ -193,9 +193,9 @@
     appends: an em dash, then "filed as #<number>" or "already tracked as #<number>", either with <owner/repo> before
     the #, or "dropped". A filed or tracked mark also counts after an en dash, one or two hyphens or an opening
     parenthesis, with the issue as a Markdown link or its address, and any mark with a period after it. A line that
-    says only None or Nothing doesn't count. It is 0 without the section and - without
-    a plan. next is ship-plan rather than finish-plan for a landed plan while unfiled is above 0 and the Landing
-    section's follow-ups isn't none, so /ship-plan files them.
+    says only None or Nothing doesn't count. It is 0 without the section and - without a plan. next is ship-plan rather
+    than finish-plan for a landed plan while unfiled is above 0 and the Landing section's follow-ups isn't none, so
+    /ship-plan files them.
     dirty is yes when git status lists a change, apart from an untracked file that PLAN.md's first line starting with
     - Planner files:, above its ## Steps heading, names in backticks, which the planner wrote for a step to commit;
     else no. next is none while dirty is yes.
