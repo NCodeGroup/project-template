@@ -116,6 +116,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a `.ps1` file, and its dry run does the same
   - **For:** Always
+- The plan format marks only a check that needs the physical device as a person's, never one an emulator can answer
+  - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
 - The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files

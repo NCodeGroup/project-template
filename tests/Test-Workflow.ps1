@@ -3443,6 +3443,8 @@ $m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('read back from 
 Check 'workflow: the plan format keeps formatters off `PLAN.md`, and `orchestrate-plan` compares a block''s indentation before it blames the code and reads an edited file from disk before its check' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'so it is true for almost any output. To require that no line holds a text, write `-not ($o -match ''<text>'')`')
 Check 'workflow: the plan format has a Done-when negate a match on a command''s output with -not, never with -notmatch' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'A check that an emulator, a simulator or a virtual machine can answer is no person''s work')
+Check 'workflow: the plan format marks only a check that needs the physical device as a person''s, never one an emulator can answer' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
