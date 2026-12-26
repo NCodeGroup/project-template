@@ -2396,7 +2396,7 @@ try {
     $ppHand = Get-ProtectedPaths 'main'
     $ppState = Get-State $ppRepo -NoFetch
     $ppList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
-    Add-PathCommit @('workflow/Install-HybridWorkflow.ps1', 'workflow/templates/x.md', 'template/.github/skills/x/SKILL.md', '.template/Get-PlanState.ps1', '.template/check-default-branch.mjs', 'template/.github/workflows/ci.yml') 'Plan step 2: Add a generator'
+    Add-PathCommit @('workflow/Install-HybridWorkflow.ps1', 'workflow/templates/x.md', 'template/.github/copilot/settings.json', 'template/.github/skills/x/SKILL.md', '.template/Get-PlanState.ps1', '.template/check-default-branch.mjs', 'template/.github/workflows/ci.yml') 'Plan step 2: Add a generator'
     $ppCopies = Get-ProtectedPaths 'main'
     $ppCopiesList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     $ppUnknown = Get-ProtectedPaths 'no-such-branch'
@@ -2419,7 +2419,7 @@ $global:LASTEXITCODE = 0
 $ppHandWant = '.claude/commands/x.md, .github/workflows/ci.yml, AGENTS.md, build/Make.ps1, src/App.csproj'
 Check 'protected-paths: none when the branch changes no file since it left the default branch' ($ppNone -eq 'none') "answer='$ppNone'"
 Check 'protected-paths: each protected path the branch changes is named in Git''s order, edited by hand where the repository has no generator of its own, and the state line prints the same list' ($ppHand -eq $ppHandWant -and $ppState['protected-paths'] -eq $ppHandWant) "answer='$ppHand' state='$($ppState['protected-paths'])'"
-Check 'protected-paths: a copy workflow/Install-HybridWorkflow.ps1 writes is marked (regenerated) and listed after the paths edited by hand' ($ppCopies -eq '.github/workflows/ci.yml, AGENTS.md, build/Make.ps1, src/App.csproj, template/.github/workflows/ci.yml, .claude/commands/x.md (regenerated), .template/Get-PlanState.ps1 (regenerated), .template/check-default-branch.mjs (regenerated), template/.github/skills/x/SKILL.md (regenerated)') "answer='$ppCopies'"
+Check 'protected-paths: a copy workflow/Install-HybridWorkflow.ps1 writes is marked (regenerated) and listed after the paths edited by hand' ($ppCopies -eq '.github/workflows/ci.yml, AGENTS.md, build/Make.ps1, src/App.csproj, template/.github/workflows/ci.yml, .claude/commands/x.md (regenerated), .template/Get-PlanState.ps1 (regenerated), .template/check-default-branch.mjs (regenerated), template/.github/copilot/settings.json (regenerated), template/.github/skills/x/SKILL.md (regenerated)') "answer='$ppCopies'"
 $ppListWant = '- `.claude/commands/x.md`', '- `.github/workflows/ci.yml`', '- `AGENTS.md`', '- `build/Make.ps1`', '- `src/App.csproj`'
 Check 'protected-paths: -ProtectedPathsList prints one Markdown bullet per path, the path in backticks and (regenerated) after each regenerated copy' (($ppList -join '|') -ceq ($ppListWant -join '|') -and $ppCopiesList[-1] -ceq '- `template/.github/skills/x/SKILL.md` (regenerated)') "list: $($ppList -join ' | '); copies: $($ppCopiesList -join ' | ')"
 Check 'protected-paths: unknown when Git can''t find where the branch left the default branch' ($ppUnknown -eq 'unknown') "answer='$ppUnknown'"
