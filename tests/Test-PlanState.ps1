@@ -916,6 +916,16 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '3'; next = 'ship-plan' }
     Check 'follow-ups: a line that only names an issue, or ends with dropped after a hyphen, still counts as unfiled' $r.Ok $r.Detail
 
+    $marks = @(
+        "- Filed case gap: a. $dash Filed as #12"
+        "- Tracked case gap: b. $dash Already tracked as owner/backlog#3"
+        "- Dropped case gap: c. $dash Dropped"
+        "- Digit gap: d. $dash filed as #$([char]0x0661)$([char]0x0662)"
+    ) -join "`n"
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n$marks`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '4'; next = 'ship-plan' }
+    Check 'follow-ups: a mark in another case, or whose number has a digit other than 0 to 9, still counts as unfiled' $r.Ok $r.Detail
+
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Next gap: d. $dash next`n")
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
     Check 'follow-ups: a follow-up marked to act on next goes back to ship-plan until it is filed' $r.Ok $r.Detail

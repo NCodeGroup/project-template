@@ -389,11 +389,12 @@ function Get-UnfiledFollowUps([string[]]$Lines) {
     $count = 0; $inSection = $false; $last = $null
     # A run also writes the mark by hand: after another dash or in parentheses, the issue as a link or its address, and
     # with a period after it. A dropped mark needs the em dash, since a follow-up's own text can end with that word.
-    $issue = '(?:\S*#\d+|\[\S*#\d+\]\(\S+\)|https://\S+/issues/\d+)'
-    $mark = "(?:(?:\s(?:\u2014|\u2013|--?)\s+|\()(?:filed as|already tracked as)\s+$issue\)?|\s\u2014\s+dropped)\.?\s*$"
+    # Its words count only in lower case, as /ship-plan writes them, and its number only in the digits 0 to 9.
+    $issue = '(?:\S*#[0-9]+|\[\S*#[0-9]+\]\(\S+\)|https://\S+/issues/[0-9]+)'
+    $mark = "(?:(?:\s(?:\u2014|\u2013|--?)\s+|\()(?:filed as|already tracked as)\s+$issue\)?|\s\u2014\s+dropped)\.?\s*\z"
     foreach ($line in @($Lines) + '## ') {
         if ($null -ne $last -and "$line" -match '^\s+\S') { $last = "$line"; continue }
-        if ($null -ne $last -and $last -notmatch $mark) { $count++ }
+        if ($null -ne $last -and $last -cnotmatch $mark) { $count++ }
         $last = $null
         if ("$line" -match '^## ') { $inSection = ("$line" -match '^## Follow-ups\s*$'); continue }
         if ($inSection -and "$line" -match '^[-*] \S' -and "$line" -notmatch '^[-*] (?:none|nothing)\.?\s*$') { $last = "$line" }

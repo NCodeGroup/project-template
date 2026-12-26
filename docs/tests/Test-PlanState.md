@@ -9,7 +9,7 @@
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
     - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
-    - It counts such a mark also after a hyphen or an en dash, in parentheses, with the issue as a link or an address, or with a period after it, and counts no line that only names an issue as filed
+    - It counts such a mark also after a hyphen or an en dash, in parentheses, with the issue as a link or an address, or with a period after it, and counts as filed no line that only names an issue, and no mark in another case or whose number has a digit other than 0 to 9
     - It reads a follow-up wrapped across indented lines as one, marked at the end of its last line
   - Landing policy:
     - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
