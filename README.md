@@ -261,8 +261,11 @@ Every project, and this repository, prevents it at the source, in settings and r
 |---|---|
 | `attribution` in `.claude/settings.json`: `commit` and `pr` empty, `sessionUrl` off | Claude Code's trailers and pull request text |
 | `git.addAICoAuthor` off in `.vscode/settings.json` | VS Code's own Copilot trailer when you commit from Source Control |
+| `includeCoAuthoredBy` off in `.github/copilot/settings.json` | Copilot CLI's `Co-authored-by: Copilot` trailer |
 | The rule in `.github/instructions/project-template.instructions.md` (here, `AGENTS.md`) | Agents that write the commit message themselves, such as Copilot's |
 | `/ship-plan` and `/run-issues` delete agent attribution lines from the pull request title and description they write (`workflow/templates/_pr-attribution.md`) | Attribution in the text the workflow writes |
+
+VS Code's agent host takes its trailer from `chat.agentHost.copilot.includeCoAuthoredBy`, an application setting no repository reaches: set it to `false` in your own VS Code user settings ([Agent Settings](USAGE.md#agent-settings)).
 
 Nothing checks for attribution or fails over it:
 
