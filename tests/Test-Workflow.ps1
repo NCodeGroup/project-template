@@ -2023,7 +2023,7 @@ $m = @(Get-MissingText $shipFiles ('Each line has a target repository.', 'A line
 Check 'workflow: ship-plan files a follow-up line that names another repository there, with that repository label, and never in this repository' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('Make the label once per run in each target repository', 'since every issue, pull request and commit it names is private', 'or a repository the line itself names', 'For such a line, when the read of that first issue'))
 Check 'workflow: ship-plan labels, words and links a follow-up by the repository it is filed in, and names no private issue in a public one' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $shipFiles ('in that repository with its own label, or here, with a Repositories callout naming it, when another owner holds it, once the plan has landed', 'lets `finish-plan` go on.'))
+$m = @(Get-MissingText $shipFiles ('in that repository with its own label, or here, with a Repositories callout naming it, when another owner holds it, at the time item 9 says', 'lets `finish-plan` go on.'))
 $m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the mark names another repository', 'as one to take up from a session in that repository'))
 Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository the follow-up was filed in')
@@ -3496,10 +3496,12 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Then skip items 7, 8 an
 Check 'workflow: `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Otherwise, as in a run that has just opened its pull request, skip all three', 'or item 7 has this run skip item 10, comment once on the first issue on the plan''s `Issue:` line', 'Otherwise item 10''s comments list them instead.'))
 Check 'workflow: `ship-plan` lists the follow-ups on the plan''s first issue itself in a run that skips closing it' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'in place of either where `changelog-entries` is `files` and the changelog has no section for `<version>`', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
 Check 'workflow: `ship-plan` writes a version''s notes with `Publish-Release.ps1 -Notes` where the project keeps entry files' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('filing each follow-up as item 9 says, unless the task', 'with the merged pull request''s link, which isn''t the one the line holds when that pull request closed unmerged', 'When that run of the state script prints `issue-state: CLOSED`', 'First file the follow-ups as item 9 says, counting the plan as landed in that pull request', 'never comment on it or close it. Then report'))
 Check 'workflow: `ship-plan` files an outside plan''s follow-ups before it closes issues, and names the merged pull request and the issue state it read again' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('at the time item 9 says, unless I name it as one to drop.'))
+Check 'workflow: `ship-plan`''s landing summary says follow-ups are filed when item 9 says' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
