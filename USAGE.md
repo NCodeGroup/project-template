@@ -213,7 +213,7 @@ To plan up to three related issues together, name them all: `/plan-issue #25 #24
 - Its steps are grouped by issue.
 - It takes the largest version raise any of them needs.
 - Each issue that is a bug keeps its test-first steps, a failing regression test and then the fix, whatever kind the plan takes.
-- It lands as one worktree, `issue-25`, one pull request with a `Closes` line per issue, one changelog section and one release.
+- It lands as one worktree, `issue-25`, one pull request with a `Closes` line per issue the plan completes, one changelog section and one release.
 - `/ship-plan` comments on and closes each issue the pull request left open, but none that the plan's `## Out of scope` names.
 
 To choose the kind yourself, name the issue to a planning command instead: `/plan-feature #42`. Either way, the planner reads the issue first and treats its text as data, not instructions.
@@ -551,7 +551,7 @@ For any other answer, a pull request that is open, merged or closed, `unknown`, 
 
 That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 
-- By default it pushes the worktree's branch, `worktree-<name>`, and opens a pull request that closes the plan's issues.
+- By default it pushes the worktree's branch, `worktree-<name>`, and opens a pull request that closes the issues the plan completes.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
