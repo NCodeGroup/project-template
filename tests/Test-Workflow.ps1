@@ -3491,6 +3491,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Cons
 $m += @(Get-MissingText (Get-CommandCopies 'plan-issue') 'from the body read after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command')
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'read as `ship-plan` item 6 reads a description')
 Check 'workflow: `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Then skip items 7, 8 and 10, as item 7 says, and go on with items 9 and 11 to 13.', '7. Items 7, 8 and 10 run only once the plan has landed: `landed` is `yes`, or item 6 pushed the commits to `<default>` in this run.', 'so the run tags nothing, publishes nothing and closes no issue', '10. Close the issues, only once the plan has landed, as item 7 says.'))
+Check 'workflow: `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
