@@ -9,8 +9,10 @@
     stage, fails there on a broken link or when .template/Use-Node.ps1 throws, takes Node.js from that script when it
     isn't on PATH, and skips it without Node.js or outside a Git working tree.
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
-    projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects,
-    one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it.
+    projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. In a Git repository that
+    ignores a folder holding a project, Update-PublicApi.ps1 skips that project, and takes it when -Project names it.
+    With two packable projects, one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the
+    project that reported it.
     When dotnet format rewrites PublicAPI.Unshipped.txt without lines it held, Update-PublicApi.ps1 keeps them.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
