@@ -712,6 +712,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request
   - **For:** Always
+- `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
+  - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
 - `ship-plan` waits for a release workflow run still going on the merge commit before it tags or publishes, and says whether the release came from the workflow or from itself

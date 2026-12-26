@@ -3494,6 +3494,8 @@ $m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'read as `ship-plan` it
 Check 'workflow: `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Then skip items 7, 8 and 10, as item 7 says, and go on with items 9 and 11 to 13.', '7. Items 7, 8 and 10 run only once the plan has landed: `landed` is `yes`, or item 6 pushed the commits to `<default>` in this run.', 'so the run tags nothing, publishes nothing and closes no issue', '10. Close the issues, only once the plan has landed, as item 7 says.', 'and item 6 tagged nothing in this run'))
 Check 'workflow: `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Otherwise, as in a run that has just opened its pull request, skip all three', 'or item 7 has this run skip item 10, comment once on the first issue on the plan''s `Issue:` line', 'Otherwise item 10''s comments list them instead.'))
+Check 'workflow: `ship-plan` lists the follow-ups on the plan''s first issue itself in a run that skips closing it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
