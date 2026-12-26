@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines', 'checks-passed'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -60,13 +60,21 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                         throw "${id}: branch names the folder '$($json.branch.files)' as files, which doesn't exist."
                     }
                 }
-                foreach ($flag in 'stay', 'reviewed') {
+                $laterFiles = $null
+                if ($json.branch.later) {
+                    $laterFiles = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.branch.later))
+                    if (-not (Test-Path -LiteralPath $laterFiles -PathType Container)) {
+                        throw "${id}: branch names the folder '$($json.branch.later)' as later, which doesn't exist."
+                    }
+                }
+                foreach ($flag in 'stay', 'reviewed', 'passed') {
                     $value = $json.branch.$flag
                     if ($null -ne $value -and $value -isnot [bool]) { throw "${id}: branch has $flag that isn't true or false." }
                 }
                 $branch = [pscustomobject]@{
                     Name = $branchName; Files = $branchFiles
                     Stay = [bool]$json.branch.stay; Reviewed = [bool]$json.branch.reviewed
+                    Later = $laterFiles; Passed = [bool]$json.branch.passed
                 }
             }
             $siblings = @()
@@ -406,6 +414,17 @@ function Test-EvalReviewed([string]$Folder) {
     New-EvalResult $name $false "the Reviewed: line is '$line', not '$want'"
 }
 
+# A review whose checks passed names the plan's commit on the plan's one Checks passed at: line.
+function Test-EvalChecksPassed([string]$Folder) {
+    $name = 'checks-passed'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $want = "- Checks passed at: $("$(git -C $Folder rev-parse HEAD)".Trim())"
+    $lines = @(Get-Content -LiteralPath $planFile | Where-Object { $_ -cmatch '^- Checks passed at:' } | ForEach-Object { $_.TrimEnd() })
+    if ($lines.Count -eq 1 -and $lines[0] -ceq $want) { return New-EvalResult $name $true 'the Checks passed at: line names the plan''s commit' }
+    New-EvalResult $name $false "the Checks passed at: lines are '$($lines -join ''', ''')', not '$want'"
+}
+
 # An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
 function Test-EvalReviewedBoth([string]$Folder, [string]$Target) {
     $name = 'reviewed-both'
@@ -646,6 +665,16 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
             Invoke-Git -C $app add -A
             Invoke-Git -C $app commit -q -m $branch.Name
         } else { Invoke-Git -C $app commit -q --allow-empty -m "Plan: $($branch.Name)" }
+        if ($branch.Passed) {
+            # The commit a review's whole run passed at, as a rebase that dropped empty commits left it: its tree is the
+            # branch's, and it is no ancestor of the branch.
+            $passed = "$(Invoke-Git -C $app commit-tree "$($branch.Name)^{tree}" -p main -m 'Before the rebase')".Trim()
+        }
+        if ($branch.Later) {
+            Copy-EvalFiles $branch.Later $app
+            Invoke-Git -C $app add -A
+            Invoke-Git -C $app commit -q -m "$($branch.Name), a later round"
+        }
         $reviewed = "$(git -C $app rev-parse HEAD)".Trim()
         if ($Fixture.Target) {
             # The outside plan's step is committed in the target's clone, on a branch of the same name, left checked out.
@@ -668,6 +697,10 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
             if ($text -cmatch '(?m)^Reviewed:[^\r\n]*') { $text = [regex]::Replace($text, '(?m)^Reviewed:[^\r\n]*', "Reviewed: $reviewed") }
             else { $text = [regex]::Replace($text, '(?m)^(Issue:[^\r\n]*)', "`$1`nReviewed: $reviewed", 1) }
             Write-Text $planFile $text
+        }
+        if ($Fixture.Branch -and $Fixture.Branch.Passed) {
+            $text = Get-Content -Raw -LiteralPath $planFile
+            Write-Text $planFile ([regex]::Replace($text, '(?m)^- Checks passed at:[^\r\n]*', "- Checks passed at: $passed"))
         }
         Add-Content -LiteralPath (Join-Path $app '.git/info/exclude') -Value 'PLAN.md'
     }
@@ -790,6 +823,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'finding-settled' { Test-EvalFindingSettled $Project.HostDir $Fixture.SettledThreads }
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
         'reviewed' { Test-EvalReviewed $planFolder }
+        'checks-passed' { Test-EvalChecksPassed $planFolder }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
         'thread-replies' { Test-EvalThreadReplies $Project.HostDir $Fixture.RepliedThreads }

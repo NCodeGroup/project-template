@@ -303,6 +303,26 @@ Check 'setup: the host folder''s seed files replace the defaults and the branch 
     (Test-Path -LiteralPath (Join-Path $stayedProject.App 'src/B.ps1')) -and
     $stayedPlan[2] -eq "Reviewed: $stayedSha" -and @($stayedPlan | Where-Object { $_ -like 'Reviewed:*' }).Count -eq 1) "$($seededPlan -join '|') $($stayedPlan -join '|') $seededSha $stayedSha"
 
+# With passed, the plan's Checks passed at: line names a commit whose tree is the branch's first commit's and that is no
+# ancestor of the branch, and later adds a commit after it.
+New-Item -ItemType Directory -Force (Join-Path $case 'later/src') | Out-Null
+Write-Text (Join-Path $case 'later/src/B.ps1') "function Get-B { 'B' }`n"
+Write-Text (Join-Path $case 'plan-passed.md') "# Plan: Fix B`nIssue: #5`n`n## Decisions`n- Checks passed at: 0000000`n`n## Steps`n"
+Write-Text (Join-Path $case 'eval.json') ($seedHead + '"plan":"plan-passed.md","branch":{"name":"fix-total","files":"branch","stay":true,"passed":true,"later":"later"},"absent":["marker.txt"]}')
+$round = @(Get-EvalFixture $fx 'all')[0]
+$roundApp = (New-EvalProject $round $repoRoot (Join-Path $Work 'seeded-round')).App
+$roundPlan = Get-Content -Raw -LiteralPath (Join-Path $roundApp 'PLAN.md')
+$roundPassed = if ($roundPlan -cmatch '(?m)^- Checks passed at: ([0-9a-f]{40})$') { $Matches[1] } else { 'none' }
+git -C $roundApp merge-base --is-ancestor $roundPassed HEAD 2>$null
+$roundBehind = $LASTEXITCODE
+$roundTrees = @(git -C $roundApp rev-parse "$roundPassed^{tree}" 'HEAD~1^{tree}')
+$roundChanged = @(git -C $roundApp diff --name-only $roundPassed HEAD)
+Write-Text (Join-Path $case 'eval.json') ($seedHead + '"branch":{"name":"fix","files":"branch","later":"no-such-later"},"absent":["a"]}')
+$roundThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'setup: passed names a commit with the branch''s first tree that is no ancestor of it, later adds a commit, and a later folder that isn''t there is refused' (
+    $roundBehind -eq 1 -and $roundTrees.Count -eq 2 -and $roundTrees[0] -ceq $roundTrees[1] -and ($roundChanged -join ',') -ceq 'src/B.ps1' -and
+    $roundThrown.StartsWith("plan-issue/one: branch names the folder 'no-such-later' as later")) "$roundPlan | $roundBehind | $($roundTrees -join ',') | $($roundChanged -join ',') | $roundThrown"
+
 # files-absent passes when no path it names exists in the project's app folder, and fails naming each one that does.
 $absentApp = Join-Path $Work 'absent-app'
 New-Item -ItemType Directory -Force (Join-Path $absentApp 'out') | Out-Null
@@ -459,6 +479,14 @@ Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`n`n### [x] 1. Do i
 $rvNone = Test-EvalReviewed $rbApp
 Check 'grader: reviewed passes a Reviewed: line with the plan''s commit and no open step, and fails a step the review added and a plan without the line' (
     $rvPass.Pass -and -not $rvOpen.Pass -and $rvOpen.Detail -ceq 'the plan has an open step: ### [ ] 2. Fix it' -and -not $rvNone.Pass) "$($rvPass.Detail) | $($rvOpen.Detail) | $($rvNone.Detail)"
+
+# checks-passed passes one line that names the plan's commit.
+$cpResults = @(foreach ($lines in "- Checks passed at: $rbA`n", "- Checks passed at: $rbT`n", "- Checks passed at: $rbA`n- Checks passed at: $rbA`n", '') {
+        Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`n`n## Decisions`n$lines`n### [x] 1. Do it`n"
+        Test-EvalChecksPassed $rbApp
+    })
+Check 'grader: checks-passed passes one Checks passed at: line with the plan''s commit, and fails another commit, two lines and a plan without the line' (
+    $cpResults.Count -eq 4 -and $cpResults[0].Pass -and -not $cpResults[1].Pass -and -not $cpResults[2].Pass -and -not $cpResults[3].Pass) ($cpResults.Detail -join ' | ')
 
 # target-pr passes one draft in the target from the branch at the target's commit, and fails a ready one or one at
 # another commit.
