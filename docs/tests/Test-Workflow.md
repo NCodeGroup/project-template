@@ -248,7 +248,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `finish-plan` finishes an outside plan once its pull request into the target has merged or closed, without asking whether to push, and stops while it is open or can't be read
   - **For:** Always
-- `finish-plan` makes no second `ExitWorktree` call when the tool reports no active worktree session: it changes the shell's folder to the main checkout and removes the worktree from there
+- `finish-plan` makes no second `ExitWorktree` call when the tool reports no active worktree session or refuses a subagent with a folder of its own: it changes the shell's folder to the main checkout and removes the worktree from there
   - **For:** Always
 - finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
   - **For:** Always
