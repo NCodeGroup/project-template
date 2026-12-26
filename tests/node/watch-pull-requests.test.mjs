@@ -3,9 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, linkSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CallError, EXIT_CODES, formatReport, parseArgs, readPull, USAGE, watch } from '../../workflow/watch-pull-requests.mjs';
+import { call, CALL_TIMEOUT_MS, CallError, EXIT_CODES, formatReport, parseArgs, readPull, USAGE, watch } from '../../workflow/watch-pull-requests.mjs';
 
 const script = fileURLToPath(new URL('../../workflow/watch-pull-requests.mjs', import.meta.url));
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -97,6 +99,47 @@ test('each paged read takes a second page when the first holds 100, and finds an
 
 test('answers with CRLF line endings read as answers with LF', () => {
   assert.deepEqual(read({ eol: '\r\n', issueComments: [comment(AFTER)] }).events, ['comment']);
+});
+
+test('a page of 99 is the last page of each paged read', () => {
+  const full = (item) => Array.from({ length: 99 }, () => item);
+  const gh = standIn(answers({ over: {
+    [calls.reviews(1)]: JSON.stringify(full({ submitted_at: BEFORE, body: '' })),
+    [calls.issueComments(1)]: JSON.stringify(full(comment(BEFORE))),
+    [calls.reviewComments(1)]: JSON.stringify(full(comment(BEFORE))),
+    [calls.runs(1)]: JSON.stringify({ total_count: 99, check_runs: full(done(BEFORE)) }),
+  } }));
+  assert.deepEqual(readPull(pull7, gh).events, []);
+  assert.deepEqual(gh.log, [calls.pull, calls.reviews(1), calls.issueComments(1), calls.reviewComments(1), calls.runs(1)]);
+});
+
+// call() runs the gh first on PATH: this test puts a link to, or a copy of, this node under that name first there,
+// so node's own options as arguments make it print, fail or hang as each case needs.
+test('call returns what gh prints and fails, naming the command, when gh cannot start, exits or runs past its timeout', () => {
+  assert.equal(CALL_TIMEOUT_MS, 120_000);
+  const bin = mkdtempSync(join(tmpdir(), 'watch-gh-'));
+  const empty = mkdtempSync(join(tmpdir(), 'watch-no-gh-'));
+  const standIn = join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh');
+  try { linkSync(process.execPath, standIn); } catch { copyFileSync(process.execPath, standIn); }
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+  const saved = process.env[pathKey];
+  const fails = (args, message, timeout) => assert.throws(() => call(args, timeout),
+    (error) => error instanceof CallError && error.call === `gh ${args.join(' ')}` && message.test(error.message), args.join(' '));
+  const started = Date.now();
+  try {
+    process.env[pathKey] = `${bin}${delimiter}${saved ?? ''}`;
+    assert.equal(call(['-e', 'process.stdout.write("ok")']), 'ok');
+    fails(['-e', 'console.error("\\n  boom  \\nsecond"); process.exit(3)'], /^boom$/);
+    fails(['-e', 'process.exit(3)'], /^exited 3$/);
+    fails(['-e', 'setTimeout(() => {}, 30000)'], /^timed out after 1\.5 s$/, 1500);
+    process.env[pathKey] = empty;
+    fails(['api', 'repos/{owner}/{repo}/pulls/7'], /ENOENT/);
+  } finally {
+    if (saved === undefined) delete process.env[pathKey]; else process.env[pathKey] = saved;
+    rmSync(bin, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(empty, { recursive: true, force: true, maxRetries: 5 });
+  }
+  assert.ok(Date.now() - started < 15_000, 'the call was stopped, not waited out');
 });
 
 test('a read that fails, or answers something that is not the list or pull request it reads, is a failed call', () => {

@@ -72,7 +72,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
   - **For:** Always
-- Every `node --test` case of `tests/node/watch-pull-requests.test.mjs` passes, which drive `workflow/watch-pull-requests.mjs` with stand-ins for `gh`, the clock and the sleep: each event, the run's own comments, second pages, CRLF, a failed read, the schedule and the limit
+- Every `node --test` case of `tests/node/watch-pull-requests.test.mjs` passes, which drive `workflow/watch-pull-requests.mjs` with stand-ins for `gh`, the clock and the sleep: each event, the run's own comments, a page of 99 and a second page, CRLF, a failed read, a `gh` that can't start, fails or times out, the schedule and the limit
   - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, or is named in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, so CI runs it
   - **For:** Always
