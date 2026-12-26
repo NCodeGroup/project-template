@@ -215,7 +215,7 @@ foreach ($linkCase in $linkCases.Keys) {
     Check "Get-DecisionLinkGap: $linkCase" ((@($linkGaps | Sort-Object) -join "`n") -ceq (@($linkCases[$linkCase].Expected | Sort-Object) -join "`n")) ($linkGaps -join '; ')
 }
 
-$common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig',
+$common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig', '.github\copilot\settings.json',
     '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\check-markdown.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
@@ -235,6 +235,9 @@ $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
 $libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0158-*.md', 'docs\decisions\project-template\0204-*.md', 'docs\decisions\project-template\0205-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
 $githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
+# The model the installer's -CliStageModel defaults to, which every render's .github/copilot/settings.json names.
+$cliStageAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'workflow/Install-HybridWorkflow.ps1'), [ref]$null, [ref]$null)
+$installerCliStageModel = "$(($cliStageAst.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'CliStageModel' }).DefaultValue.Value)"
 # tests\Test-TemplateDotnet.ps1 renders the dotnet and dotnet-library-apache cases again with the same answers: change both together.
 $cases = @(
     @{ Name = 'dotnet'; Stack = 'dotnet' }
@@ -1895,7 +1898,14 @@ foreach ($case in $cases) {
     if ($claude) {
         $claudeSettings = Get-Content -LiteralPath (Join-Path $dest '.claude\settings.json') -Raw | ConvertFrom-Json
         Check "${name}: .claude/settings.json turns Claude Code's auto memory off, so lessons land in the repository" (($claudeSettings.autoMemoryEnabled -is [bool]) -and -not $claudeSettings.autoMemoryEnabled) "autoMemoryEnabled: $($claudeSettings.autoMemoryEnabled)"
+        Check "${name}: .claude/settings.json sets CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH to the string 4 in its env, so a stage three levels below the session starts its own subagents" ($claudeSettings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH -ceq '4') "env: $($claudeSettings.env | ConvertTo-Json -Compress)"
+        $claudeExecutorPath = Join-Path $dest '.claude/agents/plan-executor.md'
+        $claudeExecutor = if (Test-Path -LiteralPath $claudeExecutorPath) { Get-Content -Raw -LiteralPath $claudeExecutorPath } else { '' }
+        Check "${name}: .claude/agents/plan-executor.md names the sonnet alias, so Claude Code's model versions come from its aliases" ($claudeExecutor -cmatch '(?m)^model: sonnet\r?$') ''
     }
+    $copilotSettingsPath = Join-Path $dest '.github/copilot/settings.json'
+    $copilotSettings = if (Test-Path -LiteralPath $copilotSettingsPath) { Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json }
+    Check "${name}: .github/copilot/settings.json starts Copilot CLI on the installer's -CliStageModel and turns its co-author trailer off" ($installerCliStageModel -and ($copilotSettings.model -ceq $installerCliStageModel) -and ($copilotSettings.includeCoAuthoredBy -is [bool]) -and -not $copilotSettings.includeCoAuthoredBy) "model: $($copilotSettings.model); includeCoAuthoredBy: $($copilotSettings.includeCoAuthoredBy); installer: $installerCliStageModel"
     $readme = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
     Check "${name}: README for the chosen tools" (($readme.Contains('| Claude Code |') -eq $claude) -and ($readme.Contains('| Copilot CLI |') -eq ('copilot' -in $tools)) -and ($readme.Contains('Hybrid Planner') -eq $local))
     Check "${name}: answers record v0.1.0" ((Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw) -match '(?m)^_commit: v0\.1\.0$')
@@ -1928,7 +1938,7 @@ New-Item -ItemType Directory -Force $fresh | Out-Null
 & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $fresh -Variant Both -Target VSCode, Claude, CopilotCli -NoVersionMarker | Out-Null
 # Generated files under $Root that differ from a fresh install, or are missing or extra.
 function Get-StaleWorkflowFile([string]$Root) {
-    foreach ($dir in '.claude\commands', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills') {
+    foreach ($dir in '.claude\commands', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills', '.github\copilot') {
         $freshDir = Join-Path $fresh $dir; $rootDir = Join-Path $Root $dir
         $a = @(Get-ChildItem -LiteralPath $freshDir -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "$dir\$([IO.Path]::GetRelativePath($freshDir, $_.FullName)) $((Get-FileHash $_.FullName).Hash)" })
         $b = @(Get-ChildItem -LiteralPath $rootDir -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "$dir\$([IO.Path]::GetRelativePath($rootDir, $_.FullName)) $((Get-FileHash $_.FullName).Hash)" })
@@ -2096,6 +2106,7 @@ Check 'repository: CI installs the Copier version tests/requirements.txt pins, a
 Check 'repository: CI runs no commit attribution check, and not on an edit' (-not $ciWorkflow.Contains('commit-attribution:') -and -not $ciWorkflow.Contains('Test-CommitAttribution') -and $ciWorkflow.Contains('    types: [opened, synchronize, reopened]')) ''
 $ownClaudeSettings = Get-Content -LiteralPath (Join-Path $repoRoot '.claude\settings.json') -Raw | ConvertFrom-Json
 Check 'repository: .claude/settings.json turns Claude Code''s auto memory off, as every project''s does' (($ownClaudeSettings.autoMemoryEnabled -is [bool]) -and -not $ownClaudeSettings.autoMemoryEnabled) "autoMemoryEnabled: $($ownClaudeSettings.autoMemoryEnabled)"
+Check 'repository: .claude/settings.json sets CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH to the string 4 in its env, as every project''s does' ($ownClaudeSettings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH -ceq '4') "env: $($ownClaudeSettings.env | ConvertTo-Json -Compress)"
 # This repository's own Dependabot entries wait out the three-day cooldown and give security updates a group of their own, as every project's do.
 $ownEcosystems = [regex]::Matches($ownDependabot, '(?m)^  - package-ecosystem: ').Count
 $ownCooldowns = [regex]::Matches($ownDependabot, '(?m)^    cooldown:\r?\n      default-days: 3\r?$').Count
