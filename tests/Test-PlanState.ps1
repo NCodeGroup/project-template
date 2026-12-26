@@ -739,6 +739,87 @@ try {
     $r = Test-State (Get-State $ubReviewed.Repo) @{ landed = 'yes'; reviewed = 'stale'; next = 'finish-plan' }
     Check 'next: a landed plan whose review went stale after a merge-only push goes on to finish-plan, never review-plan-diff' $r.Ok $r.Detail
 
+    # 14c. A pull request an earlier plan merged from a branch of the same name isn't this plan's, however it merged.
+    foreach ($how in 'squash', 'merge') {
+        $same = New-MergedClone (Join-Path $Work "same-name-$how/github.com")
+        $earlierMerge = $same.Squash
+        Push-Location $same.Repo
+        try {
+            if ($how -eq 'merge') {
+                $earlierMerge = (Invoke-Git commit-tree 'HEAD^{tree}' -p "$($same.Squash)^" -p HEAD -m 'Merge pull request #6' | Out-String).Trim()
+                Invoke-Git push -q -f origin "${earlierMerge}:refs/heads/main"
+            }
+            Invoke-Git tag v0.1.0 $earlierMerge
+            Invoke-Git push -q origin v0.1.0
+            Invoke-Git fetch -q origin
+            Invoke-Git switch -q --no-track -C worktree-merged origin/main
+        }
+        finally { Pop-Location }
+        Write-Text (Join-Path $same.Repo 'AGENTS.md') "# Demo`n`n## Landing`n`n- integrate: direct`n- release: tag`n"
+        Push-Location $same.Repo
+        try { Invoke-Git add AGENTS.md; Invoke-Git commit -q -m 'Plan step 1: Land directly' }
+        finally { Pop-Location }
+        Write-Text (Join-Path $same.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $same.Repo))
+        Set-MergedRequest $earlierMerge $same.Head
+        $r = Test-State (Get-State $same.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; release = 'v0.2.0'; tag = 'absent'; next = 'ship-plan' }
+        Check "own request: before the push, an earlier plan's $how-merged pull request from a branch of the same name names none" $r.Ok $r.Detail
+        Push-Location $same.Repo
+        try {
+            Invoke-Git tag -a v0.2.0 -m v0.2.0
+            Invoke-Git push -q --atomic origin HEAD:refs/heads/main refs/tags/v0.2.0
+        }
+        finally { Pop-Location }
+        $r = Test-State (Get-State $same.Repo) @{ landed = 'yes'; pr = '-'; merge = '-'; release = 'v0.2.0'; tag = 'present'; next = 'finish-plan' }
+        Check "own request: after a direct push, an earlier plan's $how-merged pull request gives neither merge nor release" $r.Ok $r.Detail
+    }
+
+    # The plan's own pull request, merged by a merge commit before the plan's last commit, stays the plan's until HEAD
+    # holds that merge: the commits after it then land from the branch as new work.
+    $late = New-MergedClone (Join-Path $Work 'late-commit/github.com')
+    Push-Location $late.Repo
+    try {
+        $lateMerge = (Invoke-Git commit-tree 'HEAD^{tree}' -p "$($late.Squash)^" -p HEAD -m 'Merge pull request #6' | Out-String).Trim()
+        Invoke-Git push -q -f origin "${lateMerge}:refs/heads/main"
+    }
+    finally { Pop-Location }
+    Add-Commit $late.Repo 'late.txt' 'Plan step 2: Late'
+    Write-Text (Join-Path $late.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $late.Repo))
+    Set-MergedRequest $lateMerge $late.Head
+    $state = Get-State $late.Repo
+    $r = Test-State $state @{ landed = 'no'; pr = '6 MERGED'; merge = $lateMerge }
+    Check 'own request: the plan''s own pull request, merged before its last commit, is still named' ($r.Ok -and $state['next'] -like 'none pull request #6 merged*') "$($r.Detail) next='$($state['next'])'"
+    Invoke-Git -C $late.Repo merge -q --no-ff -m 'Merge origin/main in' origin/main
+    Write-Text (Join-Path $late.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $late.Repo))
+    $r = Test-State (Get-State $late.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; next = 'ship-plan' }
+    Check 'own request: once the plan merges the default branch in, what is left lands as new work' $r.Ok $r.Detail
+
+    # Another plan's request that merged after this branch left the default branch, from a branch of the same name.
+    $apart = New-MergedClone (Join-Path $Work 'apart/github.com')
+    Push-Location $apart.Repo
+    try { Invoke-Git switch -q --no-track -C worktree-merged "$($apart.Squash)^" }
+    finally { Pop-Location }
+    Add-Commit $apart.Repo 'apart.txt' 'Plan step 1: Apart'
+    Write-Text (Join-Path $apart.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $apart.Repo))
+    Set-MergedRequest $apart.Squash $apart.Head
+    $r = Test-State (Get-State $apart.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; next = 'ship-plan' }
+    Check 'own request: a merged pull request whose head shares none of the plan''s commits names none' $r.Ok $r.Detail
+
+    # A plan that brings an earlier plan's files back ends with that plan's tree, and has still not landed.
+    $back = New-MergedClone (Join-Path $Work 'back/github.com')
+    Push-Location $back.Repo
+    try {
+        Invoke-Git fetch -q origin
+        Invoke-Git switch -q --no-track -C worktree-merged origin/main
+        Invoke-Git revert --no-edit HEAD | Out-Null
+        Invoke-Git push -q origin HEAD:refs/heads/main
+        Invoke-Git revert --no-edit HEAD | Out-Null
+    }
+    finally { Pop-Location }
+    Write-Text (Join-Path $back.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $back.Repo))
+    Set-MergedRequest $back.Squash $back.Head
+    $r = Test-State (Get-State $back.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; next = 'ship-plan' }
+    Check 'own request: a plan that brings an earlier plan''s files back is not landed by that plan''s pull request' $r.Ok $r.Detail
+
     # 15. A merged pull request on a GitHub origin.
     $gh = New-MergedClone (Join-Path $Work 'github.com')
 
