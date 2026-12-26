@@ -48,6 +48,17 @@ test('a text found once is replaced and the edit is printed', () => {
   } finally { done(result); }
 });
 
+test('the plan format\'s worked example of an edit applies as written', () => {
+  const format = readFileSync(fileURLToPath(new URL('../../workflow/templates/_plan-format.md', import.meta.url)), 'utf8');
+  const examples = [...format.matchAll(/^~~~~markdown\n(- Change: In `src\/greeting\.txt`, replace:\n[^]*?\n)~~~~$/gm)];
+  assert.equal(examples.length, 1);
+  const result = run(plan(step(1, examples[0][1])), { 'src/greeting.txt': 'Hello, world.\nBye.\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('src/greeting.txt'), 'Hello, reader.\n  And a line that keeps the two spaces beyond the four.\nBye.\n');
+  } finally { done(result); }
+});
+
 test('a text found no time fails and writes nothing', () => {
   const result = run(plan(step(1, create('new.txt', 'x'), replace('a.txt', 'four', 'FOUR'))), { 'a.txt': 'one\n' });
   try {
@@ -316,6 +327,42 @@ test('a line that opens an edit in another shape fails with its verb after the p
   }
 });
 
+test('a line that opens an edit with its verb in lower case fails, names the line and writes nothing', () => {
+  const openers = [
+    `Then replace the whole of ${q}b.txt${q} with:`,
+    `Then append to ${q}b.txt${q}:`,
+    `Next, create ${q}c.txt${q} with:`,
+    `create ${q}c.txt${q} with:`,
+    `First edit the list; append to ${q}b.txt${q}:`,
+    `Then move ${q}b.txt${q} to ${q}c.txt${q}, whose text becomes:`,
+    `Finally delete ${q}b.txt${q}, which holds:`,
+  ];
+  for (const opener of openers) {
+    const other = `- Change: ${opener}\n\n${block('two')}\n`;
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
+    try {
+      assert.equal(result.status, 1, `an edit whose verb is in lower case is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\n');
+      assert.equal(result.read('b.txt'), 'one\n');
+      assert.equal(result.has('c.txt'), false);
+    } finally { done(result); }
+  }
+});
+
+test('a line whose lowercase verb follows other words asks for no edit, and the edits of the step apply', () => {
+  const prose = [
+    `- Run this command to create ${q}c.txt${q}:\n\n${block('npm run c')}\n`,
+    `- The script that will append to ${q}b.txt${q} prints:\n\n${block('ok')}\n`,
+    `- Then run the command that can move ${q}b.txt${q}:\n\n${block('npm run b')}\n`,
+  ];
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose)), { 'a.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'ONE\n');
+  } finally { done(result); }
+});
+
 test('a line that opens an edit but names no file fails, names the line and writes nothing', () => {
   const openers = [
     'In the same file, replace:',
@@ -340,7 +387,7 @@ test('a line that opens an edit but names no file fails, names the line and writ
 });
 
 test('a line that asks for a move or a delete in another form fails, although no fenced block follows it', () => {
-  for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`]) {
+  for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`, `Finally delete ${q}b.txt${q}:`, `Next, move ${q}b.txt${q} to ${q}c.txt${q}:`, `First edit the list; delete ${q}b.txt${q}:`]) {
     const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), `- Change: ${opener}\n`)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
     try {
       assert.equal(result.status, 1, `a move or delete in another form is skipped without a word: ${opener}`);

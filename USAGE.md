@@ -504,6 +504,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - It asks once, at the start, and ends after 24 hours with nothing to answer.
   - `wait:<hours>` changes that, such as `/run-feedback #42 wait:72`.
 - When the Landing section sets `gate`, each pass runs it before it pushes, after the Landing section's `prelude`, as `/ship-plan` does, and stops when it fails or changes a file.
+- When a fix changes the version the branch releases, both correct the `Release:` line of the pull request's description after the push, since the release workflow tags the version it names.
 - Neither command merges, marks a pull request ready, resolves a thread or force-pushes.
   - Every discussion ends remediated and replied to, fixed in a commit or answered with why nothing changed, nits and findings on protected paths included.
   - You resolve it, as the ruleset's conversation resolution requires before a merge (ADR-0014).
@@ -565,6 +566,9 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   - They never land a pull request whose description has a `Hold:` line, which `/ship-plan` writes for each check a plan leaves to a person before the merge: you make the check, mark it ready and merge it ([ADR-0943](template/docs/decisions/project-template/0943-a-plan-can-hold-its-pull-request-for-a-persons-check.md)).
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
+  - That check also refuses a pull request whose `Release:` line names another version than `version.json` holds on its branch, which the release workflow would refuse to tag after the merge ([ADR-0945](template/docs/decisions/project-template/0945-the-landing-check-compares-a-pull-requests-release-line-with-its-heads-version.md)).
+  - It refuses a `Release:` line with a prerelease label such as `-alpha` too, since the release workflow refuses it.
+  - It also refuses one that starts with a version but isn't `major.minor.patch` alone, such as `1.2` or `1.2.3 (patch)`, which the release workflow reads as no line.
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
   - When a renumber or merge step has merged the default branch into the pull request, they take a merge commit, else a squash, never a rebase, which would drop that merge ([ADR-0089](template/docs/decisions/project-template/0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)).
   - They count the review bot's approval of the head, or its approver app's, such as the NCode Review Approver's ([ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
@@ -680,6 +684,7 @@ Every command and prompt the template ships, except `execute-step`, ends by look
 - A problem with a shipped command, script or file, such as an instruction that couldn't be followed or a state value that misled, becomes an issue labelled `feedback` in the repository the Landing section's `template-feedback` line names, `NCodeGroup/project-template` by default.
 - That repository is public, so the issue describes the shipped text alone and names nothing of your project.
 - A lesson about your project that no change in the run held becomes a follow-up, where the `follow-ups` line sends them.
+- A lesson about a file the template owns, one `.template/template-owned.txt` lists, goes where a problem goes, since an update replaces that file ([ADR-0946](template/docs/decisions/project-template/0946-a-lesson-about-a-file-the-template-owns-goes-to-the-templates-repository.md)).
 - An open issue that already covers one gets a comment instead of a new issue.
 - A problem whose text the template's newest release already changed, while your project runs an older template, is filed nowhere: the report says that a template update handles it.
 - A subagent a run hands a stage to files nothing itself: it returns its items, and the run files them with its own.

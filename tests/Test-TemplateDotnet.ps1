@@ -272,6 +272,42 @@ $r = Invoke-Support '12.0.100-preview.1.26000.1'
 Check 'support: build/Test-DotnetSupport.ps1 fails a release in a phase other than active or maintenance, such as preview' ($r.ExitCode -eq 1 -and $r.Printed.Contains('Error: .NET 12.0 (global.json) is a preview release, not one Microsoft supports') -and $r.Printed.Contains('.NET support: FAILED (1)')) $r.Printed
 $r = Invoke-Support '' -Name 'multi' -Files @{ 'src/Multi/Multi.csproj' = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0;netstandard2.0;net48</TargetFrameworks></PropertyGroup></Project>' }
 Check 'support: build/Test-DotnetSupport.ps1 checks only the net channel of a project that also targets netstandard2.0 and net48' ($r.ExitCode -eq 0 -and $r.Printed.Contains('10.0 (src/Multi/Multi.csproj): LTS, supported until 2028-11-14') -and -not $r.Printed.Contains('lists no') -and @($r.Printed -split "`n" | Where-Object { $_ -match '^\d+\.\d+ \(' }).Count -eq 1 -and $r.Printed.Contains('.NET support: PASSED')) $r.Printed
+# The download of the releases index, with stand-ins for Invoke-RestMethod, which fails as $Fail says, and Start-Sleep.
+$supportProbe = Join-Path $stubRoot 'support-probe.ps1'
+[IO.File]::WriteAllText($supportProbe, @'
+# $global:, since $script: in a function a script calls names that script's own scope, and $Answer, since that script
+# has an $index of its own, which such a function reads before this script's.
+param([string]$Support, [string]$Root, [string]$Answer, [string]$Fail, [int]$Times)
+$global:calls = 0
+$global:sleeps = @()
+function Start-Sleep([double]$Seconds) { $global:sleeps += $Seconds }
+function Invoke-RestMethod {
+    $global:calls++
+    if ($global:calls -le $Times) {
+        if ($Fail -eq 'http') {
+            $answer = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::ServiceUnavailable)
+            throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('the stand-in answered 503', $answer)
+        }
+        throw [Net.Http.HttpRequestException]::new('Connection reset by peer')
+    }
+    Get-Content -Raw -LiteralPath $Answer | ConvertFrom-Json
+}
+$thrown = ''
+try { & $Support -Root $Root 3>&1 } catch { $thrown = "$_" }
+"calls=$global:calls sleeps=$($global:sleeps -join ',') thrown=$thrown"
+'@)
+$supportRoot = Join-Path $stubRoot 'support-download'
+New-Item -ItemType Directory -Force -Path $supportRoot | Out-Null
+[IO.File]::WriteAllText((Join-Path $supportRoot 'global.json'), '{"sdk":{"version":"10.0.100"}}')
+function Invoke-SupportProbe([string]$Fail, [int]$Times) {
+    (pwsh -NoProfile -File $supportProbe -Support $support -Root $supportRoot -Answer $supportIndex -Fail $Fail -Times $Times 2>&1 | Out-String).Trim()
+}
+$printed = Invoke-SupportProbe 'reset' 2
+Check 'support download: build/Test-DotnetSupport.ps1 reads the index again after a reset connection, twice, 5 seconds apart' ($printed.Contains('calls=3 sleeps=5,5 thrown=') -and $printed.Contains('.NET support: PASSED')) $printed
+$printed = Invoke-SupportProbe 'http' 1
+Check 'support download: build/Test-DotnetSupport.ps1 leaves an HTTP failure status to the retries Invoke-RestMethod makes itself' ($printed.EndsWith('calls=1 sleeps= thrown=the stand-in answered 503')) $printed
+$printed = Invoke-SupportProbe 'reset' 3
+Check 'support download: build/Test-DotnetSupport.ps1 fails after three connections in a row are reset' ($printed.EndsWith('calls=3 sleeps=5,5 thrown=Connection reset by peer')) $printed
 # build/Get-TestRuntimes.ps1 reads a test project MSBuild warns about: MSB4011, naming a path with a brace, goes to stderr, and the script must parse only the JSON on stdout.
 $runtimesRoot = Join-Path $stubRoot 'runtimes-braces'
 New-Item -ItemType Directory -Force -Path (Join-Path $runtimesRoot 'build') | Out-Null

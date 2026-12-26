@@ -63,6 +63,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - CI doesn't run it: the `.github/actions/install-dotnet` action installs the same SDK and runtimes with `actions/setup-dotnet`
 - `build/Test-DotnetSupport.ps1` (.NET): Checks, from Microsoft's release metadata, that the SDK `global.json` pins and every target framework of the projects in the root solutions are LTS releases Microsoft supports
   - Fails a Standard Term Support release, one past its end of support and one the metadata doesn't list, and warns for one in its last months of support
+  - Tries the download of the metadata again twice, 5 seconds apart, after an HTTP failure status or a connection that fails
   - CI runs it after installing .NET
   - `-WarnOnly` turns its failures into warnings for a project that can't migrate yet
   - `ProjectTemplateLtsCheck` set to `false` in `Directory.Build.props` turns off the build's own check, PT0155, of a Standard Term Support target framework ([ADR-0155](../template/docs/decisions/project-template/0155-dotnet-code-targets-only-lts-releases-and-prose-names-no-dotnet-version.md))
@@ -289,12 +290,14 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It runs on `pull_request`, not `pull_request_target`, which GitHub blocks in a public repository without an event policy ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md))
 - `.template/Get-TemplateUpdate.ps1`: Compares `.template-version` with the template's newest version tag and keeps one open issue labeled `template-update`, "Update to project-template <version>", with the changelog sections in between; closes it once the project is current ([The Update Notice](update-project.md#the-update-notice))
 - `.template/Test-MergeGate.ps1`: Checks, part by part, that a `merge: auto` repository's merge gate is complete: its default-branch ruleset, merge queue, required checks, CodeQL, NCode Review's approver, secret scanning and "Allow auto-merge", each present, missing, not readable or not required, reading GitHub only through `gh api` REST paths
+  - `-Landing -PullRequest <n>`, for the landing stage, also compares the pull request's `Release:` line with `version.json` at its head, and refuses a line that starts with a version but isn't `major.minor.patch` alone ([ADR-0945](../template/docs/decisions/project-template/0945-the-landing-check-compares-a-pull-requests-release-line-with-its-heads-version.md))
   - `-Landing` exits 1 unless the gate is complete and no `merge-gate` issue is open, for the landing stage
   - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
   - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
 - `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced, a text appended, a file moved and a file deleted, in the shapes the plan format gives them
   - `--check` writes nothing and prints what each edit would do, such as `would append to <path>`
   - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return, a path outside the root or a line that opens an edit before a fenced block in a shape the plan format doesn't give, or that names no file, fails it, and a step that fails writes nothing
+  - An edit whose verb is in lower case, such as a line that starts with `Then append to`, is in no shape the plan format gives, so it fails the step too
   - The planning commands' dry run applies each step with it, so every planner applies a step's text the same way
 - `.template/check-default-branch.mjs`: Checks a commit of the default branch for Stop the Line and prints its state, `commit=<id>`, its failed and running runs, and each workflow that watches it with no run, `waiting`, `missing` or `unreadable` ([ADR-0918](../template/docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md))
   - It runs `git fetch origin` first, prints `state=runs`, `state=waits` or `state=stopped` on its first line and exits 0, 20 or 21 to match

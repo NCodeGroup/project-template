@@ -9,6 +9,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 - a plan names a person's check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request's description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check
   - **For:** Always
+- A command reads an issue's body as UTF-8 on Windows before it saves it again
+  - **For:** Always
+- A command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows
+  - **For:** Always
 - A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
   - **For:** Always
 - A planning command makes no `Plan:` commit when its task says so, as `address-feedback` asks of `plan-bugfix`, whose plan lands on a pull request's branch
@@ -170,6 +174,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
   - **For:** Always
+- `workflow/templates/_template-feedback.md` sends a lesson about a file the template owns where `template-feedback` sends a problem (ADR-0946)
+  - **For:** Always
 
 ## `address-feedback`
 
@@ -184,6 +190,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `address-feedback` says that a pass never lands a pull request under `merge: auto`, and that `run-feedback` lands it between passes
   - **For:** Always
 - `address-feedback` tells `plan-bugfix` to make no `Plan:` commit, and `plan-bugfix` plans a list of review items one step per fix, with a regression test first only for a change of behavior
+  - **For:** Always
+- `address-feedback`, and so each pass of `run-feedback`, brings a pull request's `Release:` line in step with the version its fixes gave the branch (ADR-0945)
   - **For:** Always
 - address-feedback lifts its plan's length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread's last reply says how to get an option done
   - **For:** Always
@@ -353,11 +361,15 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - the dry run of the plan format and of review-plan-diff reads each step's diff, removed lines included, before it commits the step
   - **For:** Always
+- the plan format and `ship-plan` count an issue whose only remainder is a follow-up in another repository as complete
+  - **For:** Always
 - the plan format gives each issue a plan leaves out its own reason, and ship-plan's description says when the plan gives none
   - **For:** Always
 - the plan format has a Done-when find a suite's PASS lines by a prefix that only the checks it means have
   - **For:** Always
 - the plan format keeps other sessions' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan
+  - **For:** Always
+- the plan format names the PowerShell escapes a Done-when may not hold, and what it writes instead
   - **For:** Always
 - the plan format raises a version from the newest tag whatever label the version file holds, and leaves a release candidate to a person
   - **For:** Always
@@ -420,6 +432,10 @@ Each check is under the first command it names, or under Every Command when it n
 ## `review-plan-diff`
 
 - `review-plan-diff` and the feature and docs kinds sweep once for the decision records, documents and license statements a change makes stale
+  - **For:** Always
+- `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
+  - **For:** Always
+- `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
   - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
   - **For:** Always
@@ -589,6 +605,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` reads every page of a pull request's review threads, top-level comments and review summaries
   - **For:** Always
+- `run-issues` refreshes the description with every line `ship-plan` item 6 lists, from that one list
+  - **For:** Always
 - `run-issues` runs up to `parallel:<n>` entries side by side through `_side-by-side.md`, keeps an entry blocked by another until that one lands, and no Copilot copy names a Claude Code worktree tool
   - **For:** Always
 - `run-issues`, `run-feedback` and `continue-plan` document NCode Review's finding marker with more attributes after `severity`, and read `severity` by its name
@@ -697,6 +715,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
   - **For:** Always
 - `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
+  - **For:** Always
+- `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
   - They look at the open follow-up issues created since the branch left the default branch, at each older one the plan names, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line

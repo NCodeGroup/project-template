@@ -20,6 +20,10 @@
     newest review by ncode-review-approver[bot], a Bot, approves the pull request's head; any other review, a review of
     an older commit, a person with that login, and a read that fails leave it not readable, a secret answered 404 stays
     missing, and -PullRequest without -Landing, or below 1, is refused.
+    It checks that the description's Release: line is present when it names the version version.json holds at the head,
+    missing when it names another or starts with a version that isn't major.minor.patch alone, also without a
+    version.json, not required without a line, for a major.minor.patch line without a version.json or under release:
+    none, and not readable when a read fails.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -54,6 +58,7 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   repo              the repository it serves, owner/name; NCodeGroup/sample when not set
 #   info              the repository's answer
 #   files             file name -> text, fail:<code> or notbase64 (an answer that isn't base64); a file not in it is a 404
+#   headFiles         the same for a read whose ref is a commit's hash, such as a pull request's head
 #   rulesets          a list of rulesets (ids 101, 102, ...), 'upgrade' (HTTP 403, as for a plan without rulesets) or fail:<code>
 #   rulesetFail       fail:<code> refuses every read of one ruleset
 #   secret            present, missing or fail:<code>: the approver's secret in the code-review environment
@@ -61,7 +66,8 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   labelExists       whether the merge-gate label exists
 #   issueCreateFail   fail:<code> refuses a new issue
 #   issueCreateWarn   true writes a warning to stderr before a new issue is answered
-#   pulls             pull request number -> @{ head = <sha>; reviews = a list, notjson or fail:<code> }, or
+#   pulls             pull request number -> @{ head = <sha>; body = <description>; reviews = <list> }, whose reviews
+#                     are a list, notjson or fail:<code>, or
 #                     fail:<code>; a number not in it is a 404
 # Writes persist to state.json. -f k=v, -F k=v and -F k=@file give fields; k[]=v makes a list.
 Write-Text (Join-Path $bin 'gh.ps1') @'
@@ -109,7 +115,8 @@ if ($pathOnly -eq $base -and $method -eq 'GET') {
 }
 if ($pathOnly -like "$base/contents/*" -and $method -eq 'GET') {
     $file = $pathOnly.Substring("$base/contents/".Length)
-    $text = $state.files[$file]
+    $held = if ("$query" -cmatch '(^|&)ref=[0-9a-f]{40}(&|$)') { $state.headFiles } else { $state.files }
+    $text = if ($held) { $held[$file] }
     if ($null -eq $text) { Out-Answer 404 @{ message = 'Not Found' } }
     $code = Get-FailCode $text
     if ($code) { Out-Fail $code }
@@ -142,7 +149,7 @@ if ($pathOnly -match "^$base/pulls/(\d+)$" -and $method -eq 'GET') {
     if ($code) { Out-Fail $code }
     $pull = if ($pulls) { $pulls[$Matches[1]] }
     if (-not $pull) { Out-Answer 404 @{ message = 'Not Found' } }
-    Out-Answer 200 @{ number = [int]$Matches[1]; head = @{ sha = $pull.head } }
+    Out-Answer 200 @{ number = [int]$Matches[1]; body = $pull.body; head = @{ sha = $pull.head } }
 }
 if ($pathOnly -match "^$base/pulls/(\d+)/reviews$" -and $method -eq 'GET') {
     $pull = if ($state.pulls) { $state.pulls[$Matches[1]] }
@@ -605,7 +612,7 @@ try {
     Check 'approval: the approver''s approval of the head makes it present, and the gate complete' ($r.ExitCode -eq 0 -and (Test-Line $r $approverLine) -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
     $s.secret = 'present'; Set-GateState $s
     $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
-    Check 'approval: a secret it can read is present without reading the pull request' ($r.ExitCode -eq 0 -and (Test-Line $r "merge gate: the review bot's approver: present") -and -not (Test-Read $r 'pulls/12')) $r.Output
+    Check 'approval: a secret it can read is present without reading the pull request''s reviews' ($r.ExitCode -eq 0 -and (Test-Line $r "merge gate: the review bot's approver: present") -and -not (Test-Read $r 'pulls/12/reviews')) $r.Output
     $s.secret = 'fail:403'; Set-GateState $s
     $r = Invoke-Gate @('-Landing')
     Check 'approval: without -PullRequest a secret it can''t read stays not readable, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: not readable (couldn't read the approver's secret: HTTP 403") -and -not (Test-Read $r 'pulls/')) $r.Output
@@ -646,6 +653,52 @@ try {
     Check 'approval: -PullRequest without -Landing is refused' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -PullRequest with -Landing only')) $r.Output
     $r = Invoke-Gate @('-Landing', '-PullRequest', '0')
     Check 'approval: -PullRequest below 1 is refused' ($r.ExitCode -ne 0 -and $r.Output.Contains('-PullRequest takes a pull request number, 1 or more.')) $r.Output
+
+    # 8b. -Landing -PullRequest: the description's Release: line and version.json at the head.
+    $releasePart = "merge gate: the pull request's Release: line"
+    $landing = "# Sample`n`n## Landing`n`n- merge: auto`n- release: tag+release`n"
+    # Each case: the description, version.json at the head ($null for none), and how the part's line goes on.
+    $releaseCases = [ordered]@{
+        'the version the file holds' = @("Text.`n`nRelease: v1.2.3`n`nCloses #1", '{ "version": "1.2.3" }', 'present', 0)
+        'a CRLF description without a v' = @("Text.`r`nRelease: 1.2.3`r`nCloses #1", '{ "version": "1.2.3" }', 'present', 0)
+        'another version' = @("Release: v1.3.0`n", '{ "version": "1.2.4" }', "missing (#12's description says Release: v1.3.0, but version.json at its head aaaaaaa holds 1.2.4: ", 1)
+        'a file with a prerelease label' = @("Release: v1.3.0`n", '{ "version": "1.3.0-alpha" }', "missing (#12's description says Release: v1.3.0, but version.json at its head aaaaaaa holds 1.3.0-alpha: ", 1)
+        'a line with a prerelease label' = @("Release: v1.3.0-alpha`n", '{ "version": "1.3.0-alpha" }', "missing (#12's description says Release: v1.3.0-alpha, a version with a prerelease label", 1)
+        'a lower-case line with a capital V' = @("release: V1.2.3`n", '{ "version": "1.2.3" }', 'present', 0)
+        'a line with two numbers' = @("Release: 1.2`n", '{ "version": "1.2.0" }', "missing (#12's description says Release: 1.2, which the release workflow reads as no Release: line: ", 1)
+        'a line with one number after a v' = @("Release: v2`n", '{ "version": "2.0.0" }', "missing (#12's description says Release: v2, which the release workflow reads as no Release: line: ", 1)
+        'a CRLF line with words after the version' = @("Release: 1.2.3 (patch)`r`nCloses #1", '{ "version": "1.2.3" }', "missing (#12's description says Release: 1.2.3 (patch), which the release workflow reads as no Release: line: ", 1)
+        'a line with two numbers and no version.json' = @("Release: 1.2`n", $null, "missing (#12's description says Release: 1.2, which the release workflow reads as no Release: line: ", 1)
+        'a line with a prerelease label and no version.json' = @("Release: v1.3.0-alpha`n", $null, "missing (#12's description says Release: v1.3.0-alpha, a version with a prerelease label", 1)
+        'a line of prose' = @("Release: 2 fixes, as 1.2.3 had.`n", '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
+        'no line' = @("Text that says Release: v9.9.9 mid-line.`n", '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
+        'no description' = @($null, '{ "version": "1.2.3" }', "not required (#12's description has no Release: line)", 0)
+        'no version.json' = @("Release: v1.2.3`n", $null, "not required (#12's head aaaaaaa has no version.json)", 0)
+        'a version.json it can''t read' = @("Release: v1.2.3`n", 'fail:500', "not readable (couldn't read version.json at #12's head aaaaaaa: HTTP 500: Stand-in refused with 500)", 1)
+        'a version.json refused with a 404 that isn''t Not Found' = @("Release: v1.2.3`n", 'fail:404', "not readable (couldn't read version.json at #12's head aaaaaaa: HTTP 404: Stand-in refused with 404)", 1)
+        'a version.json that isn''t JSON' = @("Release: v1.2.3`n", 'not json', "not readable (version.json at #12's head aaaaaaa names no version)", 1)
+        'a version.json without a version' = @("Release: v1.2.3`n", '{ }', "not readable (version.json at #12's head aaaaaaa names no version)", 1)
+    }
+    foreach ($case in $releaseCases.Keys) {
+        $body, $held, $says, $code = $releaseCases[$case]
+        $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = @{ '12' = @{ head = $head; body = $body; reviews = @() } }
+        $s.headFiles = @{}; if ($null -ne $held) { $s.headFiles['version.json'] = $held }
+        Set-GateState $s
+        $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+        $state = $says -replace ' \(.*$'
+        Check "release line: $case is $state, exit $code" ($r.ExitCode -eq $code -and (Test-Line $r "${releasePart}: $says")) $r.Output
+    }
+    $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'release line: a pull request it can''t read is not readable, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "${releasePart}: not readable (couldn't read #12: HTTP 500: Stand-in refused with 500)")) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = @{ '12' = @{ head = 'a' * 39; body = "Release: v1.2.3`n"; reviews = @() } }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'release line: a head that isn''t a 40-digit hash is not readable, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "${releasePart}: not readable (#12's answer names no head commit)")) $r.Output
+    $s = New-GateState; $s.pulls = @{ '12' = @{ head = $head; body = "Release: v1.3.0`n"; reviews = @() } }; $s.headFiles = @{ 'version.json' = '{ "version": "1.2.4" }' }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'release line: a repository that releases nothing needs none, exit 0' ($r.ExitCode -eq 0 -and (Test-Line $r "${releasePart}: not required (AGENTS.md's Landing section says release: none)")) $r.Output
+    $r = Invoke-Gate @('-Landing')
+    Check 'release line: without -PullRequest the part isn''t there' ($r.ExitCode -eq 0 -and -not (Test-Line $r $releasePart)) $r.Output
 
     # 9. -KeepIssue: one open merge-gate issue while a part is missing, none otherwise.
     function Get-SavedState { Get-Content -Raw -LiteralPath (Join-Path $bin 'state.json') | ConvertFrom-Json -AsHashtable }
@@ -741,6 +794,16 @@ try {
     }
     $contextDefinitions = @($contextDefinitions)
     Check 'required contexts: Test-MergeGate.ps1 and Set-RepositoryBaseline.ps1 hold the same Get-RequiredContexts' ($null -ne $contextDefinitions[0] -and $null -ne $contextDefinitions[1] -and $contextDefinitions[0] -ceq $contextDefinitions[1]) (($contextFiles | Where-Object { $null -eq $contextDefinitions[[array]::IndexOf($contextFiles, $_)] }) -join ', ')
+    # The Release: patterns of a script's function, in order, without the options each starts with.
+    function Get-ReleasePattern([string]$File, [string]$Function) {
+        $parsed = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $File), [ref]$null, [ref]$null)
+        $found = $parsed.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $Function }, $true)
+        if (-not $found) { return }
+        $found.FindAll({ param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] -and $n.Value.Contains('^Release:') }, $true) | ForEach-Object { $_.Value -creplace '^\(\?[a-z]+\)' }
+    }
+    $releasePatterns = @(Get-ReleasePattern 'template/.template/Publish-Release.ps1' 'Get-PlannedRelease')
+    $gatePatterns = @(Get-ReleasePattern 'template/.template/Test-MergeGate.ps1' 'Add-ReleaseLinePart')
+    Check 'release line: Test-MergeGate.ps1 reads a line with a label and one without by the patterns Publish-Release.ps1 has' ($releasePatterns.Count -eq 2 -and $gatePatterns.Count -ge 2 -and $gatePatterns[0] -ceq $releasePatterns[0] -and $gatePatterns[1] -ceq $releasePatterns[1]) "Publish-Release.ps1: $($releasePatterns -join ' and '); Test-MergeGate.ps1: $($gatePatterns -join ' and ')"
     $sample = { param($Line) "# Sample`n`n## Landing`n`n$Line`n" }
     $mergeTexts = @(
         @{ Text = (& $sample '- merge: auto'); Want = 'auto' }
