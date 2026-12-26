@@ -52,6 +52,7 @@ _merged_files:
   - .vscode/settings.json
   - .vscode/extensions.json
   - .claude/settings.json
+  - .github/copilot/settings.json
   - .github/workflows/ci.yml
   - .github/workflows/copilot-setup-steps.yml
   - .github/actions/install-dotnet/action.yml

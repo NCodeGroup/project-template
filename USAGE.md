@@ -11,6 +11,7 @@ Every project made from the template is one of NCodeGroup's repositories on GitH
 - [Set Up Git and GitHub](#set-up-git-and-github)
 - [Set Up Claude Code](#set-up-claude-code)
 - [Set Up GitHub Copilot](#set-up-github-copilot)
+- [Agent Settings](#agent-settings)
 - [Check the Setup](#check-the-setup)
 - [Work on a Project](#work-on-a-project)
 - [Switch Between Claude and Copilot](#switch-between-claude-and-copilot)
@@ -137,6 +138,21 @@ Inside `copilot`, `/user` shows the account it uses, and `/user switch` changes 
 
 An organization's Copilot policy can turn off Copilot CLI, or individual models. When a model an agent names is off, VS Code runs the agent on the model selected in the picker.
 
+## Agent Settings
+
+A project made from the template ships the agent settings its commands rely on, and your PC keeps the rest ([ADR-0947](template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md) decision 8):
+
+| Setting | Where | Set by |
+|---|---|---|
+| `model`: the Sonnet model the installer's `-CliStageModel` names, so Copilot CLI starts on Sonnet without a `/model` step | `.github/copilot/settings.json` | The project |
+| `includeCoAuthoredBy`: `false`, so Copilot CLI adds no `Co-authored-by: Copilot` trailer | `.github/copilot/settings.json` | The project |
+| `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`: `4` in `env`, so the deepest stage, three levels below the session, starts its own subagents | `.claude/settings.json` | The project |
+| `subagents.maxDepth`: `4`, the same depth for Copilot CLI, which a repository's settings can't set | Copilot CLI's own user settings | Your PC |
+| `subagents.maxConcurrency`: as many subagents at once as your PC's memory holds | Copilot CLI's own user settings | Your PC |
+| `AGENT_HEAVY_WRAPPER`: the memory-capping wrapper ADR-0947 decision 7 puts before each build and test command, which exits 75 when your PC lacks the memory to start it | An environment variable | Your PC |
+| The model a session runs on outside a template project | VS Code's model picker, or `/model` in Copilot CLI | You |
+| `chat.agentHost.copilot.includeCoAuthoredBy`: `false`, so VS Code's agent host adds no Copilot trailer | Your VS Code user settings: an application setting, which no repository reaches | You |
+
 ## Check the Setup
 
 | Check | Expect |
@@ -171,11 +187,11 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 | Finish, once it has landed | `/finish-plan` | `/finish-plan` | `/finish-plan` |
 | Lost track of where a plan stands | `/continue-plan` | `/continue-plan` | `/continue-plan` |
 | Report the OpenSSF Scorecard gaps, verify the Best Practices answers and write the prompt that registers the project or updates them | `/best-practices` | `/best-practices` | `/best-practices` |
-| Take issues from plan to landing in one session | `/run-issues #42 #43`, or `/run-issues label:bug` | `/run-issues #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues #42 #43` |
-| Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues-all-in #42 #43` |
-| Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/address-feedback #42` |
-| Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-feedback #42` |
-| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-epic #12` |
+| Take issues from plan to landing in one session | `/run-issues #42 #43`, or `/run-issues label:bug` | `/run-issues #42 #43`, in a Local session | `copilot --allow-all`, then `/run-issues #42 #43` |
+| Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --allow-all`, then `/run-issues-all-in #42 #43` |
+| Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --allow-all`, then `/address-feedback #42` |
+| Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --allow-all`, then `/run-feedback #42` |
+| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --allow-all`, then `/run-epic #12` |
 
 - **Claude Code:** the planning commands run on Opus with high effort, whatever the session's model, and `/orchestrate-plan` hands each step to the Sonnet `plan-executor` subagent, checks it, and re-plans what comes back.
   - Each planning command creates a worktree for its plan, keeps `PLAN.md` there, untracked, and names the worktree in its reply.
@@ -190,7 +206,8 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
   - The Copilot agents execute on Claude Sonnet 5.5.
   - The Hybrid agents execute on the shack PC's local model.
   - Each command also appears as a Copilot CLI skill, so it's listed twice; either runs it.
-- **Copilot CLI:** `/orchestrate-plan` hands each step to the `plan-executor` agent and each re-plan to the `planning-stage` agent on Opus, so select Sonnet with `/model` before you run it. A planning command creates the worktree the same way and names it; continue with `/orchestrate-plan <name>` from the main checkout, or start `copilot` in the worktree's folder and run `/orchestrate-plan`.
+- **Copilot CLI:** `/orchestrate-plan` hands each step to the `plan-executor` agent and each re-plan to the `planning-stage` agent on Opus. A planning command creates the worktree the same way and names it; continue with `/orchestrate-plan <name>` from the main checkout, or start `copilot` in the worktree's folder and run `/orchestrate-plan`.
+  - A template project's `.github/copilot/settings.json` starts `copilot` on Sonnet. Elsewhere, select Sonnet with `/model` before you run `/orchestrate-plan`.
 
 ### Plan an Issue
 

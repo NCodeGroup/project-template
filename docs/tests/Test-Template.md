@@ -78,7 +78,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
-- Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
+- Generated workflow files, under `template/` and at the repository root, `.github/copilot/settings.json` among them, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
 - The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
   - **For:** Always
@@ -89,9 +89,13 @@ Each section's checks are in name order: add a check at its place in that order,
 
 ## Every Render
 
+- `.claude/settings.json` sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` to the string `4` in its `env`, and `.claude/agents/plan-executor.md` names the `sonnet` alias
+  - **For:** Every render with `claude` in `workflow_tools`, and, for the setting, this repository
 - `.claude/settings.json` turns Claude Code's auto memory off, with `autoMemoryEnabled` set to the Boolean `false`
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `.copier-answers.yml` and `.template-version` record the version
+  - **For:** Every render
+- `.github/copilot/settings.json` names the model `workflow/Install-HybridWorkflow.ps1`'s `-CliStageModel` defaults to, and sets `includeCoAuthoredBy` to the Boolean `false`
   - **For:** Every render
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:

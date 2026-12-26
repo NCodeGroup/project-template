@@ -64,6 +64,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The installer stops, naming `git check-ignore` and its exit code, when that command fails in a Git working tree, such as on an index Git can't read
   - **For:** Always
+- The installer writes `.github/copilot/settings.json` in a repository, in LF line endings, with `-CliStageModel` as its `model` and `includeCoAuthoredBy` set to `false`, keeps every other setting an existing file holds, and stops, naming the file, on one that isn't valid JSON
+  - **For:** Always
 - The installer writes `check-default-branch.mjs` beside each `Get-PlanState.ps1` it writes, from `workflow/check-default-branch.mjs`, and fills `{{CHECK_SCRIPT}}` with that copy's path in each tool's copy; `Get-HybridPromptText` takes another path through `-CheckScript`, and the copies in `template/.template/` and `.template/` match the source
   - Its `-User` run, in a child `pwsh` whose `HOME` and `USERPROFILE` name a temporary home, writes every file in that home, the check beside `Get-PlanState.ps1` in `.claude/` and `.copilot/`, and commands that run `node "$HOME/.claude/check-default-branch.mjs"` or the `.copilot` one
   - **For:** Always
@@ -235,7 +237,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - every executor keeps a done step's title whole
   - **For:** Always
-- Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
+- Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5, the Claude Code one through the `sonnet` alias
   - **For:** Always
 - Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)
   - **For:** Always
