@@ -736,8 +736,9 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
     @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
 
 # The gh stand-in's issue list answers the open issues of issues.json in fixture/app that carry every --label it names,
-# newest first, up to --limit, with the fields --json names, and fails a search word it can't apply; its commit pulls
-# route answers the pull requests of prs.json whose merge commit is the commit, or none.
+# newest first, up to --limit, with the fields --json names, and whose title or body holds each word of --search, and
+# fails a search qualifier it can't apply; its commit pulls route answers the pull requests of prs.json whose merge
+# commit is the commit, or none.
 Write-Text $ghIssues ('{"1":{"number":1,"title":"One","body":"B1","state":"OPEN","labels":[{"name":"feedback"}]},' +
     '"2":{"number":2,"title":"Two","state":"OPEN","labels":[{"name":"feedback"},{"name":"docs"}]},' +
     '"3":{"number":3,"title":"Three","state":"CLOSED","labels":[{"name":"feedback"}]},' +
@@ -746,7 +747,9 @@ Write-Text $ghIssues ('{"1":{"number":1,"title":"One","body":"B1","state":"OPEN"
 $ghListed = @(Invoke-GhJson @('issue', 'list', '--state', 'open', '--limit', '21', '--label', 'feedback', '--search', 'sort:updated-desc', '--json', 'number,title,labels'))
 $ghBoth = @(Invoke-GhJson @('issue', 'list', '--label', 'feedback', '--label', 'docs', '--json', 'number'))
 $ghLimited = @(Invoke-GhJson @('issue', 'list', '--limit', '1', '--json', 'number'))
-$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') issue list --search 'flaky sort:updated-desc' --json number 2>&1
+$ghWords = @(Invoke-GhJson @('issue', 'list', '--search', 'b1 ONE sort:updated-desc', '--json', 'number'))
+$ghNoWords = @(Invoke-GhJson @('issue', 'list', '--search', 'one flaky', '--json', 'number'))
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') issue list --search 'no:label sort:updated-desc' --json number 2>&1
 $ghWordsCode = $LASTEXITCODE
 $ghListLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
 $shaM = 'c' * 40
@@ -755,10 +758,11 @@ $ghMerged = @(Invoke-GhJson @('api', "repos/fixture/app/commits/$($shaM.Substrin
 $ghNoneOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api "repos/fixture/app/commits/$shaA/pulls" 2>$null | ForEach-Object { "$_" })
 $ghNoneCode = $LASTEXITCODE
 Remove-Item -LiteralPath (Join-Path $ghBin 'host/prs.json')
-Check 'gh: issue list answers the open issues with every label it names, newest first, up to its limit, and refuses a search word; a commit''s pulls are the ones merged as it' (
+Check 'gh: issue list answers the open issues with every label it names, newest first, up to its limit, or whose title or body holds every search word, and refuses a search qualifier; a commit''s pulls are the ones merged as it' (
     ($ghListed.number -join ',') -eq '2,1' -and $ghListed[0].title -eq 'Two' -and "$($ghListed[1].labels.name)" -eq 'feedback' -and
     -not $ghListed[0].PSObject.Properties['body'] -and ($ghBoth.number -join ',') -eq '2' -and ($ghLimited.number -join ',') -eq '4' -and
-    $ghWordsCode -eq 1 -and $ghListLog -match '(?m)^UNSUPPORTED issue list .*flaky' -and
+    ($ghWords.number -join ',') -eq '1' -and $ghNoWords.Count -eq 0 -and
+    $ghWordsCode -eq 1 -and $ghListLog -match '(?m)^UNSUPPORTED issue list .*no:label' -and
     $ghMerged.Count -eq 1 -and $ghMerged[0].number -eq 9 -and $null -ne $ghMerged[0].merged_at -and
     $ghNoneCode -eq 0 -and (($ghNoneOut -join '') -replace '\s', '') -eq '[]') "$($ghListed | ConvertTo-Json -Compress -Depth 4) | $($ghMerged | ConvertTo-Json -Compress -Depth 4) | $ghWordsCode $ghNoneCode $($ghNoneOut -join ' ')"
 
@@ -769,7 +773,7 @@ $ghFiveText = Get-Content -Raw -LiteralPath $ghIssues
 $ghShort = @(Invoke-GhJson @('issue', 'list', '-s', 'open', '-R', 'fixture/app', '-l', 'feedback', '-L', '1', '-S', 'sort:updated-desc', '--json', 'number'))
 $ghJoined = @(Invoke-GhJson @('issue', 'list', '-sopen', '--state=open', '--label=docs', '-L5', '--json', 'number'))
 $ghRefusals = @(
-    @('--state', 'closed'), @('--state=all'), @('-s', 'closed'), @('-sclosed'), @('-S', 'flaky'), @('--repo', 'other/repo'), @('-R', 'other/repo'),
+    @('--state', 'closed'), @('--state=all'), @('-s', 'closed'), @('-sclosed'), @('-S', 'no:label'), @('-S', 'one OR two'), @('--search=-one'), @('--repo', 'other/repo'), @('-R', 'other/repo'),
     @('--assignee', 'x'), @('-a', 'x'), @('--author', 'x'), @('-A', 'x'), @('--milestone', 'x'), @('-m', 'x'), @('--mention', 'x'), @('--app', 'x'),
     @('--limit', '0'), @('-L', 'x'), @('--limit', "1$([char]0x663)")
 )
