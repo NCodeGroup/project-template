@@ -26,6 +26,7 @@
     from the template renders its own .template-version from .copier-answers.yml.
 
     The installer also writes Get-PlanState.ps1, which /ship-plan, /continue-plan and /finish-plan run, and check-default-branch.mjs, which Stop the Line runs, to .template\ (-Repo), or to ~\.claude\ and ~\.copilot\ (-User).
+    It writes watch-pull-requests.mjs, which Watch the Pull Request runs, beside each check-default-branch.mjs.
 
     Claude Code commands, VS Code prompts and Copilot CLI skills of templates with a "worktree" field all start with that tool's section that puts the plan in a git worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session into it (join), or removes it once the work is pushed (finish): templates\_claude-worktree-*.md for Claude Code, templates\_copilot-worktree-*.md for Copilot.
 
@@ -227,6 +228,8 @@ foreach ($d in $dest) {
     foreach ($file in $stateFiles) { Write-Generated $file ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Get-PlanState.ps1'))) }
     # Stop the Line runs check-default-branch.mjs from the folder that holds Get-PlanState.ps1.
     foreach ($file in $stateFiles) { Write-Generated (Join-Path (Split-Path -Parent $file) 'check-default-branch.mjs') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check-default-branch.mjs'))) }
+    # Watch the Pull Request runs watch-pull-requests.mjs from the same folder.
+    foreach ($file in $stateFiles) { Write-Generated (Join-Path (Split-Path -Parent $file) 'watch-pull-requests.mjs') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'watch-pull-requests.mjs'))) }
     if ($version) {
         $versionFiles = @(
             if ('VSCode' -in $Target -or 'CopilotCli' -in $Target) { $d.CopilotVersionFile }

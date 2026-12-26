@@ -229,7 +229,7 @@ Check 'workflow: a session''s push branch: ship-plan, run-issues and address-fee
 # The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial, read with its part token lines dropped, as every render but a Copilot skill drops them.
 $sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in'; '_run-epic-body' = 'run-epic' }
 $m = @(foreach ($bodyName in $sharedBodies.Keys) {
-        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1').Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
+        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1').Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs').Replace('{{WATCH_SCRIPT}}', '.template/watch-pull-requests.mjs')
         $bodyCommand = $sharedBodies[$bodyName]
         $bodyFiles = foreach ($bodyTree in 'template\', '') { "$bodyTree.claude\commands\$bodyCommand.md"; "$bodyTree.github\prompts\$bodyCommand.prompt.md"; "$bodyTree.github\skills\$bodyCommand\SKILL.md" }
         Get-MissingText $bodyFiles $bodyText | ForEach-Object { ($_ -split ': ', 2)[0] + ": the text of $bodyName.md is missing" }
@@ -422,6 +422,11 @@ $m = @(foreach ($p in 'template\.template\check-default-branch.mjs', '.template\
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\check-default-branch.mjs'))) { $p }
 })
 Check 'workflow: the generated check-default-branch.mjs copies match workflow/check-default-branch.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
+$m = @(foreach ($p in 'template\.template\watch-pull-requests.mjs', '.template\watch-pull-requests.mjs') {
+    $full = Join-Path $repoRoot $p
+    if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\watch-pull-requests.mjs'))) { $p }
+})
+Check 'workflow: the generated watch-pull-requests.mjs copies match workflow/watch-pull-requests.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
 $testHunk = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-HunkApplied' }, $true) | Select-Object -First 1
 $results = if ($testHunk) {
     & {
@@ -1084,6 +1089,9 @@ Check 'workflow: installer writes both variants for every tool' ($installed -mat
 # The installer writes check-default-branch.mjs, which Stop the Line runs, beside the Get-PlanState.ps1 it writes.
 $installedCheck = Join-Path $both '.template\check-default-branch.mjs'
 Check 'workflow: the installer writes check-default-branch.mjs beside Get-PlanState.ps1, from workflow/check-default-branch.mjs' ((Test-Path -LiteralPath $installedCheck) -and (Read-GeneratedText $installedCheck) -ceq (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) $installedCheck
+# The installer writes watch-pull-requests.mjs, which Watch the Pull Request runs, beside the check it writes.
+$installedWatch = Join-Path $both '.template\watch-pull-requests.mjs'
+Check 'workflow: the installer writes watch-pull-requests.mjs beside check-default-branch.mjs, from workflow/watch-pull-requests.mjs' ((Test-Path -LiteralPath $installedWatch) -and (Read-GeneratedText $installedWatch) -ceq (Read-GeneratedText (Join-Path $workflow 'watch-pull-requests.mjs'))) $installedWatch
 # The installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, in each tool's copy; a
 # copy of workflow/ renders a fixture command, and Get-HybridPromptText takes another path through -CheckScript.
 $checkRoot = Join-Path $Work 'check-script'
@@ -2759,16 +2767,32 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('and only in a run th
 Check 'workflow: a filter run exempts a Take step only in a run run-epic''s Ready action follows' (-not $m) ($m -join '; ')
 
 # The runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order.
-$watchText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_pr-watch.md')).Body).Trim()
+$watchText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_pr-watch.md')).Body).Trim().Replace('{{WATCH_SCRIPT}}', '.template/watch-pull-requests.mjs')
 $watchFiles = $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles
 $m = @(Get-MissingText $watchFiles ('## Watch the Pull Request', $watchText))
 $m += @(foreach ($p in $watchFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('Start-Sleep -Seconds 300')) { "${p}: still sleeps a fixed five minutes" } })
-$m += @(foreach ($t in 'subscribe_pr_activity', 'up to 300', 'code-scanning/alerts?ref=refs/pull/<number>/merge', 'secret-scanning/alerts?state=open', 'Dependabot alerts describe the default branch') { if (-not $watchText.Contains($t)) { "workflow\templates\_pr-watch.md: missing $t" } })
+$m += @(foreach ($t in 'subscribe_pr_activity', 'up to 300', 'up to 240, so each check lands within a five-minute prompt cache', '`state=failed` means a read failed', 'code-scanning/alerts?ref=refs/pull/<number>/merge', 'secret-scanning/alerts?state=open', 'Dependabot alerts describe the default branch') { if (-not $watchText.Contains($t)) { "workflow\templates\_pr-watch.md: missing $t" } })
 Check 'workflow: the runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order' (-not $m) ($m -join '; ')
+# Between checks the runs wait on the watcher Get-HybridPromptText puts beside the check, and poll in model turns
+# only without it.
+$m = @(Get-MissingText $watchFiles 'node ".template/watch-pull-requests.mjs" --until <until> <number>@<since>')
+$homeWatch = Get-HybridPromptText -Name 'run-feedback' -Placeholder 'x' -CheckScript '$HOME/.claude/check-default-branch.mjs'
+$m += @(if (-not $homeWatch.Contains('node "$HOME/.claude/watch-pull-requests.mjs" --until <until> <number>@<since>')) { 'Get-HybridPromptText -CheckScript: no watcher beside the check' })
+Check 'workflow: the runs wait between checks on the watcher Get-HybridPromptText puts beside the check, and poll in model turns at most 240 seconds apart only without it' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives between checks, sleeping as this command''s other checks do')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives a session that waits in model turns, up to 240 seconds')
 $m += @(if ((Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Contains('every five minutes')) { 'workflow\templates\_stop-the-line.md: still checks every five minutes' })
 Check 'workflow: Stop the Line checks a merge commit''s runs on the wait Watch the Pull Request gives' (-not $m) ($m -join '; ')
+# Each tool's copy waits on the watcher in its tool's way, and no generated command sleeps past 240 seconds
+# between model-turn checks.
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'Between passes, run the watcher that Watch the Pull Request below gives')
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'between checks, run the watcher that section gives')
+$m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) 'Where a command you follow waits between checks on its watcher, run the watcher')
+$m += @(Get-MissingText ($copilotFeedbackFiles + $copilotRunFiles + $copilotEpicRunFiles) 'in the background, in the shell tool''s asynchronous mode')
+$m += @(Get-MissingText $shipFiles 'can neither run `run-feedback`''s watcher in the background nor run `Start-Sleep`')
+$sleepFiles = @(foreach ($tree in 'template', '.') { foreach ($dir in '.claude/commands', '.github/prompts', '.github/skills') { Get-ChildItem -LiteralPath (Join-Path $repoRoot "$tree/$dir") -Recurse -File -Filter *.md } })
+$m += @(foreach ($f in $sleepFiles) { $t = Get-Content -Raw -LiteralPath $f.FullName; foreach ($x in 'double it, up to 300', 'or 300 when', 'Start-Sleep -Seconds 300') { if ($t.Contains($x)) { "$($f.FullName): still has $x" } } })
+Check 'workflow: each tool''s copy of run-issues, run-feedback, run-epic and ship-plan waits on the watcher in its tool''s way, and no generated command sleeps past 240 seconds between model-turn checks' (-not $m) ($m -join '; ')
 
 # run-issues runs its entries in flight side by side through _side-by-side.md, and no Copilot copy names a Claude Code worktree tool.
 $sideText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_side-by-side.md')).Body).Trim()
@@ -2790,9 +2814,9 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('Then keep watching t
 $m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('every five minutes')) { "${p}: still checks every five minutes" } })
 Check 'workflow: run-issues-all-in watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under run-epic' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('each pass counting as one check of every open pull request of the epic''s stories', 'sleeping between passes as `run-feedback`''s Watch the Pull Request says for its checks'))
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('each pass counting as one check of every open pull request of the epic''s stories', 'waiting between passes as `run-feedback`''s Watch the Pull Request says for its checks, on its watcher'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = (Read-GeneratedText (Join-Path $repoRoot $p)); foreach ($x in 'five minutes first', 'Seconds 300') { if ($t.Contains($x)) { "${p}: still has $x" } } })
-Check 'workflow: run-epic sleeps between autopilot passes on the wait run-feedback''s Watch the Pull Request gives' (-not $m) ($m -join '; ')
+Check 'workflow: run-epic waits between autopilot passes on the watcher, or on the wait run-feedback''s Watch the Pull Request gives where it can''t run' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('and a `parallel:<n>` word, which sets `<limit>`', 'no story ahead of it in its repository is Ready', 'take the Ready and In progress actions of different stories side by side'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = (Read-GeneratedText (Join-Path $repoRoot $p)); foreach ($x in 'limit of two', 'Waiting or Ready') { if ($t.Contains($x)) { "${p}: still has $x" } } })
@@ -2813,10 +2837,10 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilot
 $m += @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('A read that fails with `(HTTP 404)`, or with `(HTTP 403)`')) { "${p}: still reads every HTTP 404 as no alerts" } })
 Check 'workflow: Watch the Pull Request reads a code scanning HTTP 404 as no alerts only when the same read without the pull request''s ref fails with HTTP 404 too' (-not $m) ($m -join '; ')
 
-# run-epic on autopilot keeps each open pull request's wait between passes for the sleep alone, and sleeps the shortest, or 300 seconds when no story has an open pull request.
-$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Between passes the run keeps the mode and, for the sleep alone, each open pull request''s `<wait>` and the fields its last check read', 'where `<wait>` is the shortest of the waits of the epic''s stories'' open pull requests, when the first of their checks is due', 'or 300 when no story of the epic has an open pull request'))
+# run-epic on autopilot keeps each open pull request's wait between passes for the sleep alone, and sleeps the shortest, or 240 seconds when no story has an open pull request.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Between passes the run keeps the mode and, for the sleep alone, each open pull request''s `<wait>` and the fields its last check read', 'where `<wait>` is the shortest of the waits of the epic''s stories'' open pull requests, when the first of their checks is due', 'or 240 when no story of the epic has an open pull request'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('The run keeps nothing between passes but the mode')) { "${p}: still keeps nothing between passes but the mode" } })
-Check 'workflow: run-epic on autopilot keeps each open pull request''s wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request' (-not $m) ($m -join '; ')
+Check 'workflow: run-epic on autopilot keeps each open pull request''s wait between passes and sleeps the shortest, or 240 seconds when no story has an open pull request' (-not $m) ($m -join '; ')
 
 # run-issues and run-feedback merge the default branch in through ship-plan's The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name, and the step's re-plan resolves them.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('--jq .mergeable_state` prints `dirty` and its `conflicts` line is `unknown`', 'saying in the comment that the default branch was merged in to resolve the conflict GitHub reported', 'and `orchestrate-plan` hands it to its re-plan, which resolves them as `ship-plan`''s The Merge Step says'))

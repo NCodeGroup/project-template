@@ -66,6 +66,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The installer writes `check-default-branch.mjs` beside each `Get-PlanState.ps1` it writes, from `workflow/check-default-branch.mjs`, and fills `{{CHECK_SCRIPT}}` with that copy's path in each tool's copy; `Get-HybridPromptText` takes another path through `-CheckScript`, and the copies in `template/.template/` and `.template/` match the source
   - Its `-User` run, in a child `pwsh` whose `HOME` and `USERPROFILE` name a temporary home, writes every file in that home, the check beside `Get-PlanState.ps1` in `.claude/` and `.copilot/`, and commands that run `node "$HOME/.claude/check-default-branch.mjs"` or the `.copilot` one
+  - It writes `watch-pull-requests.mjs` beside each `check-default-branch.mjs`, from its source, fills `{{WATCH_SCRIPT}}` with that copy's path, and the copies in `template/.template/` and `.template/` match the source
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
@@ -495,11 +496,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-epic` names in its report each follow-up that a merged story's `ship-plan` filed, and where it went
   - **For:** Always
-- `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
+- `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 240 seconds when no story has an open pull request
   - **For:** Always
 - `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
   - **For:** Always
-- `run-epic` sleeps between autopilot passes on that wait, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
+- `run-epic` waits between autopilot passes on the watcher, or on that wait where it can't run, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
   - **For:** Always
 - `run-epic` waits on nuget.org only for a release that has a `.nupkg` asset, and its Claude Code copies give a worker `repo:` words for the other repositories its story needs, which the worker attaches before its action
   - **For:** Always
@@ -578,6 +579,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
   - **For:** Always
 - `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
+  - Between checks they wait on `.template/watch-pull-requests.mjs`, the watcher `Get-HybridPromptText` puts beside the check, and poll in model turns only without it
+  - Each tool's copy of `run-issues`, `run-feedback`, `run-epic` and `ship-plan` runs the watcher in its tool's way, and no generated command sleeps past 240 seconds between model-turn checks
   - **For:** Always
 - `run-issues` and `run-feedback`, under `merge=auto`, judge a `blocker` or `should-fix` finding once more when the bot's review keeps it after a `not changed` reply, then fix it or post one notice with both reasons and leave the pull request to a person, with no recommendation and no further review (ADR-0937)
   - **For:** Always
