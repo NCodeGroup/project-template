@@ -317,6 +317,13 @@ $m = @(Get-MissingText $shipFiles ('gh pr create --base <default> --head <branch
 # The REST-forms rule's text is left out of the search: it gives each command's REST form, not a command ship-plan runs.
 $m += @(foreach ($p in $shipFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Replace((Read-HybridTemplateFile (Join-Path $workflow 'templates\_github-rest.md')).Body.Trim(), '') -match '--(title|search) ["'']') { "${p}: a title or search in quotes" } })
 Check 'workflow: ship-plan passes titles from a file, never in the command line' (-not $m) ($m -join '; ')
+# A title can quote a command in backticks, or $(...), so each command that files an issue takes its title from a
+# file. The REST-forms rule is left out: it gives each command's REST form with a placeholder.
+$m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $workflow 'templates') -File -Filter '*.md') {
+        if ($file.Name -ceq '_github-rest.md') { continue }
+        foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName), 'gh issue create [^`]*--title (?!\(Get-Content -Raw <title file>\)\.Trim\(\))[^`]*')) { "$($file.Name): $($match.Value)" }
+    })
+Check 'workflow: every command that files an issue passes its title from a file' (-not $m) ($m -join '; ')
 # Adopt-Project.ps1 is in the template's repository only, so a project's files name it as the template's.
 $m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template') -Recurse -File -Force) {
         foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName), "(?<!template's ``?)Adopt-Project\.ps1")) { "$($file.FullName.Substring($repoRoot.Length + 1)) at $($match.Index)" }
