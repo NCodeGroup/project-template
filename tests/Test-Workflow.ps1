@@ -2779,9 +2779,18 @@ $homeWatch = Get-HybridPromptText -Name 'run-feedback' -Placeholder 'x' -CheckSc
 $m += @(if (-not $homeWatch.Contains('node "$HOME/.claude/watch-pull-requests.mjs" --until <until> <number>@<since>')) { 'Get-HybridPromptText -CheckScript: no watcher beside the check' })
 Check 'workflow: the runs wait between checks on the watcher Get-HybridPromptText puts beside the check, and poll in model turns at most 240 seconds apart only without it' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives between checks, sleeping as this command''s other checks do')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives a session that waits in model turns, up to 240 seconds')
 $m += @(if ((Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Contains('every five minutes')) { 'workflow\templates\_stop-the-line.md: still checks every five minutes' })
 Check 'workflow: Stop the Line checks a merge commit''s runs on the wait Watch the Pull Request gives' (-not $m) ($m -join '; ')
+# Each tool's copy waits on the watcher in its tool's way, and no generated command sleeps past 240 seconds between model-turn checks.
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'Between passes, run the watcher that Watch the Pull Request below gives')
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'between checks, run the watcher that section gives')
+$m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) 'Where a command you follow waits between checks on its watcher, run the watcher')
+$m += @(Get-MissingText ($copilotFeedbackFiles + $copilotRunFiles + $copilotEpicRunFiles) 'in the background, in the shell tool''s asynchronous mode')
+$m += @(Get-MissingText $shipFiles 'can neither run `run-feedback`''s watcher in the background nor run `Start-Sleep`')
+$sleepFiles = @(foreach ($tree in 'template', '.') { foreach ($dir in '.claude/commands', '.github/prompts', '.github/skills') { Get-ChildItem -LiteralPath (Join-Path $repoRoot "$tree/$dir") -Recurse -File -Filter *.md } })
+$m += @(foreach ($f in $sleepFiles) { $t = Get-Content -Raw -LiteralPath $f.FullName; foreach ($x in 'double it, up to 300', 'or 300 when', 'Start-Sleep -Seconds 300') { if ($t.Contains($x)) { "$($f.FullName): still has $x" } } })
+Check 'workflow: each tool''s copy of run-issues, run-feedback, run-epic and ship-plan waits on the watcher in its tool''s way, and no generated command sleeps past 240 seconds between model-turn checks' (-not $m) ($m -join '; ')
 
 # run-issues runs its entries in flight side by side through _side-by-side.md, and no Copilot copy names a Claude Code worktree tool.
 $sideText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_side-by-side.md')).Body).Trim()
