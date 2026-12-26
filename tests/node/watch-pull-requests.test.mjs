@@ -1,0 +1,154 @@
+// Tests workflow/watch-pull-requests.mjs with stand-ins for gh, the clock and the sleep, and runs the script itself.
+// tests/Test-Template.ps1 runs it: node --test tests/node/watch-pull-requests.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { CallError, EXIT_CODES, formatReport, parseArgs, readPull, USAGE, watch } from '../../workflow/watch-pull-requests.mjs';
+
+const script = fileURLToPath(new URL('../../workflow/watch-pull-requests.mjs', import.meta.url));
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const SINCE = '2026-12-26T12:00:00Z';
+const BEFORE = '2026-12-26T11:59:59Z';
+const AFTER = '2026-12-26T12:00:01Z';
+const base = 'repos/{owner}/{repo}';
+const paged = (path) => (page) => `api ${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`;
+const calls = {
+  pull: `api ${base}/pulls/7`, reviews: paged(`${base}/pulls/7/reviews`), issueComments: paged(`${base}/issues/7/comments?since=${SINCE}`),
+  reviewComments: paged(`${base}/pulls/7/comments?since=${SINCE}`), runs: paged(`${base}/commits/${SHA}/check-runs`),
+};
+
+// A stand-in for gh: the arguments, joined by spaces, name the answer; an Error or a missing answer fails the call.
+function standIn(answers) {
+  const gh = (args) => {
+    const key = args.join(' ');
+    gh.log.push(key);
+    const answer = answers[key];
+    if (answer === undefined || answer instanceof Error) throw new CallError(`gh ${key}`, answer?.message ?? 'no answer');
+    return answer;
+  };
+  gh.log = [];
+  return gh;
+}
+
+// The answers for a read of pull request 7 with nothing new; over replaces any.
+function answers({ pull = {}, reviews = [], issueComments = [], reviewComments = [], runs = [], eol = '\n', over = {} } = {}) {
+  const json = (value) => JSON.stringify(value, null, 1).replaceAll('\n', eol);
+  return {
+    [calls.pull]: json({ state: 'open', merged: false, mergeable_state: 'clean', updated_at: AFTER, head: { sha: SHA }, ...pull }),
+    [calls.reviews(1)]: json(reviews), [calls.issueComments(1)]: json(issueComments), [calls.reviewComments(1)]: json(reviewComments),
+    [calls.runs(1)]: json({ total_count: runs.length, check_runs: runs }), ...over,
+  };
+}
+const pull7 = { name: '7', repo: '{owner}/{repo}', number: 7, since: Date.parse(SINCE) };
+const read = (given) => readPull(pull7, standIn(answers(given)));
+const comment = (updated, body = 'Please rename it.') => ({ updated_at: updated, body });
+const done = (completed) => ({ status: 'completed', completed_at: completed });
+
+test('parseArgs takes --until and each pull request, by number or as owner/repo#number, and refuses anything else', () => {
+  assert.deepEqual(parseArgs(['--until', AFTER, `7@${SINCE}`, `o-1/r.x_y#12@${BEFORE}`]), {
+    until: Date.parse(AFTER), pulls: [pull7, { name: 'o-1/r.x_y#12', repo: 'o-1/r.x_y', number: 12, since: Date.parse(BEFORE) }],
+  });
+  for (const bad of ['7', `0@${SINCE}`, '7@2026-12-26T12:00:00.123Z', `-o/r#7@${SINCE}`, `o/-r#7@${SINCE}`, `o/..#7@${SINCE}`,
+    `o/.#7@${SINCE}`, `o/r/x#7@${SINCE}`, `o#7@${SINCE}`]) {
+    assert.equal(parseArgs(['--until', AFTER, bad]), null, bad);
+  }
+  for (const argv of [[], ['--until', AFTER], ['--until', '2026-12-26 12:00:00', `7@${SINCE}`], ['--since', AFTER, `7@${SINCE}`]]) {
+    assert.equal(parseArgs(argv), null, argv.join(' '));
+  }
+});
+
+test('a read with nothing at or after the time it was checked has no event, and reads every list once', () => {
+  const gh = standIn(answers({ reviews: [{ submitted_at: BEFORE, body: 'Fine.' }, { submitted_at: null, body: '' }],
+    issueComments: [comment(BEFORE)], runs: [done(BEFORE)] }));
+  assert.deepEqual(readPull(pull7, gh), { events: [], pending: false, key: `${SHA} ${AFTER} clean` });
+  assert.deepEqual(gh.log, [calls.pull, calls.reviews(1), calls.issueComments(1), calls.reviewComments(1), calls.runs(1)]);
+});
+
+test('each kind of event is found, in the order the events list gives them', () => {
+  assert.deepEqual(read({ reviews: [{ submitted_at: SINCE, body: '' }] }).events, ['review']);
+  assert.deepEqual(read({ issueComments: [comment(AFTER)] }).events, ['comment']);
+  assert.deepEqual(read({ reviewComments: [comment(AFTER)] }).events, ['comment']);
+  assert.deepEqual(read({ runs: [done(AFTER)] }).events, ['check']);
+  assert.deepEqual(read({ pull: { mergeable_state: 'dirty' } }).events, ['conflict']);
+  assert.deepEqual(read({ pull: { mergeable_state: 'behind' }, issueComments: [comment(AFTER)] }).events, ['comment', 'behind']);
+  assert.deepEqual(read({ pull: { state: 'closed', merged: true } }).events, ['merged']);
+  assert.deepEqual(read({ pull: { state: 'closed' } }).events, ['closed']);
+});
+
+test('a review or comment whose body starts with Autopilot: or / is no event, and a queued check run is pending', () => {
+  const result = read({ reviews: [{ submitted_at: AFTER, body: 'Autopilot: fixed in abc.' }], issueComments: [comment(AFTER, '/review')],
+    reviewComments: [comment(AFTER, '  Autopilot: not changed')], runs: [{ status: 'queued', completed_at: null }] });
+  assert.deepEqual(result, { events: [], pending: true, key: `${SHA} ${AFTER} clean` });
+});
+
+test('each paged read takes a second page when the first holds 100, and finds an event there', () => {
+  const full = (item) => Array.from({ length: 100 }, () => item);
+  for (const [event, at, old, last] of [['review', calls.reviews, { submitted_at: BEFORE, body: '' }, { submitted_at: AFTER, body: '' }],
+    ['comment', calls.issueComments, comment(BEFORE), comment(AFTER)], ['comment', calls.reviewComments, comment(BEFORE), comment(AFTER)]]) {
+    const over = { [at(1)]: JSON.stringify(full(old)), [at(2)]: JSON.stringify([last]) };
+    assert.deepEqual(readPull(pull7, standIn(answers({ over }))).events, [event]);
+  }
+  const runs = (list) => JSON.stringify({ total_count: 101, check_runs: list });
+  const over = { [calls.runs(1)]: runs(full(done(BEFORE))), [calls.runs(2)]: runs([done(AFTER)]) };
+  assert.deepEqual(readPull(pull7, standIn(answers({ over }))).events, ['check']);
+});
+
+test('answers with CRLF line endings read as answers with LF', () => {
+  assert.deepEqual(read({ eol: '\r\n', issueComments: [comment(AFTER)] }).events, ['comment']);
+});
+
+test('a read that fails, or answers something that is not the list or pull request it reads, is a failed call', () => {
+  for (const over of [{ [calls.pull]: new Error('HTTP 502') }, { [calls.pull]: 'not json' }, { [calls.runs(1)]: '[]' },
+    { [calls.reviews(1)]: JSON.stringify([{ body: 1 }]) }, { [calls.pull]: JSON.stringify({ state: 'open' }) }]) {
+    assert.throws(() => readPull(pull7, standIn(answers({ over }))), CallError);
+  }
+});
+
+// Watches pull request 7 with a clock the sleep moves on; each read takes the next of reads, and returns the result
+// and each sleep in seconds.
+async function watchWith(reads, until = 3600) {
+  let clock = 0;
+  const sleeps = [];
+  const read = () => {
+    const next = reads.shift() ?? { events: [], pending: false, key: 'k' };
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  const sleep = async (seconds) => { sleeps.push(seconds); clock += seconds * 1000; };
+  return { result: await watch({ until: until * 1000, pulls: [pull7] }, { read, sleep, now: () => clock }), sleeps };
+}
+const quiet = (key, pending = false) => ({ events: [], pending, key });
+
+test('the watch waits 60 seconds, doubles up to 300 while nothing moves, and ends at the limit with every pull request none', async () => {
+  const { result, sleeps } = await watchWith([], 1500);
+  assert.deepEqual(sleeps, [60, 120, 240, 300, 300, 300, 180]);
+  assert.equal(formatReport(result), 'state=limit\npull=7\tnone\n');
+});
+
+test('the watch drops back to 60 when the key changes or a check run is pending', async () => {
+  const { sleeps } = await watchWith([quiet('a'), quiet('a'), quiet('b'), quiet('b', true), quiet('b')], 600);
+  assert.deepEqual(sleeps, [60, 120, 240, 60, 60, 60]);
+});
+
+test('the watch ends at the first read with an event and prints each pull request\'s events', async () => {
+  const { result, sleeps } = await watchWith([quiet('k'), { events: ['comment', 'check'], pending: false, key: 'k' }]);
+  assert.deepEqual(sleeps, [60, 120]);
+  assert.equal(formatReport(result), 'state=events\npull=7\tcomment,check\n');
+});
+
+test('a failed read ends the watch as failed, never as nothing new, and names the call', async () => {
+  const { result } = await watchWith([new CallError('gh api repos/{owner}/{repo}/pulls/7', 'HTTP 502\tBad gateway')]);
+  assert.equal(formatReport(result), 'state=failed\npull=7\tfailed\nerror=gh api repos/{owner}/{repo}/pulls/7\t"HTTP 502\\tBad gateway"\n');
+  assert.equal(EXIT_CODES[result.state], 21);
+});
+
+test('the script exits 20 with state=limit once the wait limit has passed, and 2 with the usage on a bad argument', () => {
+  const run = (args) => spawnSync(process.execPath, [script, ...args], { cwd: tmpdir(), encoding: 'utf8', timeout: 30_000 });
+  const limit = run(['--until', BEFORE, `7@${SINCE}`, `o/r#8@${SINCE}`]);
+  assert.equal(limit.status, 20, limit.stderr);
+  assert.equal(limit.stdout, 'state=limit\npull=7\tnone\npull=o/r#8\tnone\n');
+  const usage = run(['--until', BEFORE]);
+  assert.deepEqual([usage.status, usage.stdout, usage.stderr], [2, '', `${USAGE}\n`]);
+});
