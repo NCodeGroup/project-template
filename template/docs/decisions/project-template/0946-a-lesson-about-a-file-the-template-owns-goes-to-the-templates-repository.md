@@ -9,8 +9,8 @@
 [ADR-0092](0092-every-command-files-the-problems-and-lessons-of-its-run-as-issues.md) decision 3 sends every lesson
 about a project to the project's own follow-ups. A lesson can ask for a change to a file the template owns, such as a
 retry in a template-owned build script. No plan of the project can make that change, because the next template update
-replaces the file, so the lesson was filed twice: once in the project, and again in the template's repository. Each
-update writes the files the template owns to `.template/template-owned.txt`, one path per line.
+replaces the file, so the lesson has to reach the template's repository, where a change to the file lasts. Each update
+writes the files the template owns to `.template/template-owned.txt`, one path per line.
 
 ## Decision
 
