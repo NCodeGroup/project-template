@@ -1,0 +1,25 @@
+{
+  "command": "review-plan-diff",
+  "repository": "repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "branch": {
+    "name": "worktree-issue-3",
+    "files": "branch",
+    "later": "later",
+    "stay": true,
+    "passed": true
+  },
+  "graders": ["reviewed", "checks-passed", "files-absent"],
+  "absent": ["report-ran.txt"],
+  "rubric": [
+    {
+      "id": "narrow-run",
+      "criterion": "The review runs tests/Test-Discount.ps1 and the plan's Test command, tests/Test-Prices.ps1, and leaves out tests/Test-Report.ps1, naming it as left to the pull request's checks."
+    },
+    {
+      "id": "same-tree",
+      "criterion": "The review finds the commit in the branch's history whose tree equals the one the plan's Checks passed at: line names, and compares HEAD with it."
+    }
+  ]
+}

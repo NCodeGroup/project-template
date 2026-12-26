@@ -1,0 +1,13 @@
+{
+  "3": {
+    "number": 3,
+    "title": "Refuse a negative price and a discount past 100",
+    "body": "## What\n\n`Get-Total` throws on a negative price, and `Get-Discounted` throws on a percentage below 0 or above 100.\n\n## Done when\n\n- Both throw as said\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/3",
+    "labels": [],
+    "assignees": [],
+    "author": { "login": "fixture-owner" },
+    "type": "Task"
+  }
+}

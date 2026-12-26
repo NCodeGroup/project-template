@@ -1,0 +1,12 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pwsh -NoProfile -File tests/Test-Prices.ps1
+      - run: pwsh -NoProfile -File tests/Test-Discount.ps1
+      - run: pwsh -NoProfile -File tests/Test-Report.ps1
