@@ -48,6 +48,17 @@ test('a text found once is replaced and the edit is printed', () => {
   } finally { done(result); }
 });
 
+test('the plan format\'s worked example of an edit applies as written', () => {
+  const format = readFileSync(fileURLToPath(new URL('../../workflow/templates/_plan-format.md', import.meta.url)), 'utf8');
+  const examples = [...format.matchAll(/^~~~~markdown\n(- Change: In `src\/greeting\.txt`, replace:\n[^]*?\n)~~~~$/gm)];
+  assert.equal(examples.length, 1);
+  const result = run(plan(step(1, examples[0][1])), { 'src/greeting.txt': 'Hello, world.\nBye.\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('src/greeting.txt'), 'Hello, reader.\n  And a line that keeps the two spaces beyond the four.\nBye.\n');
+  } finally { done(result); }
+});
+
 test('a text found no time fails and writes nothing', () => {
   const result = run(plan(step(1, create('new.txt', 'x'), replace('a.txt', 'four', 'FOUR'))), { 'a.txt': 'one\n' });
   try {
