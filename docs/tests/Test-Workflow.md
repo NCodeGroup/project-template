@@ -9,6 +9,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 - a plan names a person's check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request's description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check
   - **For:** Always
+- A command reads an issue's body as UTF-8 on Windows before it saves it again
+  - **For:** Always
+- A command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows
+  - **For:** Always
 - A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
   - **For:** Always
 - A planning command makes no `Plan:` commit when its task says so, as `address-feedback` asks of `plan-bugfix`, whose plan lands on a pull request's branch
@@ -28,12 +32,6 @@ Each check is under the first command it names, or under Every Command when it n
 - Every command that files an issue passes its title from a file, never on the command line
   - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
-  - **For:** Always
-- A command that reads a posted text back, or a description it saves again, reads it as UTF-8 on Windows
-  - **For:** Always
-- A command reads an issue's body as UTF-8 on Windows before it saves it again
-  - **For:** Always
-- `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
   - **For:** Always
 - Every command attaches no repository to file a problem or lesson, lists an item whose repository the session can't reach without asking, and a `run-epic` worker lists it below its result's lines, a project's lesson only in that project's own repository (ADR-0941)
   - **For:** Always
@@ -174,15 +172,13 @@ Each check is under the first command it names, or under Every Command when it n
   - Each copy has `run-issues-all-in` tell `plan-issue` that `/run-epic` started the story, so `plan-issue` skips its check of the epic's status comment
   - Each copy reads the comments of a Ready story again right before it sets its `started`, and takes no action on a story whose `Plan snapshot.` comment shows another session planned it since the pass read it
   - **For:** Always
-- `workflow/templates/_template-feedback.md` sends a lesson about a file the template owns where `template-feedback` sends a problem (ADR-0946)
-  - **For:** Always
 - `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
+  - **For:** Always
+- `workflow/templates/_template-feedback.md` sends a lesson about a file the template owns where `template-feedback` sends a problem (ADR-0946)
   - **For:** Always
 
 ## `address-feedback`
 
-- `address-feedback`, and so each pass of `run-feedback`, brings a pull request's `Release:` line in step with the version its fixes gave the branch (ADR-0945)
-  - **For:** Always
 - `address-feedback`'s Copilot skill reads Rules, Start, Plan, The Push Branch and Checkout from parts every run reads, and Resume from a part read when an earlier run on the pull request is still open, which its entry's list names with that case (ADR-0906)
   - **For:** Always
 - `address-feedback` answers a review bot's finding that only asks a question, or asks for no change, `Autopilot: not changed` and then the answer, and Land the Pull Request resolves such a thread once the bot approves the head
@@ -194,6 +190,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `address-feedback` says that a pass never lands a pull request under `merge: auto`, and that `run-feedback` lands it between passes
   - **For:** Always
 - `address-feedback` tells `plan-bugfix` to make no `Plan:` commit, and `plan-bugfix` plans a list of review items one step per fix, with a regression test first only for a change of behavior
+  - **For:** Always
+- `address-feedback`, and so each pass of `run-feedback`, brings a pull request's `Release:` line in step with the version its fixes gave the branch (ADR-0945)
   - **For:** Always
 - address-feedback lifts its plan's length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread's last reply says how to get an option done
   - **For:** Always
@@ -567,8 +565,6 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
   - **For:** Always
-- `run-issues` refreshes the description with every line `ship-plan` item 6 lists, from that one list
-  - **For:** Always
 - `run-issues` and `run-feedback` post a round's `/review` request after its replies, a refreshed pull request description keeps the `Release:` line, and a follow-up's fix step puts `Follow-up:` on its `- Change:` line and adds its exception to the Out of scope line it goes against
   - **For:** Always
 - `run-issues` and `run-feedback` post no `/review` request after a second `Autopilot: not changed` reply to a finding under `merge=auto`, and take that judgment as the run's last (ADR-0937)
@@ -608,6 +604,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` merges the default branch in when its rules require an up-to-date branch, fixes code scanning alerts on a pull request's changes, and holds the recommendation for a secret scanning alert
   - **For:** Always
 - `run-issues` reads every page of a pull request's review threads, top-level comments and review summaries
+  - **For:** Always
+- `run-issues` refreshes the description with every line `ship-plan` item 6 lists, from that one list
   - **For:** Always
 - `run-issues` runs up to `parallel:<n>` entries side by side through `_side-by-side.md`, keeps an entry blocked by another until that one lands, and no Copilot copy names a Claude Code worktree tool
   - **For:** Always
@@ -717,6 +715,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
   - **For:** Always
 - `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
+  - **For:** Always
+- `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
   - They look at the open follow-up issues created since the branch left the default branch, at each older one the plan names, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
