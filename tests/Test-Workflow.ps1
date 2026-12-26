@@ -3468,6 +3468,9 @@ $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('also changes eve
 Check 'workflow: `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles 'which it writes `[char]10`, `[char]13` and `[char]9`, as in `$lines -join [char]10`')
 Check 'workflow: the plan format names the PowerShell escapes a Done-when may not hold, and what it writes instead' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('An issue whose only remaining work changes files in another repository', 'Where the Landing section says `follow-ups: none`, no such issue is filed, so there the issue is planned only in part.'))
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'An issue whose only remaining work is a follow-up line that names another repository is complete, as the plan format says')
+Check 'workflow: the plan format and `ship-plan` count an issue whose only remainder is a follow-up in another repository as complete' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

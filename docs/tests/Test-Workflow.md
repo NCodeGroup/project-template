@@ -355,6 +355,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - the dry run of the plan format and of review-plan-diff reads each step's diff, removed lines included, before it commits the step
   - **For:** Always
+- the plan format and `ship-plan` count an issue whose only remainder is a follow-up in another repository as complete
+  - **For:** Always
 - the plan format gives each issue a plan leaves out its own reason, and ship-plan's description says when the plan gives none
   - **For:** Always
 - the plan format has a Done-when find a suite's PASS lines by a prefix that only the checks it means have
