@@ -738,7 +738,7 @@ function Get-ProtectedPaths([string]$Default) {
         $leaf = $parts[-1] -replace '\.jinja\z', ''
         $inFolder = @($parts | Select-Object -SkipLast 1 | Where-Object { $_ -in $folders }).Count -gt 0
         if (-not ($inFolder -or $leaf -in $names -or $leaf -match '\.(props|targets|csproj)\z')) { continue }
-        if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|agents)/|\.github/(agents|prompts|skills)/|\.template/(Get-PlanState\.ps1|check-default-branch\.mjs)\z)') { $copies.Add("$path (regenerated)") }
+        if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|agents)/|\.github/(agents|prompts|skills)/|\.template/(Get-PlanState\.ps1|check-default-branch\.mjs|watch-pull-requests\.mjs)\z)') { $copies.Add("$path (regenerated)") }
         else { $hand.Add($path) }
     }
     $all = @($hand) + @($copies)
