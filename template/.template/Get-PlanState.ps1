@@ -152,8 +152,10 @@
     name starts with four digits and a - in a docs/decisions folder or one below it, whose number a record on origin's
     default branch in the same folder already has, as <path>=<number> joined by ", ", where <number> is the lowest one
     above the record's that neither origin's default branch nor HEAD uses in that folder; none when there is none,
-    unknown when Git can't say, and - where conflicts is -. next is ship-plan rather than wait while a pull request is
-    open and decision-renumber names records, so /ship-plan adds a step that renumbers each (the template's ADR-0081).
+    unknown when Git can't say, and - where conflicts is -. A record the branch has deleted since it left the default
+    branch doesn't count, so a record the plan renames keeps its number (the template's ADR-0949). next is ship-plan
+    rather than wait while a pull request is open and decision-renumber names records, so /ship-plan adds a step that
+    renumbers each (the template's ADR-0081).
     rerender is the template version origin's default branch's .copier-answers.yml names when it moved since the
     branch left the default branch while the branch changed another line of that file but not its _commit, as a plan
     that turns an answer on does: the files those answers render must then come from that version. It is none when
@@ -694,11 +696,15 @@ function Get-Conflicts([string]$Default) {
 
 # The decision records the branch adds since it left origin/<Default> whose number a record there already has in the
 # same folder: <path>=<number> joined by ', ', <number> being the lowest one above the record's that neither side
-# uses in that folder; none when there is none, or unknown when Git can't say (the template's ADR-0081).
+# uses in that folder; none when there is none, or unknown when Git can't say (the template's ADR-0081). A record there
+# that the merge base holds and the branch deleted is the one a renamed record comes from, so it doesn't count (the
+# template's ADR-0949).
 function Get-DecisionRenumber([string]$Default) {
     $base = (& git merge-base HEAD "origin/$Default" 2>$null | Out-String).Trim()
     if ($LASTEXITCODE -or -not $base) { return 'unknown' }
     $added = @(& git -c core.quotePath=false diff --name-only --no-renames --diff-filter=A $base HEAD 2>$null)
+    if ($LASTEXITCODE) { return 'unknown' }
+    $deleted = @(& git -c core.quotePath=false diff --name-only --no-renames --diff-filter=D $base HEAD 2>$null)
     if ($LASTEXITCODE) { return 'unknown' }
     $used = @{}
     $unreadable = $false
@@ -712,7 +718,7 @@ function Get-DecisionRenumber([string]$Default) {
         if (-not $present.Count) { continue }
         $onDefault = @(& git -c core.quotePath=false ls-tree --name-only "origin/${Default}:$folder" 2>$null)
         if ($LASTEXITCODE) { $unreadable = $true; break }
-        if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$_" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z' -and [int]$Matches[1] -eq $number }).Count) { continue }
+        if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$folder/$_" -cnotin $deleted -and "$_" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z' -and [int]$Matches[1] -eq $number }).Count) { continue }
         if (-not $used.ContainsKey($folder)) {
             $used[$folder] = [Collections.Generic.HashSet[int]]::new()
             $onHead = @(& git -c core.quotePath=false ls-tree --name-only "HEAD:$folder" 2>$null)
