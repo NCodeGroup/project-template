@@ -7,7 +7,8 @@
     node, so that nothing builds. Run from a plan's worktree, under .claude/worktrees/, dod.ps1 finds the test project
     and runs the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. dod.ps1 runs the Markdown
     stage, fails there on a broken link or when .template/Use-Node.ps1 throws, takes Node.js from that script when it
-    isn't on PATH, and skips it without Node.js or outside a Git working tree.
+    isn't on PATH, and skips it without Node.js or outside a Git working tree. With -Serial it tests each project of
+    the solution in turn.
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. In a Git repository that
     ignores a folder holding a project, Update-PublicApi.ps1 skips that project, and takes it when -Project names it.
@@ -56,12 +57,16 @@ function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Format', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
-    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format)
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Test', Justification = 'dotnet, a nested stand-in, runs it.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Solution', Justification = 'dotnet, a nested stand-in, runs it.')]
+    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format, [scriptblock]$Test, [scriptblock]$Solution)
     $calls = [Collections.Generic.List[string]]::new()
     function dotnet {
         $calls.Add("dotnet $args")
         $code = 0
         if ($args[0] -eq 'msbuild') { 'true' }
+        elseif ($args[0] -eq 'sln' -and $Solution) { $lines = @(& $Solution); $lines; if ($lines -match '^error') { $code = 1 } }
+        elseif ($args[0] -eq 'test' -and $Test) { $lines = @(& $Test $args[1]); $lines; if ($lines -match '^Failed!') { $code = 1 } }
         elseif ($args[0] -eq 'test') { 'Total: 1' }
         elseif ($args[0] -eq 'build' -and $Build) { $lines = @(& $Build $args[1]); $lines; if (@($lines -match ': error ').Count) { $code = 1 } }
         elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }
@@ -115,6 +120,19 @@ $run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
 Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' ($run.Output.Contains('not a Git working tree') -and -not @($run.Calls -match '^node ').Count -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ SkipCoverage = $true }
 Check 'dod.ps1 -SkipCoverage runs the tests without collecting coverage and skips the Coverage stage' ($run.Output.Contains('== Test') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+# dotnet sln list prints a heading and a rule above the projects.
+$threeProjects = { 'Project(s)'; '----------'; 'src/Demo/Demo.csproj'; 'tests/A.Tests/A.Tests.csproj'; 'tests/B.Tests/B.Tests.csproj' }
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true } -Solution $threeProjects
+$tested = @($run.Calls | Where-Object { $_.StartsWith('dotnet test ') })
+Check 'dod.ps1 -Serial runs dotnet test for each project of the solution in turn, with the arguments one run takes, and reads the coverage once after them' ($run.ExitCode -eq 0 -and $tested.Count -eq 3 -and $tested[0].StartsWith('dotnet test src/Demo/Demo.csproj ') -and $tested[1].StartsWith('dotnet test tests/A.Tests/A.Tests.csproj ') -and $tested[2].StartsWith('dotnet test tests/B.Tests/B.Tests.csproj ') -and @($tested | Where-Object { $_.EndsWith(' --configuration Release --no-build --nologo --logger trx --results-directory artifacts/test-results --collect Code Coverage;Format=cobertura') }).Count -eq 3 -and @($run.Calls -match 'Test-Coverage\.ps1').Count -eq 1 -and $run.Output.Contains('Definition of Done: PASSED')) ($run.Output + ($run.Calls -join "`n"))
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true } -Solution $threeProjects -Test { param($Project) if ($Project -like '*A.Tests*') { 'Failed!  - Total: 2' } else { 'Total: 1' } }
+Check 'dod.ps1 -Serial runs the projects after one that fails too, and then fails at the Test stage, naming the failed one' ($run.ExitCode -eq 1 -and @($run.Calls | Where-Object { $_.StartsWith('dotnet test ') }).Count -eq 3 -and $run.Output.Contains('1 of 3 projects failed: tests/A.Tests/A.Tests.csproj') -and $run.Output.Contains('Definition of Done: FAILED at Test')) $run.Output
+$oneMatch = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true; Filter = 'Name~X' } -Solution $threeProjects -Test { param($Project) if ($Project -like '*A.Tests*') { 'Total: 2' } else { 'No test matches' } }
+$noMatch = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true; Filter = 'Name~X' } -Solution $threeProjects -Test { 'No test matches' }
+Check 'dod.ps1 -Serial -Filter passes when the filter matches a test of any project and fails when it matches none' ($oneMatch.ExitCode -eq 0 -and $noMatch.ExitCode -eq 1 -and $noMatch.Output.Contains("The filter 'Name~X' matches no test.")) "$($oneMatch.Output) | $($noMatch.Output)"
+$unread = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true } -Solution { 'error: no solution' }
+$none = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true } -Solution { 'No projects found in the solution.' }
+Check 'dod.ps1 -Serial fails at the Test stage when dotnet sln list fails or names no project' ($unread.ExitCode -eq 1 -and $unread.Output.Contains('error: no solution') -and $unread.Output.Contains('Definition of Done: FAILED at Test') -and $none.ExitCode -eq 1 -and $none.Output.Contains('dotnet sln list named no project') -and $none.Output.Contains('Definition of Done: FAILED at Test')) "$($unread.Output) | $($none.Output)"
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Fast = $true }
 Check 'dod.ps1 -Fast runs the Markdown stage too' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.Contains('== Markdown') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $withSetup = Join-Path $Work 'with-use-node'
