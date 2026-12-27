@@ -108,7 +108,7 @@
   - CodeQL workflows:
     - It gives a repository whose default branch has a workflow that runs CodeQL on pull requests the code-scanning rule and turns its default setup off before it writes the ruleset, failing the repository with nothing changed when GitHub refuses
     - It reports the turn-off as set, already set, would set or not available where it leaves the ruleset alone
-    - It ignores a CodeQL workflow that runs only on push
+    - It ignores a CodeQL workflow that runs only on push, and one whose analyze steps never upload their results, but counts one with a second analyze step that uploads
     - It leaves out `CodeQL languages` with `-RequireChecks auto`
   - Contribution policy:
     - It reads the contribution policy from `.copier-answers.yml`, or from the `contribution-policy` property without one

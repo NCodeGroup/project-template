@@ -151,6 +151,7 @@ The script requires no approval, except where NCode Review's approver is set up,
   - A later run adds the rule once the setup lists a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
   - A run that leaves "Protect main" otherwise alone adds the rule where it has none and CodeQL runs on pull requests: it sends the ruleset's rules alone and switches no query suite ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 - A workflow on the default branch that runs CodeQL on `pull_request` counts as CodeQL's setup instead, such as the `.github/workflows/codeql.yml` every GitHub project gets.
+  - It counts only when one of its analyze steps uploads its results: one whose steps set `upload` to `never`, `false` or `failure-only` leaves the default setup on ([ADR-0951](../template/docs/decisions/project-template/0951-a-workflow-that-uploads-no-codeql-results-is-no-codeql-setup.md)).
   - It does so because CodeQL's default setup analyzes no pull request from a fork, so the rule could never be met for one, and GitHub refuses the workflow's results while the default setup is on.
   - A ruleset the script creates or rewrites then gets the code-scanning rule whatever the default setup says, with no suite switch.
   - The script turns the default setup off before it writes the ruleset, so a refusal fails the repository and changes nothing.
