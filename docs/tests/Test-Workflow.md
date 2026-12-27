@@ -738,6 +738,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan`'s landing summary says follow-ups are filed when item 9 says
   - **For:** Always
+- `ship-plan`'s report names each issue the plan leaves out, also when item 10 closed nothing
+  - **For:** Always
 - `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
