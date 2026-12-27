@@ -2024,9 +2024,9 @@ $rootPartGone = -not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skil
 $skillText = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md'))
 Check 'workflow: a regeneration deletes a part whose token is gone, and so does the installer where it writes the skill or the command again (ADR-0906, ADR-0953)' ($rootPartGone -and -not (Test-Path -LiteralPath (Join-Path $skillDir 'references')) -and -not (Test-Path -LiteralPath (Join-Path $partsRoot 'template\.claude\command-parts\parts-fixture')) -and $skillText.Contains(".`n`n### Fixture Section") -and -not $skillText.Contains('This command is in parts.')) $skillText
 # Each split Copilot skill and Claude Code command holds the text its unsplit render held: with each part back in place
-# of the line in its entry that names it, and the entry's note and list dropped, it is byte for byte the file an install writes from
-# copies of the sources with every part token line dropped, and every other file the two installs write is the same
-# (the template's ADR-0907 decision 4 and ADR-0953 decision 5).
+# of the line in its entry that names it, and the entry's note and list dropped, it is byte for byte the file an install
+# writes from copies of the sources with every part token line dropped, and every other file the two installs write is
+# the same (the template's ADR-0907 decision 4 and ADR-0953 decision 5).
 $unsplitRoot = Join-Path $Work 'unsplit'
 $unsplitRepo = Join-Path $unsplitRoot 'repo'
 New-Item -ItemType Directory -Force $unsplitRepo | Out-Null
