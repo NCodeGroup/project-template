@@ -214,6 +214,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `analyze-decision` changes the status line and index row of each of the repository's own records the new one supersedes or amends, and commits them with it
   - **For:** Always
 
+- `analyze-decision` says, for a recommendation that needs more than one plan, that its record lands with the first plan, a design document holds the later decisions and an epic the later plans, as `docs/decisions/README.md` does
+  - **For:** Always
+
 ## `best-practices`
 
 - `best-practices` collects a .NET project's coverage with the command `build/dod.ps1` runs, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`

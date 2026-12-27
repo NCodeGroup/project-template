@@ -3090,6 +3090,10 @@ Check 'workflow: decompose-issue reads each story''s repository, files only the 
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('A release whose publication failed can be published by a later release', 'until one whose commit holds `<tagged>`', 'says that a re-run on the tag or the next version publishes it'))
 Check 'workflow: run-epic counts a blocker''s release whose publication failed as published once a later release that holds its commit is published' (-not $m) ($m -join '; ')
 
+# analyze-decision names the way of docs/decisions/README.md for work bigger than one plan.
+$m = @(Get-MissingText (Get-CommandCopies 'analyze-decision') ('When the recommendation needs more than one plan, say so in your reply', 'so this record lands with the first plan', 'and `/decompose-issue` files an epic for the plans after the first'))
+$m += @(Get-MissingText 'template\docs\decisions\README.md.jinja' 'Work bigger than one plan starts as a design document in `docs/designs/`')
+Check 'workflow: analyze-decision says what becomes of a recommendation that needs more than one plan, as docs/decisions/README.md does' (-not $m) ($m -join '; ')
 # analyze-decision changes the status line and index row of each record the new one supersedes or amends.
 $m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\prompts\analyze-decision.prompt.md', 'template\.github\skills\analyze-decision\SKILL.md', '.claude\commands\analyze-decision.md') ('the new ADR supersedes it, or amends it when it changes only part of it', 'change that record''s status line to `Superseded by NNNN` or `Accepted (amended by NNNN)`', 'with each status line and index row this changed'))
 $m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', '.claude\commands\analyze-architecture.md') 'with the status line and index row of each record it supersedes or amends, staging only those files')
