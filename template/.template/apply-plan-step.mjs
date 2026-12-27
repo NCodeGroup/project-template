@@ -25,7 +25,8 @@
 // or after In when the name ends in an extension and no word comes right before the In, or when an edit's verb, such as
 // change or add, comes right after the name or among the last four words before the colon at its end, unless the name
 // ends in a slash, which names a folder; or it opens an edit with a verb in lower case, as "Then append to `a`:" does;
-// or it opens an edit that names no file, as "In the same file, replace:" does;
+// or it opens an edit that names no file, as "In the same file, replace:" and "In the same paragraph, replace:" do;
+// or it is a line "with:" that belongs to no edit, so the line before it opened one in words this script doesn't know;
 // or it asks for a move or a delete in another form than the two above, as "Then delete `a` and `b`:" does;
 // 2 for a missing or invalid step number or an option it doesn't take; 3 when the step holds no edit in these shapes.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -69,6 +70,18 @@ const EDIT_LOWER =
 // reads:", or a line that holds only an edit's verb, as in "Replace:" or "Then replace every:".
 const EDIT_NO_FILE =
   /(?<![\w`]\s+)\bin (?:the same|this|that) file\b.*:\s*$|\bin (?:the same|this|that) file\b,? (?:(?:replace|change|edit|add|insert|remove|delete|append|rewrite|update|modify)\b.*|.*\b(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}):\s*$|^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also),? )?(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: every)?:\s*$/i;
+
+// So does a line that opens an edit by a place in a file alone: a preposition of place, words that end in a part of a
+// file, such as "the same paragraph", or it or them, then an edit's verb right after them or among the last four words
+// before the colon, after a comma, as in "Then, in the same paragraph, replace:" and "Below it, add:". Any other word
+// after that comma makes the line prose, as in "In the same step, the output must not change:", and so do the words
+// "command line".
+const EDIT_PLACE =
+  /^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also|Next|Finally),? )?(?:in|at|on|after|before|under|below|above) (?:(?:the|this|that|its)\b[^:]*\b(?:block|bottom|bullet|comment|end|entry|file|function|heading|item|(?<!command )line|list|method|page|paragraph|part|row|section|sentence|start|step|table|text|top)s?\b(?:[^:]*,)?|it,|them,)(?: then| also)? (?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}:\s*$/i;
+
+// The line before a replacement. One outside every edit, before a fenced block, means that the text to find before it
+// was read as prose, so it fails the step whatever words opened that edit.
+const WITH = /^\s*(- )?with:\s*$/;
 
 // A move or a delete takes no fenced block, so a line that asks for one in another form fails the step by itself. Only
 // a line that ends with the verb and names in backticks is one, with the verb where the pattern for a lowercase verb
@@ -152,8 +165,11 @@ export function parseEdits(stepLines, number, firstLine) {
     }
     const shape = shapes.find((candidate) => candidate.pattern.test(stepLines[i]));
     if (!shape) {
-      if (EDIT_NO_BLOCK.test(stepLines[i]) || ([EDIT_LIKE, EDIT_LOWER, EDIT_NO_FILE].some((pattern) => pattern.test(stepLines[i])) && opensFence(stepLines, i + 1))) {
+      if (EDIT_NO_BLOCK.test(stepLines[i]) || ([EDIT_LIKE, EDIT_LOWER, EDIT_NO_FILE, EDIT_PLACE].some((pattern) => pattern.test(stepLines[i])) && opensFence(stepLines, i + 1))) {
         throw new Error(`step ${number}: line ${lineNumber(i)} opens an edit in no shape the plan format gives: ${stepLines[i].trim()}`);
+      }
+      if (WITH.test(stepLines[i]) && opensFence(stepLines, i + 1)) {
+        throw new Error(`step ${number}: line ${lineNumber(i)} gives a replacement for no edit: the line that opens it is in no shape the plan format gives`);
       }
       i += 1;
       continue;
@@ -187,7 +203,7 @@ export function parseEdits(stepLines, number, firstLine) {
       const first = block(i + 1, 'the text to find');
       const find = checked(first, 'text to find');
       const j = skipBlank(first.end + 1);
-      if (j >= stepLines.length || !/^\s*(- )?with:\s*$/.test(stepLines[j])) throw bad(`line ${lineNumber(j)} is not the line with:`);
+      if (j >= stepLines.length || !WITH.test(stepLines[j])) throw bad(`line ${lineNumber(j)} is not the line with:`);
       const second = block(j + 1, 'the replacement');
       edits.push({ kind: shape.kind, path, find, text: checked(second, 'replacement') });
       i = second.end + 1;
