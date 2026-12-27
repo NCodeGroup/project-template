@@ -181,14 +181,14 @@ $m = @(Get-MissingText $rulesJinja ('`git log --stat origin/<branch>..` when `or
 $m += @(if ((Read-GeneratedText (Join-Path $repoRoot $rulesJinja)).Contains('@{u}')) { "${rulesJinja}: still lists the unpushed commits against the upstream" })
 Check 'workflow: the project rules list the unpushed commits against origin, not the upstream' (-not $m) ($m -join '; ')
 # .claude/settings.json lets git push run without asking since v0.69.0, and a Copilot run without approvals doesn't ask either.
-$pushPromptDirs = 'workflow\templates', 'template\.claude', 'template\.github', '.claude\commands', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills'
+$pushPromptDirs = 'workflow\templates', 'template\.claude', 'template\.github', '.claude\commands', '.claude\command-parts', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills'
 $m = @(Get-ChildItem -LiteralPath ($pushPromptDirs | ForEach-Object { Join-Path $repoRoot $_ }) -Recurse -File | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '`git push` (always asks for approval|may still ask for its own approval)' } | ForEach-Object { $_.FullName.Substring($repoRoot.Length + 1) })
 $m += @(Get-MissingText $rulesJinja 'Don''t count on an approval prompt to stop a push')
 $m += @(Get-MissingText ('workflow\templates\ship-plan.md', 'workflow\templates\run-issues.md', 'workflow\templates\run-issues-copilot.md', 'workflow\templates\address-feedback-copilot.md') 'no prompt stops the')
 Check 'workflow: no rule or command says git push asks for approval, which .claude/settings.json allows without asking' (-not $m) ($m -join '; ')
 $m = @(foreach ($p in 'template\.claude\agents\plan-executor.md', 'template\.github\agents\plan-executor.agent.md', 'template\.github\agents\copilot-implementer.agent.md', 'template\.github\agents\local-implementer.agent.md', 'template\.github\skills\execute-step\SKILL.md', 'template\.github\prompts\execute-step.prompt.md', 'template\.github\prompts\execute-step-local.prompt.md') { $t = (Read-GeneratedText (Join-Path $repoRoot $p)); if ($t.Contains('gh issue')) { $p } })
 Check 'workflow: no executor calls gh on the issue' (-not $m) ($m -join ', ')
-$m = @(foreach ($d in 'template\.claude\commands', 'template\.claude\agents', 'template\.github\agents', 'template\.github\prompts', 'template\.github\skills') { foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot $d) -Recurse -File) { $t = [IO.File]::ReadAllText($f.FullName); if ($t -match '\bglab\b|merge requests?') { $f.FullName.Substring($repoRoot.Length).TrimStart('\', '/') } } })
+$m = @(foreach ($d in 'template\.claude\commands', 'template\.claude\command-parts', 'template\.claude\agents', 'template\.github\agents', 'template\.github\prompts', 'template\.github\skills') { foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot $d) -Recurse -File) { $t = [IO.File]::ReadAllText($f.FullName); if ($t -match '\bglab\b|merge requests?') { $f.FullName.Substring($repoRoot.Length).TrimStart('\', '/') } } })
 $stateScript = 'template\.template\Get-PlanState.ps1'
 $t = (Read-GeneratedText (Join-Path $repoRoot $stateScript))
 # A protected-path name, such as .gitlab-ci.yml, is a file name, not GitLab support.
@@ -595,9 +595,9 @@ $switchAllowed = @{
     'plan-template-update' = @('`git switch -c build/project-template-<tag>`')
     'address-feedback'     = @('`git switch feedback-<number>`')
 }
-$m = @(foreach ($dir in 'template\.claude\commands', 'template\.claude\agents', 'template\.github\prompts', 'template\.github\skills', 'template\.github\agents') {
+$m = @(foreach ($dir in 'template\.claude\commands', 'template\.claude\command-parts', 'template\.claude\agents', 'template\.github\prompts', 'template\.github\skills', 'template\.github\agents') {
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot $dir) -Recurse -File) {
-        $name = if ($file.Name -eq 'SKILL.md') { $file.Directory.Name } elseif ($file.Directory.Name -eq 'references') { $file.Directory.Parent.Name } else { $file.Name -replace '\.(prompt|agent)\.md$|\.md$', '' }
+        $name = if ($file.Name -eq 'SKILL.md') { $file.Directory.Name } elseif ($file.Directory.Name -eq 'references') { $file.Directory.Parent.Name } elseif ($file.Directory.Parent.Name -eq 'command-parts') { $file.Directory.Name } else { $file.Name -replace '\.(prompt|agent)\.md$|\.md$', '' }
         if (Test-MainCheckoutSwitch $name ([IO.File]::ReadAllText($file.FullName))) { "$dir\$($file.Name)" }
     }
 })
@@ -1196,8 +1196,11 @@ $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
 git -C $ignoredRepo init -q
 [IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps-1.md`n")
-$ignoredMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
-Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps-1.md')) $ignoredMessage
+$ignoredFaults = @(foreach ($case in @(@('CopilotCli', '.github/skills/plan-issue/references/issue-steps-1.md, a part of the plan-issue skill'), @('Claude', '.claude/command-parts/plan-issue/issue-steps-1.md, a part of the plan-issue command'))) {
+    $message = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo -Target $case[0] | Out-Null; '(no error)' } catch { $_.Exception.Message }
+    if (-not $message.Contains($case[1])) { "$($case[0]): $message" }
+})
+Check 'workflow: the installer stops on a part of a skill or of a Claude Code command whose file the target repository ignores, naming it' (-not $ignoredFaults) ($ignoredFaults -join '; ')
 # Inside a Git working tree, the installer stops when git check-ignore fails, such as on an index Git can't read, which
 # rev-parse doesn't read: a failed read is never an answer of no part ignored.
 $brokenRepo = Join-Path $Work 'installed-unreadable-index'
@@ -1390,12 +1393,12 @@ $m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreac
 Check 'workflow: each Copilot skill that makes a new worktree reads its items from the new-worktree part, which its entry names (ADR-0906)' (-not $m) ($m -join ', ')
 # A part that takes a list's first items leaves none of the list behind: the line after a part's pointer line starts no
 # numbered item, since CommonMark reads one that starts above 1 there as the pointer's own paragraph.
-$m = @(foreach ($entry in @(Get-ChildItem -Path (Join-Path $repoRoot '.github\skills\*\SKILL.md'), (Join-Path $repoRoot 'template\.github\skills\*\SKILL.md'))) {
+$m = @(foreach ($entry in @(Get-ChildItem -Path (Join-Path $repoRoot '.github\skills\*\SKILL.md'), (Join-Path $repoRoot 'template\.github\skills\*\SKILL.md'), (Join-Path $repoRoot '.claude\commands\*.md'), (Join-Path $repoRoot 'template\.claude\commands\*.md'))) {
     $text = [IO.File]::ReadAllText($entry.FullName)
-    if ($text -cmatch '(?m)^The text of this section is in `references/[a-z0-9-]+\.md`: [^\n]*\n+(?:[2-9]|[1-9][0-9]+)\. ') { $entry.Directory.Name }
+    if ($text -cmatch '(?m)^The text of this section is in `(?:references|\.claude/command-parts/[a-z0-9-]+)/[a-z0-9-]+\.md`: [^\n]*\n+(?:[2-9]|[1-9][0-9]+)\. ') { $entry.FullName.Substring($repoRoot.Length + 1) }
 })
 $m += @(Get-MissingText 'template\.github\skills\plan-issue\SKILL.md' '**Set up the checkout.** A worktree is a fresh checkout')
-Check 'workflow: no split skill leaves the later items of a numbered list behind its part''s pointer line' (-not $m) ($m -join '; ')
+Check 'workflow: no split skill or Claude Code command leaves the later items of a numbered list behind its part''s pointer line' (-not $m) ($m -join '; ')
 # The new-worktree part ends before the paragraph its items send a run to, which stays in the skill's SKILL.md.
 $m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) {
     foreach ($tree in 'template\', '') {
