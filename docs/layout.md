@@ -184,6 +184,7 @@
 - `tests/evals/Invoke-Evals.ps1`: Run the evals: each fixture's command headless on its stage's model, graded by checks and then an Opus judge, with a report ([ADR-0902](../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md))
 - `tests/evals/Evals.ps1`: The fixtures, stage models, graders, judge and report the evals share
 - `tests/evals/identity-token.mjs`: Runs the harness in the Evals workflow signed in to Claude through workload identity federation, with the job's GitHub token written again every four minutes ([ADR-0905](../template/docs/decisions/project-template/0905-the-evals-sign-in-to-claude-through-workload-identity-federation.md))
+- `tests/evals/commands-checkout.mjs`: Checks out the commands of the commit of `main` that the Evals workflow's `commands-ref` input names, for its fixtures to run
 - `tests/evals/<command>/<case>/`: An eval's fixture: its `eval.json` names the command, its arguments, graders and rubric, and an `/execute-step` fixture holds its known plan, `known-plan.md`
 - `tests/evals/fixture-repo/` and `tests/evals/fixture-issues.json`: The small PowerShell repository and its three issues, a bug, a feature and a refactor, that the starting fixtures share
 - `tests/evals/triage-issues/triage-repo/` and `tests/evals/triage-issues/issues.json`: The repository whose `AGENTS.md` holds a message rule and a lesson, and its four issues, that the `triage-issues` fixtures share
@@ -227,7 +228,7 @@
   - A `review-pin` job loads the NCode Review release that `code-review.yml` pins, in a step that never runs ([ADR-0944](../template/docs/decisions/project-template/0944-a-pin-update-of-ncode-review-loads-the-release-before-it-merges.md)).
   - A final `test` job, the check the ruleset requires, passes only when all of them, the `workflows` jobs and the `review-pin` job pass.
   - A newer push to a pull request cancels the older run.
-- `.github/workflows/evals.yml`: Runs the evals on demand, for a branch and the fixtures and budget its inputs name, in the `evals` environment, whose reviewers approve each run and whose variables name the federation rule it signs in to Claude through, and keeps the report as the run's summary and artifact
+- `.github/workflows/evals.yml`: Runs the evals on demand, for a branch and the fixtures and budget its inputs name, with that branch's commands or those of a commit of `main`, in the `evals` environment, whose reviewers approve each run and whose variables name the federation rule it signs in to Claude through, and keeps the report as the run's summary and artifact
 - `.github/dependabot.yml`: Dependabot for the actions in the workflows here and under `template/` (read together so every file that pins NCode Review can be bumped at once), the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own
 - `PSScriptAnalyzerSettings.psd1`: The PSScriptAnalyzer rules this repository's scripts leave out, each with its reason
 - `LICENSE`: The MIT license this repository is published under; projects made from it don't get it and choose their own

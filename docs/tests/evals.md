@@ -25,6 +25,8 @@ To see whether a change to a command helps, run its fixtures on the default bran
 
 In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actions tab on a branch, with the fixtures and the budget as its inputs.
 
+- Its optional input `commands-ref` names a commit of `main`, as 7 to 40 hexadecimal digits, whose commands the fixtures then run, with the branch's own fixtures and harness: a run without it and one with the commit before a change show what the change did.
+  - `tests/evals/commands-checkout.mjs` checks that commit out and refuses one `main`'s history doesn't hold, since a session follows those commands with its tools allowed in a job that can sign in to Claude; the run's summary names the commit.
 - It runs only on `workflow_dispatch`: no pull request runs it on its own.
 - Its job runs in the `evals` environment, whose required reviewers approve each run, and signs in to Claude through Anthropic's workload identity federation, with no key stored, as [ADR-0905](../../template/docs/decisions/project-template/0905-the-evals-sign-in-to-claude-through-workload-identity-federation.md) says.
   - The environment's variables `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` name the federation rule, which trusts only jobs in that environment. `ANTHROPIC_WORKSPACE_ID` may stay unset while the rule is bound to one workspace, which the exchange then takes.
