@@ -38,8 +38,11 @@
   - For a project with the `container_dockerfile` answer under `release: none`, the update names the change to `tag+release` even without `publish-image.yml`, saying the template renders none until then and that the next update adds it, citing ADR-0074; under `release: tag` without `publish-image.yml` it names nothing, and with it the note doesn't say the template renders none
   - A copy of `Get-ReleasePolicyNote` in `Adopt-Project.ps1` matches the update's
   - Both copies of `Get-CodeQLWorkflow`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`:
-    - name the workflows other than `codeql.yml` that run on `pull_request` and use `github/codeql-action/analyze@` on a line that isn't a comment, with LF or CRLF line endings
+    - name the workflows other than `codeql.yml` that run on `pull_request` and use `github/codeql-action/analyze@` on a line that isn't a comment in a step that uploads its results, with LF or CRLF line endings
+    - count a step without `upload`, with `upload: always` or with an expression, and one uploading step beside one that doesn't
     - name nothing for `codeql.yml` alone, a comment, `upload-sarif`, a workflow that runs only on push or a schedule, one on `pull_request_target` or no `.github/workflows`
+    - name nothing for a workflow whose analyze steps all set `upload` to `never`, `false` or `failure-only`, quoted, in braces or beside a comment too
+  - `Test-CodeQLUpload` is the same in `.template/Update-Project.ps1`, `tools/Set-RepositoryBaseline.ps1`, `tools/Get-AdoptionChecklist.ps1` and `tools/adopt/Adoption.psm1`
   - `Get-RepositoryVisibility` and `Get-VisibilityNote` in the update and their copies in `tools/adopt/Adoption.psm1` are the same and read a stand-in `gh`'s true, false, other answer and failure, a blank repository and a missing `gh` the same way
   - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
   - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`

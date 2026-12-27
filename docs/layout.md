@@ -42,6 +42,7 @@
     - Each public repository without a contribution policy, a `SECURITY.md` or the baseline.
 - `tools/Dismiss-ScorecardAlerts.ps1`: Dismiss as won't fix, with the standard comment, the open Scorecard alerts the template accepts: Branch-Protection, CII-Best-Practices and Contributors with one writer, and each Token-Permissions alert for a job-level write ADR-0020 lists; it lists every open alert first and `-WhatIf` shows it ([Set-RepositoryBaseline.ps1](repository-baseline.md))
 - `tools/Get-AdoptionChecklist.ps1`: Audit an adopted repository by `-Path` to its clone: run every row of [docs/adopt.md](../docs/adopt.md#8-checklist)'s Checklist through the clone, `gh` and the baseline and Scorecard scripts' `-WhatIf` runs, and print each as done, not done, unreadable or does not apply, changing nothing
+- `tools/break-glass-revert.mjs`: Merge one urgent, exact revert past the merge gate, for a person alone, and put the ruleset back ([The Break-Glass Revert](repository-baseline.md#the-break-glass-revert))
 - `tools/outside-contributions.mjs`: Report, for each repository whose `contributions` answer is `open`, the outside contributors' pull requests of the last 90 days or `--days <n>`: opened, merged, closed without merging and open, the median time to a maintainer's first response, the authors with two or more merged, and the open good first issues with their age; read-only, through `gh`
 - `tools/command-scorecard.mjs`: Score the shipped commands' runs in the repositories `--repo` names, over the last 90 days or `--days <n>`, by command and template version: each plan pull request's re-planned steps, NCode Review findings, `/address-feedback` rounds and `Autopilot:` stops, and the `feedback` issues filed; read-only, through `gh`, and a failed read stops it
 - `tools/transcript-review.mjs`: Count the interrupts, denied tool calls and correcting messages in the person's own Claude Code transcripts of the last 30 days or `--days <n>`, by shipped command and kind, on their own machine and only when they run it; `--file` offers each kind that came back as a `feedback` issue that holds its command, summary, counts and dates alone, filed only on their yes
@@ -54,6 +55,7 @@
 - `AGENTS.md`, `.claude/settings.json`, `.vscode/settings.json`, `.gitignore`: This repository's own agent instructions and settings: AI attribution avoided in commits ([Commit Attribution](../README.md#commit-attribution)), Claude Code's auto memory off, and Claude Code's worktrees ignored
 - `.claude/`, `.github/agents/`, `.github/prompts/`, `.github/skills/`, the scripts in `.template/`: This repository's own workflow: the same generated files as `template/` gets, committed so that working on the template with Claude Code or Copilot has its commands on any PC that clones it. Never edit them; `tools/Update-Template.ps1` regenerates them
   - A Copilot skill whose source marks a section with a `{{PART:<name>|<case>}}` token is split, as [ADR-0906](../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md) says: `.github/skills/<command>/SKILL.md` is its entry, and `references/<name>.md` beside it holds each part, here and under `template/`.
+  - The same token splits a Claude Code command, as [ADR-0953](../template/docs/decisions/project-template/0953-a-claude-code-command-longer-than-one-read-is-split-as-a-skill-is.md) says: `.claude/commands/<command>.md` is its entry, and `.claude/command-parts/<command>/<name>.md` holds each part.
 - `.github/copilot/settings.json`: This repository's own Copilot CLI settings, the same file as `template/` gets: Copilot CLI starts on Sonnet here and adds no co-author trailer. Never edit it; `tools/Update-Template.ps1` regenerates it
 - `tests/`: This repository's tests, one script per area: they find the repository root themselves, run from any folder, and CI runs them all, except the end-to-end tests in `tests/e2e/`, which it only sets up
 - `tests/Test-Template.ps1`: Render every stack and check the result
@@ -162,6 +164,7 @@
 - `tests/Test-DefaultBranchCheck.ps1`: Test the default-branch check every project gets, `template/.template/check-default-branch.mjs`
 - `tests/Test-CodeQLAlerts.ps1`: Test the check that fails on a CodeQL alert ADR-0077 doesn't accept, `tests/node/codeql-alerts.mjs`
 - `tests/Test-KanbanBoard.ps1`: Test the Kanban board tool, `tools/kanban-board.mjs`
+- `tests/Test-BreakGlassRevert.ps1`: Test the break-glass revert, `tools/break-glass-revert.mjs`
 - `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
 - `tests/Remove-TestWork.ps1`: Delete a passing run's own work folder, or say it couldn't
 - `tests/Invoke-Unsigned.ps1`: Run a test script with Git's signing turned off, whatever the user's Git config says, and leave that config as it was
@@ -184,6 +187,7 @@
 - `tests/evals/Invoke-Evals.ps1`: Run the evals: each fixture's command headless on its stage's model, graded by checks and then an Opus judge, with a report ([ADR-0902](../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md))
 - `tests/evals/Evals.ps1`: The fixtures, stage models, graders, judge and report the evals share
 - `tests/evals/identity-token.mjs`: Runs the harness in the Evals workflow signed in to Claude through workload identity federation, with the job's GitHub token written again every four minutes ([ADR-0905](../template/docs/decisions/project-template/0905-the-evals-sign-in-to-claude-through-workload-identity-federation.md))
+- `tests/evals/commands-checkout.mjs`: Checks out the commands of the commit of `main` that the Evals workflow's `commands-ref` input names, for its fixtures to run
 - `tests/evals/<command>/<case>/`: An eval's fixture: its `eval.json` names the command, its arguments, graders and rubric, and an `/execute-step` fixture holds its known plan, `known-plan.md`
 - `tests/evals/fixture-repo/` and `tests/evals/fixture-issues.json`: The small PowerShell repository and its three issues, a bug, a feature and a refactor, that the starting fixtures share
 - `tests/evals/triage-issues/triage-repo/` and `tests/evals/triage-issues/issues.json`: The repository whose `AGENTS.md` holds a message rule and a lesson, and its four issues, that the `triage-issues` fixtures share
@@ -217,7 +221,7 @@
   - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ChangelogEntries.ps1`, `tests/Test-Workflow.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
   - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-Evals.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1` and `tests/Test-KanbanBoard.ps1`.
-  - Runs `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-MergeHotspots.ps1`, `tests/Test-DefaultBranchCheck.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
+  - Runs `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-MergeHotspots.ps1`, `tests/Test-DefaultBranchCheck.ps1`, `tests/Test-CodeQLAlerts.ps1`, `tests/Test-BreakGlassRevert.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.
@@ -227,7 +231,7 @@
   - A `review-pin` job loads the NCode Review release that `code-review.yml` pins, in a step that never runs ([ADR-0944](../template/docs/decisions/project-template/0944-a-pin-update-of-ncode-review-loads-the-release-before-it-merges.md)).
   - A final `test` job, the check the ruleset requires, passes only when all of them, the `workflows` jobs and the `review-pin` job pass.
   - A newer push to a pull request cancels the older run.
-- `.github/workflows/evals.yml`: Runs the evals on demand, for a branch and the fixtures and budget its inputs name, in the `evals` environment, whose reviewers approve each run and whose variables name the federation rule it signs in to Claude through, and keeps the report as the run's summary and artifact
+- `.github/workflows/evals.yml`: Runs the evals on demand, for a branch and the fixtures and budget its inputs name, with that branch's commands or those of a commit of `main`, in the `evals` environment, whose reviewers approve each run and whose variables name the federation rule it signs in to Claude through, and keeps the report as the run's summary and artifact
 - `.github/dependabot.yml`: Dependabot for the actions in the workflows here and under `template/` (read together so every file that pins NCode Review can be bumped at once), the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own
 - `PSScriptAnalyzerSettings.psd1`: The PSScriptAnalyzer rules this repository's scripts leave out, each with its reason
 - `LICENSE`: The MIT license this repository is published under; projects made from it don't get it and choose their own

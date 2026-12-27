@@ -238,6 +238,8 @@ New-GitHubVariant 'codeql-push' @{ '.github/workflows/codeql.yml' = $codeqlWorkf
 New-GitHubVariant 'codeql-comment' @{
     '.github/workflows/codeql.yml' = $codeqlWorkflow.Replace('- uses:', '# - uses:')
 }
+# A codeql.yml that never uploads its results counts as no setup either (ADR-0951).
+New-GitHubVariant 'codeql-noupload' @{ '.github/workflows/codeql.yml' = $codeqlWorkflow + "        with:`n          upload: never`n" }
 # A workflow of the repository's own, under another name, that runs CodeQL on pull_request counts as the setup too.
 New-GitHubVariant 'codeql-own' @{ '.github/workflows/codeql-analysis.yml' = $codeqlWorkflow }
 # The same workflow with CRLF line endings and its trigger on the on: line, as a Windows clone with core.autocrlf has it.
@@ -547,10 +549,10 @@ try {
     }
     Check 'row 2.3: codeql-own names .github/workflows/codeql-analysis.yml' ([regex]::Match($codeqlOwnOff.Output, '(?m)^2\.3 .*$').Value.Contains('.github/workflows/codeql-analysis.yml')) $codeqlOwnOff.Output
     Check 'row 2.3: codeql-crlf names .github/workflows/codeql-analysis.yml' ([regex]::Match($codeqlCrlfOff.Output, '(?m)^2\.3 .*$').Value.Contains('.github/workflows/codeql-analysis.yml')) $codeqlCrlfOff.Output
-    # A codeql.yml that runs on push only, or names the action only in a comment, is no CodeQL setup: row 2.3 reads as
-    # for a repository with no codeql.yml, whose default setup is configured too.
+    # A codeql.yml that runs on push only, names the action only in a comment, or never uploads its results is no CodeQL
+    # setup: row 2.3 reads as for a repository with no codeql.yml, whose default setup is configured too.
     $codeqlRow = { param($Run) [regex]::Match($Run.Output, '(?m)^2\.3 .*$').Value }
-    foreach ($variant in 'codeql-push', 'codeql-comment') {
+    foreach ($variant in 'codeql-push', 'codeql-comment', 'codeql-noupload') {
         $variantRun = Invoke-Override (Join-Path $Work $variant) @{}
         $same = (& $codeqlRow $variantRun) -and (& $codeqlRow $variantRun) -eq (& $codeqlRow $gh)
         Check "row 2.3: $variant reads as a repository with no codeql.yml" $same "$variant=$(& $codeqlRow $variantRun) none=$(& $codeqlRow $gh)"

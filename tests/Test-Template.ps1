@@ -613,13 +613,14 @@ Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTE
 # workflow/watch-pull-requests.mjs has no suite of its own either, so this suite runs its cases.
 $watchOutput = node --test "$repoRoot/tests/node/watch-pull-requests.test.mjs" 2>&1 | Out-String
 Check 'workflow/watch-pull-requests.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $watchOutput.Trim()
-# The script gives each rendered skill's text as Join-HybridPart joins it, so a project's check reads a split skill whole.
+# The script gives each rendered skill's and each Claude Code command's text as Join-HybridPart joins it, so a project's
+# check reads a split skill or command whole.
 Import-Module (Join-Path $repoRoot 'workflow/HybridWorkflow.psm1') -Force
 $readSkillScript = Join-Path $repoRoot 'template/.template/read-skill.mjs'
 $readSkillDir = Join-Path ([IO.Path]::GetTempPath()) "read-skill-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $readSkillDir | Out-Null
 $readSkillFaults = @(
-    foreach ($skillFolder in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/skills') -Directory) {
+    foreach ($skillFolder in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/skills') -Directory) + @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.claude/commands') -Filter '*.md' -File)) {
         $readSkillFile = Join-Path $readSkillDir "$($skillFolder.Name).txt"
         $readSkillError = node $readSkillScript $skillFolder.FullName --output $readSkillFile 2>&1 | Out-String
         if ($LASTEXITCODE -ne 0) { "$($skillFolder.Name): $($readSkillError.Trim())"; continue }
@@ -628,7 +629,7 @@ $readSkillFaults = @(
     }
 )
 Remove-Item -LiteralPath $readSkillDir -Recurse -Force
-Check 'template/.template/read-skill.mjs: gives each rendered skill''s text as Join-HybridPart joins it' (-not $readSkillFaults) ($readSkillFaults -join '; ')
+Check 'template/.template/read-skill.mjs: gives each rendered skill''s and each Claude Code command''s text as Join-HybridPart joins it' (-not $readSkillFaults) ($readSkillFaults -join '; ')
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
@@ -887,7 +888,8 @@ foreach ($case in $cases) {
     Check "${name}: project-template.instructions.md says the links that end a changelog entry are references" ($rulesText.Contains('while the links in parentheses that end a changelog entry are references and need none')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says a rule a review must read goes in a project instruction file whose applyTo covers its files" ($rulesText.Contains('goes in a project instruction file whose `applyTo` covers those files')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says how a project takes over a template-owned file with the project_owned_files answer" ($rulesText.Contains('takes it over with the `project_owned_files` answer')) 'project-template.instructions.md'
-    Check "${name}: project-template.instructions.md says a project's check reads a split skill through .template/read-skill.mjs" ($rulesText.Contains('reads the skill through `node .template/read-skill.mjs <skill folder> --output <file>`')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md names a split command's parts among the files the template owns exactly where the project takes Claude Code" ($rulesText.Contains('the generated commands in `.claude/commands/` and their parts in `.claude/command-parts/`') -eq ('claude' -in $tools)) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md says a project's check reads a split skill or Claude Code command through .template/read-skill.mjs" ($rulesText.Contains('reads the skill through `node .template/read-skill.mjs <skill folder> --output <file>` and the command the same way, by its file')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says each update lists the files the template owns in .template/template-owned.txt" ($rulesText.Contains('Each update lists the files the template owns in this project, one per line, in `.template/template-owned.txt`')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says a public document links a private epic's public issues, never the epic" (($rulesText -replace '\s+', ' ').Contains('links an epic only when it is public: for an epic in a private repository, such as the planning repository, it links the public issues that carry the direction instead')) 'project-template.instructions.md'
     if ($case.Stack -eq 'dotnet') {
@@ -1123,8 +1125,8 @@ foreach ($case in $cases) {
     $frontendText = if ($frontendRecord.Count -eq 1) { Get-Content -LiteralPath $frontendRecord[0].FullName -Raw } else { '' }
     Check "${name}: every project has ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site" ($frontendText.Contains('TypeScript with React and MUI') -and $frontendText.Contains('Astro Starlight')) ($frontendRecord.FullName -join ', ')
     if ($hasClaude) {
-        $planFeatureText = Get-Content -LiteralPath (Join-Path $dest '.claude\commands\plan-feature.md') -Raw
-        $decomposeText = Get-Content -LiteralPath (Join-Path $dest '.claude\commands\decompose-issue.md') -Raw
+        $planFeatureText = Join-HybridPart (Join-Path $dest '.claude\commands\plan-feature.md')
+        $decomposeText = Join-HybridPart (Join-Path $dest '.claude\commands\decompose-issue.md')
         Check "${name}: /plan-feature and /decompose-issue name ADR-0095 for a web frontend's stack" ($planFeatureText.Contains('the stack ADR-0095 in `docs/decisions/project-template/` names for its kind') -and $decomposeText.Contains('ADR-0095 in `docs/decisions/project-template/` names it for each kind'))
     }
     Check "${name}: .claude/hooks/session-start.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\session-start.sh')) -eq $hasClaude)
@@ -1958,7 +1960,7 @@ New-Item -ItemType Directory -Force $fresh | Out-Null
 & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $fresh -Variant Both -Target VSCode, Claude, CopilotCli -NoVersionMarker | Out-Null
 # Generated files under $Root that differ from a fresh install, or are missing or extra.
 function Get-StaleWorkflowFile([string]$Root) {
-    foreach ($dir in '.claude\commands', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills', '.github\copilot') {
+    foreach ($dir in '.claude\commands', '.claude\command-parts', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills', '.github\copilot') {
         $freshDir = Join-Path $fresh $dir; $rootDir = Join-Path $Root $dir
         $a = @(Get-ChildItem -LiteralPath $freshDir -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "$dir\$([IO.Path]::GetRelativePath($freshDir, $_.FullName)) $((Get-FileHash $_.FullName).Hash)" })
         $b = @(Get-ChildItem -LiteralPath $rootDir -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "$dir\$([IO.Path]::GetRelativePath($rootDir, $_.FullName)) $((Get-FileHash $_.FullName).Hash)" })
@@ -1969,9 +1971,11 @@ $stale = @(Get-StaleWorkflowFile (Join-Path $repoRoot 'template') | Select-Objec
 Check 'generated workflow files match workflow/templates (else run tools\Update-Template.ps1)' (-not $stale) ($stale -join ', ')
 $stale = @(Get-StaleWorkflowFile $repoRoot | Select-Object -Unique)
 Check 'this repository''s own workflow files match workflow/templates (else run tools\Update-Template.ps1)' (-not $stale) ($stale -join ', ')
-# A {{PART:<name>|<case>}} token makes the section it wraps a part of the Copilot skill alone, in the skill's references/
-# folder, and every other render keeps the section in place, word for word; a regeneration deletes a part whose token is
-# gone (the template's ADR-0906). Copies of workflow/ and tools/Update-Template.ps1 render a fixture command.
+# A {{PART:<name>|<case>}} token makes the section it wraps a part of the Copilot skill, in the skill's references/
+# folder, and of the Claude Code command, in .claude/command-parts/<command>/, and every other render keeps the section
+# in place, word for word; a regeneration deletes a part whose token is gone, and the installer stops on a part of a
+# Claude Code command that holds $ARGUMENTS (the template's ADR-0906 and ADR-0953). Copies of workflow/ and
+# tools/Update-Template.ps1 render a fixture command.
 $partsRoot = Join-Path $Work 'parts'
 New-Item -ItemType Directory -Force (Join-Path $partsRoot 'tools'), (Join-Path $partsRoot 'template') | Out-Null
 Copy-Item -LiteralPath $workflow -Destination $partsRoot -Recurse
@@ -1979,8 +1983,8 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'tools\Update-Template.ps1') -Destin
 Invoke-Git -C $partsRoot init -q
 $e = [char]0xE9
 $partSource = Join-Path $partsRoot 'workflow\templates\parts-fixture.md'
-$partHead = "---`ndescription: A fixture command with a part`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`nBefore the part.`n`n"
-$partText = "### Fixture Section`n`nThe part's text, for {{INPUT}}, with $e."
+$partHead = "---`ndescription: A fixture command with a part`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`nBefore the part, for {{INPUT}}.`n`n"
+$partText = "### Fixture Section`n`nThe part's text, for Claude Code too, with $e."
 [IO.File]::WriteAllText($partSource, "$partHead{{PART:fixture-part|when the fixture's case applies}}`n$partText`n{{/PART}}`n`nAfter the part.`n")
 & (Join-Path $partsRoot 'tools\Update-Template.ps1') | Out-Null
 $skillDir = Join-Path $partsRoot 'template\.github\skills\parts-fixture'
@@ -1988,31 +1992,41 @@ $skillText = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md'))
 $partFile = Join-Path $skillDir 'references\fixture-part.md'
 $wantSkill = "---`nname: parts-fixture`ndescription: `"A fixture command with a part`"`n---`n" +
     "This command is in parts. Read this file whole first, then each part the list below names, whole, from the ``references/`` folder beside this file, when its case applies and before you act on that case:`n`n" +
-    "- ``references/fixture-part.md``: when the fixture's case applies`n`nBefore the part.`n`n" +
+    "- ``references/fixture-part.md``: when the fixture's case applies`n`nBefore the part, for the request given after the command name.`n`n" +
     "The text of this section is in ``references/fixture-part.md``: read that part when the fixture's case applies.`n`nAfter the part.`n"
-$wantPart = "### Fixture Section`n`nThe part's text, for the request given after the command name, with $e.`n"
+$wantPart = "$partText`n"
+$commandText = [IO.File]::ReadAllText((Join-Path $partsRoot 'template\.claude\commands\parts-fixture.md'))
+$wantCommand = $wantSkill.Replace('from the `references/` folder beside this file', 'from the `references/` folder of the checkout this file came from').Replace('references/', '.claude/command-parts/parts-fixture/').Replace('the request given after the command name', '$ARGUMENTS')
 $composed = & (Join-Path $partsRoot 'workflow\New-PlanPrompt.ps1') parts-fixture 'a task' | Out-String
 $partFaults = @(
     if ($skillText -cne $wantSkill) { "SKILL.md differs: $skillText" }
     if (-not (Test-Path -LiteralPath $partFile) -or [IO.File]::ReadAllText($partFile) -cne $wantPart) { 'references/fixture-part.md is missing or differs' }
     if (-not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skills\parts-fixture\references\fixture-part.md'))) { 'the repository root''s skill has no part' }
-    foreach ($inline in '.claude\commands\parts-fixture.md', '.github\prompts\parts-fixture.prompt.md', '.github\prompts\parts-fixture-local.prompt.md') {
-        $t = [IO.File]::ReadAllText((Join-Path $partsRoot "template\$inline"))
-        if (-not $t.Contains("Before the part.`n`n### Fixture Section`n`nThe part's text, for ") -or -not $t.Contains(", with $e.`n`nAfter the part.`n") -or $t.Contains('{{') -or $t.Contains('references/')) { "${inline}: the section isn't in place, word for word" }
+    if ($commandText.Substring($commandText.IndexOf("`n---`n")) -cne $wantCommand.Substring($wantCommand.IndexOf("`n---`n"))) { ".claude/commands/parts-fixture.md differs: $commandText" }
+    foreach ($partTree in '', 'template\') {
+        $claudePart = Join-Path $partsRoot "$partTree.claude\command-parts\parts-fixture\fixture-part.md"
+        if (-not (Test-Path -LiteralPath $claudePart) -or [IO.File]::ReadAllText($claudePart) -cne $wantPart) { "$claudePart is missing or differs" }
     }
-    if (-not $composed.Contains("Before the part.`n`n### Fixture Section`n`nThe part's text, for a task, with $e.`n`nAfter the part.")) { 'New-PlanPrompt.ps1: the section isn''t in place, word for word' }
+    foreach ($inline in '.github\prompts\parts-fixture.prompt.md', '.github\prompts\parts-fixture-local.prompt.md') {
+        $t = [IO.File]::ReadAllText((Join-Path $partsRoot "template\$inline"))
+        if (-not $t.Contains(".`n`n$partText`n`nAfter the part.`n") -or $t.Contains('{{') -or $t.Contains('references/')) { "${inline}: the section isn't in place, word for word" }
+    }
+    if (-not $composed.Contains("Before the part, for a task.`n`n$partText`n`nAfter the part.")) { 'New-PlanPrompt.ps1: the section isn''t in place, word for word' }
 )
-Check 'workflow: a {{PART:...}} token makes its section a part in the Copilot skill''s references/ folder, named in the entry''s note, list and pointer line, and every other render keeps it in place, word for word (ADR-0906)' (-not $partFaults) ($partFaults -join '; ')
+Check 'workflow: a {{PART:...}} token makes its section a part in the Copilot skill''s references/ folder, and in the Claude Code command''s .claude/command-parts/ folder, named in the entry''s note, list and pointer line, and every other render keeps it in place, word for word (ADR-0906, ADR-0953)' (-not $partFaults) ($partFaults -join '; ')
+[IO.File]::WriteAllText($partSource, "$partHead{{PART:fixture-part|when the fixture's case applies}}`nFor {{INPUT}}.`n{{/PART}}`n")
+$inputMessage = try { & (Join-Path $partsRoot 'workflow\Install-HybridWorkflow.ps1') -Repo $partsRoot -NoVersionMarker | Out-Null; '(no error)' } catch { $_.Exception.Message }
+Check 'workflow: the installer stops on a part of a Claude Code command that holds $ARGUMENTS, naming the part and the command (ADR-0953)' ($inputMessage.Contains('The part fixture-part of the parts-fixture command holds $ARGUMENTS')) $inputMessage
 [IO.File]::WriteAllText($partSource, "$partHead$partText`n`nAfter the part.`n")
 & (Join-Path $partsRoot 'workflow\Install-HybridWorkflow.ps1') -Repo $partsRoot -NoVersionMarker | Out-Null
-$rootPartGone = -not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skills\parts-fixture\references'))
+$rootPartGone = -not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skills\parts-fixture\references')) -and -not (Test-Path -LiteralPath (Join-Path $partsRoot '.claude\command-parts\parts-fixture'))
 & (Join-Path $partsRoot 'tools\Update-Template.ps1') | Out-Null
 $skillText = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md'))
-Check 'workflow: a regeneration deletes a part whose token is gone, and so does the installer where it writes the skill again (ADR-0906)' ($rootPartGone -and -not (Test-Path -LiteralPath (Join-Path $skillDir 'references')) -and $skillText.Contains("Before the part.`n`n### Fixture Section") -and -not $skillText.Contains('This command is in parts.')) $skillText
-# Each split Copilot skill holds the text its unsplit render held: with each part back in place of the line in its
-# entry that names it, and the entry's note and list dropped, it is byte for byte the skill an install writes from
-# copies of the sources with every part token line dropped, and every other file the two installs write is the same
-# (the template's ADR-0907 decision 4).
+Check 'workflow: a regeneration deletes a part whose token is gone, and so does the installer where it writes the skill or the command again (ADR-0906, ADR-0953)' ($rootPartGone -and -not (Test-Path -LiteralPath (Join-Path $skillDir 'references')) -and -not (Test-Path -LiteralPath (Join-Path $partsRoot 'template\.claude\command-parts\parts-fixture')) -and $skillText.Contains(".`n`n### Fixture Section") -and -not $skillText.Contains('This command is in parts.')) $skillText
+# Each split Copilot skill and Claude Code command holds the text its unsplit render held: with each part back in place
+# of the line in its entry that names it, and the entry's note and list dropped, it is byte for byte the file an install
+# writes from copies of the sources with every part token line dropped, and every other file the two installs write is
+# the same (the template's ADR-0907 decision 4 and ADR-0953 decision 5).
 $unsplitRoot = Join-Path $Work 'unsplit'
 $unsplitRepo = Join-Path $unsplitRoot 'repo'
 New-Item -ItemType Directory -Force $unsplitRepo | Out-Null
@@ -2024,7 +2038,7 @@ foreach ($source in Get-ChildItem -LiteralPath (Join-Path $unsplitRoot 'workflow
 & (Join-Path $unsplitRoot 'workflow\Install-HybridWorkflow.ps1') -Repo $unsplitRepo -Variant Both -Target VSCode, Claude, CopilotCli -NoVersionMarker | Out-Null
 Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 $wholeFiles = @(Get-ChildItem -LiteralPath $unsplitRepo -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($unsplitRepo, $_.FullName) } | Sort-Object)
-$splitFiles = @(Get-ChildItem -LiteralPath $fresh -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($fresh, $_.FullName) } | Where-Object { $_ -notmatch '(^|[\\/])references[\\/]' } | Sort-Object)
+$splitFiles = @(Get-ChildItem -LiteralPath $fresh -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($fresh, $_.FullName) } | Where-Object { $_ -notmatch '(^|[\\/])(references|command-parts)[\\/]' } | Sort-Object)
 $unsplitFaults = @(
     if (($wholeFiles -join '|') -cne ($splitFiles -join '|')) { "the two installs wrote different files: $((Compare-Object $wholeFiles $splitFiles | ForEach-Object InputObject) -join ', ')" }
     foreach ($rel in $wholeFiles) {
@@ -2032,11 +2046,13 @@ $unsplitFaults = @(
         if (-not (Test-Path -LiteralPath $splitPath)) { continue }
         if ((Split-Path -Leaf $rel) -ceq 'SKILL.md') {
             try { $joined = Join-HybridPart (Split-Path -Parent $splitPath) } catch { "${rel}: $($_.Exception.Message)"; continue }
+        } elseif ($rel -cmatch '^\.claude[\\/]commands[\\/]') {
+            try { $joined = Join-HybridPart $splitPath } catch { "${rel}: $($_.Exception.Message)"; continue }
         } else { $joined = [IO.File]::ReadAllText($splitPath) }
         if ($joined -cne [IO.File]::ReadAllText((Join-Path $unsplitRepo $rel))) { $rel }
     }
 )
-Check 'workflow: each split Copilot skill, its parts back in place and its note and list dropped, is byte for byte the skill an install writes with every part token dropped, and every other file it writes is the same (ADR-0907)' (-not $unsplitFaults) ($unsplitFaults -join ', ')
+Check 'workflow: each split Copilot skill and Claude Code command, its parts back in place and its note and list dropped, is byte for byte the file an install writes with every part token dropped, and every other file it writes is the same (ADR-0907, ADR-0953)' (-not $unsplitFaults) ($unsplitFaults -join ', ')
 # Each rendered command, prompt, skill and agent stays within the size budget tests/command-size-budgets.json keeps for it, and a change that grows one past it raises that budget (ADR-0902 decision 12).
 $sizeCases = node --test "$repoRoot/tests/node/command-size.test.mjs" 2>&1 | Out-String
 Check 'tests/node/command-size.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $sizeCases.Trim()

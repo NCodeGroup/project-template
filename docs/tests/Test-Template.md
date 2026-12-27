@@ -40,22 +40,25 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - `tests/Test-Markdown.ps1` passes, run in a child PowerShell whatever `-Only` names, so `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line outside code to 400 and every relative link resolving before CI's Markdown job runs — after the same call fails on a fixture whose `README.md` has a 401-character line, naming that line
   - **For:** Always
-- A `{{PART:<name>|<case>}}` token in a fixture command's source makes its section a part of the Copilot skill alone, rendered by copies of `workflow/` and `tools/Update-Template.ps1` ([ADR-0906](../../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
+- A `{{PART:<name>|<case>}}` token in a fixture command's source makes its section a part of the Copilot skill and of the Claude Code command, rendered by copies of `workflow/` and `tools/Update-Template.ps1` ([ADR-0906](../../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
   - The skill's `SKILL.md` opens with the note and the list of its parts and holds the line that names the part where its text stood, and `references/<name>.md` holds the text
-  - The Claude Code command, both VS Code prompt files and `New-PlanPrompt.ps1` keep the section in place, word for word
-  - A regeneration deletes the part once its token is gone, and so does the installer where it writes the skill again
+  - The Claude Code command's file opens the same way and names the part in `.claude/command-parts/<command>/`, which holds the same text ([ADR-0953](../../template/docs/decisions/project-template/0953-a-claude-code-command-longer-than-one-read-is-split-as-a-skill-is.md))
+  - Both VS Code prompt files and `New-PlanPrompt.ps1` keep the section in place, word for word
+  - A regeneration deletes the part once its token is gone, and so does the installer where it writes the skill or the command again
+  - The installer stops on a part of a Claude Code command that holds `$ARGUMENTS`, naming the part and the command
   - **For:** Always, including CI
 - Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
   ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
   - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
   - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs raise` raises each budget a file has grown past to its size, and `write` adds a budget for each new file and drops each stale one
   - Each file in a Copilot skill's folder under `.github/skills/`, its `SKILL.md` and each part in its `references/` folder, also fails past 16,000 bytes of UTF-8, with no exemption ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 3)
-  - A `node --test` case fails a skill's file one character past the limit and passes it at the limit, while Claude Code's commands, VS Code's prompt files and the agents, which stay whole, keep their budgets alone
+  - The limit holds each Claude Code command under `.claude/commands/` and each part under `.claude/command-parts/` too ([ADR-0953](../../template/docs/decisions/project-template/0953-a-claude-code-command-longer-than-one-read-is-split-as-a-skill-is.md) decision 5)
+  - A `node --test` case fails a skill's file, a Claude Code command and a part of one a byte past the limit and passes them at the limit, while VS Code's prompt files and the agents, which stay whole, keep their budgets alone
   - **For:** Always, including CI
-- Each split Copilot skill holds the text its unsplit render held ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 4)
-  - With each part back in place of the line that names it and the entry's note and list dropped, by `Join-HybridPart`, the skill is byte for byte what an install from copies of `workflow/` writes with every part token line dropped
-  - Every other file the two installs write, each Claude Code command, VS Code prompt file and agent, is the same
-  - A split skill that `Join-HybridPart` can't put back together fails with its path and the error that names its fault, such as a part with no file, without a byte comparison
+- Each split Copilot skill and Claude Code command holds the text its unsplit render held ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 4)
+  - With each part back in place of the line that names it and the entry's note and list dropped, by `Join-HybridPart`, the skill or the command is byte for byte what an install from copies of `workflow/` writes with every part token line dropped
+  - Every other file the two installs write, each VS Code prompt file and agent, is the same
+  - A split skill or command that `Join-HybridPart` can't put back together fails with its path and the error that names its fault, such as a part with no file, without a byte comparison
   - **For:** Always, including CI
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
@@ -68,7 +71,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
   - **For:** Always
-- Every `node --test` case of `tests/node/read-skill.test.mjs` passes, and `template/.template/read-skill.mjs` gives each rendered skill's text as `Join-HybridPart` joins it
+- Every `node --test` case of `tests/node/read-skill.test.mjs` passes, and `template/.template/read-skill.mjs` gives each rendered skill's and each Claude Code command's text as `Join-HybridPart` joins it
   - **For:** Always
 - Every `node --test` case of `tests/node/repeated-rules.test.mjs` passes, which drive `tools/repeated-rules.mjs` with two fixture repositories and a stand-in `gh`: a rule both add in other words files one issue naming both and the template file, one repository's rule files nothing, a private repository is never named or quoted, and a failed read stops it
   - **For:** Always
@@ -193,11 +196,13 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `project-template.instructions.md` has a change amend a decision record it contradicts with a new one, never edit it
   - **For:** Every render
+- `project-template.instructions.md` names a split command's parts among the files the template owns exactly where the project takes Claude Code
+  - **For:** Every render
 - `project-template.instructions.md` retires a plan at a push by hand only once its `Reviewed:` line names the pushed commit
   - **For:** Every render
 - `project-template.instructions.md` says a list of decision records gives each one's title, a citation in a sentence says its decision, and the links that end a changelog entry are references
   - **For:** Every render
-- `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
+- `project-template.instructions.md` says a project's check reads a split skill or Claude Code command through `.template/read-skill.mjs`
   - **For:** Every render
 - `project-template.instructions.md` says a rule a review must read goes in a project instruction file whose `applyTo` covers its files
   - **For:** Every render

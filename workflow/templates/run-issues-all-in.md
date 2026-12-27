@@ -9,6 +9,6 @@ Take these issues from plan to a clean draft pull request, all of them in one pl
 
 {{INPUT}}
 
-This is `run-issues` with its answers given and its caps lifted. Read its installed file, `.claude/commands/run-issues.md` in the repository, or `~/.claude/commands/run-issues.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request above and the changes below.
+This is `run-issues` with its answers given and its caps lifted. Read its installed file, `.claude/commands/run-issues.md` in the repository, or `~/.claude/commands/run-issues.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request above and the changes below. When that file opens with a list of parts, read it whole first, then each part its list names whose case applies, whole, from the folder its note names, as its note says, judging each case by this run with the changes below; a file with no such list is one file, read whole.
 
 {{PROMPT:_run-issues-all-in-body}}

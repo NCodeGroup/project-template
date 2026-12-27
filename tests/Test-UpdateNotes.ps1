@@ -51,6 +51,8 @@
                 ", ", when the library has no publish.yml, and is blank beside a publish.yml, without such a workflow or
                 without .github/workflows.
       codeql-workflow Get-CodeQLWorkflow names the workflows other than codeql.yml that run on pull_request and use github/codeql-action/analyze@ on a line that isn't a comment, with LF or CRLF line endings, and nothing for codeql.yml alone, a comment, upload-sarif, a workflow that runs only on push or a schedule, one on pull_request_target or no .github/workflows; tools\adopt\Adoption.psm1's copy names the same.
+                Neither names one whose analyze steps all upload nothing, and Test-CodeQLUpload, which reads that, is
+                the same in the four scripts that hold it.
       devcontainer Get-DevContainerLeftOut names the project's dev container configurations, .devcontainer.json and
                 each devcontainer.json in .devcontainer/ or a folder of it, and, beside one, the template's two dev container
                 files the project lacks and didn't delete; nothing without a configuration, beside the template's two files or
@@ -714,8 +716,15 @@ $publisherAnswer
 $codeqlWorkflow = & {
     Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeQLWorkflow' }, $true)
-    . ([scriptblock]::Create($fn.Extent.Text))
+    foreach ($fnName in 'Test-CodeQLUpload', 'Get-CodeQLWorkflow') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $uploadCopies = foreach ($copy in 'template/.template/Update-Project.ps1', 'tools/Set-RepositoryBaseline.ps1', 'tools/Get-AdoptionChecklist.ps1', 'tools/adopt/Adoption.psm1') {
+        $copyAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $copy), [ref]$null, [ref]$null)
+        "$($copyAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-CodeQLUpload' }, $true).Extent.Text)".Replace("`r`n", "`n")
+    }
+    Check 'copies: Test-CodeQLUpload is the same in Update-Project.ps1, Set-RepositoryBaseline.ps1, Get-AdoptionChecklist.ps1 and Adoption.psm1' ($uploadCopies[0] -and @($uploadCopies | Select-Object -Unique).Count -eq 1)
     $analyze = "on:`n  pull_request:`njobs:`n  analyze:`n    steps:`n      - uses: github/codeql-action/analyze@v4`n"
     $codeqlWorkflowCases = [ordered]@{
         'own workflow'      = @{ Files = @{ 'codeql-analysis.yml' = $analyze }; Want = '.github/workflows/codeql-analysis.yml' }
@@ -728,6 +737,29 @@ $codeqlWorkflow = & {
         'CRLF'              = @{ Files = @{ 'crlf.yml' = "on: pull_request`r`njobs:`r`n  analyze:`r`n    steps:`r`n      - uses: github/codeql-action/analyze@v4`r`n"; 'crlf-comment.yml' = "on:`r`n  pull_request:`r`njobs:`r`n  analyze:`r`n    steps:`r`n      # - uses: github/codeql-action/analyze@v4`r`n" }; Want = '.github/workflows/crlf.yml' }
         'no workflows'      = @{ Files = $null; Want = '' }
     }
+    # An analyze step counts only when it uploads its results (ADR-0951): the lines below the step's uses: line.
+    $uploadCases = [ordered]@{
+        'upload never'                 = @{ With = "        with:`n          category: /language:actions`n          upload: never`n"; Counts = $false }
+        'upload false'                 = @{ With = "        with:`n          upload: false`n"; Counts = $false }
+        'upload failure-only'          = @{ With = "        with:`n          upload: failure-only`n"; Counts = $false }
+        'a quoted never and a comment' = @{ With = "        with:`n          upload: 'never' # the job reads the file`n"; Counts = $false }
+        'never in braces'              = @{ With = "        with: { category: x, upload: `"never`" }`n"; Counts = $false }
+        'upload always'                = @{ With = "        with:`n          upload: always`n"; Counts = $true }
+        'an expression'                = @{ With = "        with:`n          upload: `${{ inputs.upload }}`n"; Counts = $true }
+        'no upload line'               = @{ With = "        with:`n          category: /language:actions`n"; Counts = $true }
+        'upload never in a comment'    = @{ With = "        with:`n          # upload: never`n          output: results`n"; Counts = $true }
+        'never as an env value'        = @{ With = "        env:`n          upload: never`n"; Counts = $true }
+        'a later step that never uploads'      = @{ With = "      - uses: actions/upload-artifact@v7`n        with:`n          upload: never`n"; Counts = $true }
+        'two analyze steps, one that uploads'  = @{ With = "        with:`n          upload: never`n      - uses: github/codeql-action/analyze@v4`n        with:`n          output: results`n"; Counts = $true }
+        'two analyze steps, none that uploads' = @{ With = "        with:`n          upload: never`n      - uses: github/codeql-action/analyze@v4`n        with:`n          upload: false`n"; Counts = $false }
+    }
+    foreach ($name in $uploadCases.Keys) {
+        $want = if ($uploadCases[$name].Counts) { '.github/workflows/own.yml' } else { '' }
+        $codeqlWorkflowCases[$name] = @{ Files = @{ 'own.yml' = $analyze + $uploadCases[$name].With }; Want = $want }
+        $codeqlWorkflowCases["$name, CRLF"] = @{ Files = @{ 'own.yml' = ($analyze + $uploadCases[$name].With).Replace("`n", "`r`n") }; Want = $want }
+    }
+    # with: may stand above uses: in the same step.
+    $codeqlWorkflowCases['upload never above uses'] = @{ Files = @{ 'own.yml' = $analyze.Replace('- uses:', "- name: Analyze`n        with:`n          upload: never`n        uses:") }; Want = '' }
     foreach ($name in $codeqlWorkflowCases.Keys) {
         $case = $codeqlWorkflowCases[$name]
         $folder = Join-Path $Work "codeql-workflow-$($name -replace '\W+', '-')"

@@ -243,10 +243,11 @@ test('check fails on a skill\'s file past the read limit within its budget, nami
   assert.equal(run(['check', '--root', root, '--budgets', budgets]).code, 0);
 });
 
-test('check fails on a skill file one character past the read limit, with no exemption, and holds every other rendered file to its budget alone', (t) => {
+test('check fails on a skill, a Claude Code command or a part of one a byte past the read limit, with no exemption, and holds every other rendered file to its budget alone', (t) => {
   const root = fixture({
     '.github/skills/whole/SKILL.md': 'a'.repeat(16001),
-    '.claude/commands/whole.md': 'a'.repeat(20000),
+    '.claude/commands/whole.md': 'a'.repeat(16001),
+    '.claude/command-parts/whole/part.md': 'a'.repeat(16001),
     '.claude/agents/whole.md': 'a'.repeat(20000),
     '.github/prompts/whole.prompt.md': 'a'.repeat(20000),
     '.github/agents/whole.agent.md': 'a'.repeat(20000),
@@ -256,9 +257,13 @@ test('check fails on a skill file one character past the read limit, with no exe
   assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
   const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
   assert.equal(code, 1, out);
-  assert.match(out, /FAIL \.github\/skills\/whole\/SKILL\.md: 16001 bytes, past the read limit of 16000 bytes for a skill's files/);
-  assert.doesNotMatch(out, /FAIL \.(claude|github\/prompts|github\/agents)\//);
-  writeFileSync(join(root, '.github/skills/whole/SKILL.md'), 'a'.repeat(16000));
+  assert.match(out, /FAIL \.github\/skills\/whole\/SKILL\.md: 16001 bytes, past the read limit of 16000 bytes for a skill's or a command's files/);
+  assert.match(out, /FAIL \.claude\/commands\/whole\.md: 16001 bytes, past the read limit/);
+  assert.match(out, /FAIL \.claude\/command-parts\/whole\/part\.md: 16001 bytes, past the read limit/);
+  assert.doesNotMatch(out, /FAIL \.(claude\/agents|github\/prompts|github\/agents)\//);
+  for (const file of ['.github/skills/whole/SKILL.md', '.claude/commands/whole.md', '.claude/command-parts/whole/part.md']) {
+    writeFileSync(join(root, file), 'a'.repeat(16000));
+  }
   const within = run(['check', '--root', root, '--budgets', budgets]);
   assert.equal(within.code, 0, within.out);
 });

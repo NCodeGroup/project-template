@@ -70,7 +70,7 @@ function Expand-HybridInclude([string]$Text) {
         })
 }
 
-# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}), {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1 and {{CHECK_SCRIPT}} the path of the check-default-branch.mjs beside it. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md. With -KeepParts, each part token stays, for the installer to split a Copilot skill by; without it, each part's text stays in place.
+# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}), {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1 and {{CHECK_SCRIPT}} the path of the check-default-branch.mjs beside it. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md. With -KeepParts, each part token stays, for the installer to split a Copilot skill or a Claude Code command by; without it, each part's text stays in place.
 # {{WATCH_SCRIPT}} becomes the watch-pull-requests.mjs beside the check: $CheckScript with its file name changed. A
 # $CheckScript of another file name throws, since the watcher's path would then be the check's own.
 function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$StateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1', [string]$CheckScript = '.template/check-default-branch.mjs', [switch]$TemplateFeedback, [switch]$KeepParts) {
@@ -121,59 +121,69 @@ function Get-HybridPartSection([string]$Text) {
     [pscustomobject]@{ Items = $items; Parts = $parts }
 }
 
-# The line a split skill's entry holds where a part's text stood (the template's ADR-0906 decision 5).
-function Get-HybridPartPointer([string]$Name, [string]$Case) {
-    'The text of this section is in `references/{0}.md`: read that part {1}.' -f $Name, $Case
+# The line a split command's entry holds where a part's text stood (the template's ADR-0906 decision 5). $Folder is the
+# folder the entry names its parts by: references/ for a Copilot skill, .claude/command-parts/<name>/ or
+# ~/.claude/command-parts/<name>/ for a Claude Code command (the template's ADR-0953).
+function Get-HybridPartPointer([string]$Name, [string]$Case, [string]$Folder = 'references/') {
+    'The text of this section is in `{0}{1}.md`: read that part {2}.' -f $Folder, $Name, $Case
 }
 
-# The note and the list of parts that open a split skill's entry, right after its front matter (the template's
-# ADR-0906 decision 5). $Parts is Split-HybridPart's Parts.
-function Get-HybridPartNote($Parts) {
-    $list = foreach ($name in $Parts.Keys) { '- `references/{0}.md`: {1}' -f $name, $Parts[$name].Case }
-    'This command is in parts. Read this file whole first, then each part the list below names, whole, from the `references/` folder beside this file, when its case applies and before you act on that case:' + "`n`n" + ($list -join "`n")
+# The note and the list of parts that open a split command's entry, right after its front matter (the template's
+# ADR-0906 decision 5). $Parts is Split-HybridPart's Parts, and $Folder is as Get-HybridPartPointer takes it. A Claude
+# Code command in a repository says which checkout's folder it means, since its session can move to a plan's worktree.
+function Get-HybridPartNote($Parts, [string]$Folder = 'references/') {
+    $list = foreach ($name in $Parts.Keys) { '- `{0}{1}.md`: {2}' -f $Folder, $name, $Parts[$name].Case }
+    $where = if ($Folder -ceq 'references/') { ' beside this file' } elseif (-not $Folder.StartsWith('~')) { ' of the checkout this file came from' } else { '' }
+    "This command is in parts. Read this file whole first, then each part the list below names, whole, from the ``$Folder`` folder$where, when its case applies and before you act on that case:" + "`n`n" + ($list -join "`n")
 }
 
 # $Text with each part token line dropped, so each part's text stays in place, word for word: what every render but a
-# Copilot skill gets. Text without a part comes back as it is.
+# Copilot skill and a Claude Code command gets. Text without a part comes back as it is.
 function Expand-HybridPart([string]$Text) {
     $read = Get-HybridPartSection $Text
     if ($read.Parts.Count -eq 0) { return $Text }
     @(foreach ($item in $read.Items) { if ($item -is [string]) { $item } else { $item.Lines } }) -join "`n"
 }
 
-# Splits $Text for a Copilot skill: Body is the text with each part's lines replaced by the line that names it, and
-# Parts holds each part by name, in the order they stand, with its Case and Text.
-function Split-HybridPart([string]$Text) {
+# Splits $Text for a Copilot skill or a Claude Code command: Body is the text with each part's lines replaced by the
+# line that names it, by $Folder as Get-HybridPartPointer takes it, and Parts holds each part by name, in the order they
+# stand, with its Case and Text.
+function Split-HybridPart([string]$Text, [string]$Folder = 'references/') {
     $read = Get-HybridPartSection $Text
     $parts = [ordered]@{}
     foreach ($p in $read.Parts.Values) { $parts[$p.Name] = [pscustomobject]@{ Case = $p.Case; Text = $p.Lines -join "`n" } }
-    $body = @(foreach ($item in $read.Items) { if ($item -is [string]) { $item } else { Get-HybridPartPointer $item.Name $item.Case } }) -join "`n"
+    $body = @(foreach ($item in $read.Items) { if ($item -is [string]) { $item } else { Get-HybridPartPointer $item.Name $item.Case $Folder } }) -join "`n"
     [pscustomobject]@{ Body = $body; Parts = $parts }
 }
 
-# The text a split skill held before its split, as ADR-0907 decision 4 in the template's decision records checks it:
-# its SKILL.md without the note and the list of parts that open its body, with each line that names a part replaced
-# by that part's text from references/<name>.md. A skill folder with no references folder gives its SKILL.md as it
-# is. Throws when the entry doesn't open with the note and a list, a listed part has no file or no line that names it
-# exactly once, or the references folder holds a file the list doesn't name.
-function Join-HybridPart([string]$Folder) {
-    $text = [IO.File]::ReadAllText((Join-Path $Folder 'SKILL.md'))
-    $references = Join-Path $Folder 'references'
-    if (-not (Test-Path -LiteralPath $references)) { return $text }
+# The text a split command held before its split, as ADR-0907 decision 4 in the template's decision records checks it:
+# its entry without the note and the list of parts that open its body, with each line that names a part replaced by that
+# part's text. $Path is a Copilot skill's folder, whose entry is its SKILL.md and whose parts are in its references
+# folder, or a Claude Code command's file, commands/<name>.md, whose parts are in command-parts/<name> beside its
+# folder. An entry with no parts folder is given as it is. Throws when the entry doesn't open with the note and a list,
+# a listed part has no file or no line that names it exactly once, or the parts folder holds a file the list doesn't
+# name.
+function Join-HybridPart([string]$Path) {
+    $isCommand = [IO.Path]::GetExtension($Path) -ceq '.md'
+    $entry = if ($isCommand) { $Path } else { Join-Path $Path 'SKILL.md' }
+    $folder = if ($isCommand) { Join-Path (Split-Path -Parent (Split-Path -Parent $Path)) "command-parts/$([IO.Path]::GetFileNameWithoutExtension($Path))" } else { Join-Path $Path 'references' }
+    $text = [IO.File]::ReadAllText($entry)
+    if (-not (Test-Path -LiteralPath $folder)) { return $text }
     $lines = $text -split "`n"
     $close = [Array]::IndexOf($lines, '---', 1)
-    $note = ((Get-HybridPartNote ([ordered]@{})) -split "`n")[0]
-    if ($lines[0] -cne '---' -or $close -lt 1 -or $lines[$close + 1] -cne $note -or $lines[$close + 2] -cne '') { throw "$Folder\SKILL.md doesn't open with the note on its parts." }
+    $named = if ($isCommand) { [regex]::Match("$($lines[$close + 1])", '`((?:~/)?\.claude/command-parts/[^`/]+/)`').Groups[1].Value } else { 'references/' }
+    $note = ((Get-HybridPartNote ([ordered]@{}) $named) -split "`n")[0]
+    if ($lines[0] -cne '---' -or $close -lt 1 -or $lines[$close + 1] -cne $note -or $lines[$close + 2] -cne '') { throw "$entry doesn't open with the note on its parts." }
     $pointers = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $i = $close + 3
-    while ($i -lt $lines.Count -and $lines[$i] -cmatch '^- `references/([a-z0-9]+(?:-[a-z0-9]+)*)\.md`: (.+)$') {
-        $pointers[(Get-HybridPartPointer $Matches[1] $Matches[2])] = $Matches[1]
+    while ($i -lt $lines.Count -and $lines[$i] -cmatch ('^- `' + [regex]::Escape($named) + '([a-z0-9]+(?:-[a-z0-9]+)*)\.md`: (.+)$')) {
+        $pointers[(Get-HybridPartPointer $Matches[1] $Matches[2] $named)] = $Matches[1]
         $i++
     }
-    if ($pointers.Count -eq 0 -or $i -ge $lines.Count -or $lines[$i] -cne '') { throw "$Folder\SKILL.md lists no part, or no blank line follows its list." }
+    if ($pointers.Count -eq 0 -or $i -ge $lines.Count -or $lines[$i] -cne '') { throw "$entry lists no part, or no blank line follows its list." }
     $listed = @($pointers.Values | ForEach-Object { "$_.md" })
-    $unlisted = @(Get-ChildItem -LiteralPath $references -Force | Where-Object { $_.Name -cnotin $listed } | ForEach-Object Name)
-    if ($unlisted) { throw "$references holds $($unlisted -join ', '), which the list of parts doesn't name." }
+    $unlisted = @(Get-ChildItem -LiteralPath $folder -Force | Where-Object { $_.Name -cnotin $listed } | ForEach-Object Name)
+    if ($unlisted) { throw "$folder holds $($unlisted -join ', '), which the list of parts doesn't name." }
     $seen = @{}
     $joined = @(
         $lines[0..$close]
@@ -181,13 +191,13 @@ function Join-HybridPart([string]$Folder) {
             if (-not $pointers.ContainsKey($line)) { $line; continue }
             $name = $pointers[$line]
             $seen[$name] = 1 + [int]$seen[$name]
-            $file = Join-Path $references "$name.md"
-            if (-not (Test-Path -LiteralPath $file)) { throw "$Folder\SKILL.md lists $name, which has no file in references." }
+            $file = Join-Path $folder "$name.md"
+            if (-not (Test-Path -LiteralPath $file)) { throw "$entry lists $name, which has no file in $(Split-Path -Leaf $folder)." }
             [IO.File]::ReadAllText($file).TrimEnd("`n")
         }
     )
     $unseen = @($pointers.Values | Where-Object { $seen[$_] -ne 1 })
-    if ($unseen) { throw "$Folder\SKILL.md doesn't name each of these parts exactly once where its text stood: $($unseen -join ', ')." }
+    if ($unseen) { throw "$entry doesn't name each of these parts exactly once where its text stood: $($unseen -join ', ')." }
     $joined -join "`n"
 }
 

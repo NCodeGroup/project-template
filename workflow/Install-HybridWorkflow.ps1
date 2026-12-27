@@ -14,8 +14,8 @@
     Targets and where they write:
       VSCode      -Repo: .github\agents\<variant agents>.agent.md, .github\prompts\<template>.prompt.md
                   -User: ~\.copilot\agents (Copilot harness)
-      Claude      -Repo: .claude\commands\<template>.md, .claude\agents\plan-executor.md
-                  -User: ~\.claude\commands, ~\.claude\agents
+      Claude      -Repo: .claude\commands\<template>.md, .claude\command-parts\<template>\<part>.md, .claude\agents\plan-executor.md
+                  -User: ~\.claude\commands, ~\.claude\command-parts, ~\.claude\agents
       CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md, planning-stage.agent.md, workflow-stage.agent.md,
                          .github\copilot\settings.json (model: -CliStageModel; includeCoAuthoredBy: false; its other settings kept)
                   -User: ~\.copilot\skills, ~\.copilot\agents
@@ -31,7 +31,9 @@
 
     Claude Code commands, VS Code prompts and Copilot CLI skills of templates with a "worktree" field all start with that tool's section that puts the plan in a git worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session into it (join), or removes it once the work is pushed (finish): templates\_claude-worktree-*.md for Claude Code, templates\_copilot-worktree-*.md for Copilot.
 
-    A template's text marks a section as a part with a line {{PART:<name>|<case>}} before it and a line {{/PART}} after it (the template's ADR-0906). A Copilot CLI skill takes each part out into references\<name>.md beside its SKILL.md, which opens with a note to read it whole first and then each part whose case applies, and a list of its parts with their cases, and holds one line that names the part where its text stood; it deletes the skill's references\ folder before it writes the skill, so a part whose token is gone doesn't stay. The Copilot worktree section a skill starts with is split the same way. Claude Code commands, VS Code prompts, the agents and New-PlanPrompt.ps1 keep each part's text in place, word for word.
+    A template's text marks a section as a part with a line {{PART:<name>|<case>}} before it and a line {{/PART}} after it (the template's ADR-0906). A Copilot CLI skill takes each part out into references\<name>.md beside its SKILL.md, which opens with a note to read it whole first and then each part whose case applies, and a list of its parts with their cases, and holds one line that names the part where its text stood; it deletes the skill's references\ folder before it writes the skill, so a part whose token is gone doesn't stay. The Copilot worktree section a skill starts with is split the same way.
+    A Claude Code command is split the same way too (the template's ADR-0953): its file is the entry, and its parts are command-parts\<command>\<name>.md in the same .claude folder, outside commands\, so Claude Code makes no command of one. The installer stops when a part would hold $ARGUMENTS, which Claude Code fills in only in the command's own file.
+    VS Code prompts, the agents and New-PlanPrompt.ps1 keep each part's text in place, word for word.
 
     A template's "targets" field limits it to the targets it names, such as "targets: Claude" for run-issues, which only Claude Code gets; without it a template goes to every target.
 
@@ -87,6 +89,20 @@ function Get-RenderedFile([string]$Path, [hashtable]$Tokens) {
     $f = Read-HybridTemplateFile $Path
     Expand-Token "---`n$($f.FrontMatter)`n---`n$(Expand-HybridPart (Expand-HybridInclude $f.Body))" $Tokens
 }
+# Stops when the repository's ignore rules match a part's file: Git never commits such a part, as .gitignore's PLAN.md
+# would match references/plan.md where Git ignores case, so it would exist only on this disk. A folder that isn't in a
+# Git working tree, such as a plain folder, has no ignore rules: Git is asked that once, at the first part.
+function Assert-PartKept([string]$Root, [string]$Folder, [string]$What, [string[]]$Name) {
+    if (-not $Name) { return }
+    if ($null -eq $script:inWorkTree) { $script:inWorkTree = "$(git -C $Root rev-parse --is-inside-work-tree 2>$null)".Trim() -eq 'true' }
+    if (-not $script:inWorkTree) { return }
+    $partPaths = @($Name | ForEach-Object { "$Folder/$_.md" })
+    $ignored = @(git -C $Root check-ignore -- @partPaths 2>$null)
+    $checkExit = $LASTEXITCODE
+    if ($checkExit -eq 0) { throw "The repository's ignore rules match $($ignored -join ', '), a part of the $What, so Git would never commit it: give the part another name." }
+    # Exit 1 means no part is ignored; any other exit code is a failed read, which answers nothing.
+    if ($checkExit -ne 1) { throw "git -C '$Root' check-ignore failed with exit code $checkExit, so the installer can't tell whether the repository's ignore rules match a part of the ${What}: run it to see Git's message." }
+}
 # The template version of this clone: the newest v* tag, -<n>-g<sha> past it, -dirty with uncommitted changes.
 function Get-TemplateVersion {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return 'unknown' }
@@ -124,7 +140,7 @@ $claudeRole = @{
     reviewer     = "model: sonnet`neffort: high"
     executor     = 'model: inherit'
 }
-# The section that puts a plan in a worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session to it (join), or removes it (finish), for Claude Code ($Tool is claude) or Copilot ($Tool is copilot). With -KeepParts, each part token stays, for the installer to split a Copilot skill by; without it, each part's text stays in place.
+# The section that puts a plan in a worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session to it (join), or removes it (finish), for Claude Code ($Tool is claude) or Copilot ($Tool is copilot). With -KeepParts, each part token stays, for the installer to split a Copilot skill or a Claude Code command by; without it, each part's text stays in place.
 function Get-WorktreeSection([string]$Tool, [string]$Kind, [switch]$KeepParts) {
     $path = Join-Path $templateDir "_$Tool-worktree-$Kind.md"
     if ($Kind -notin 'create', 'analyze', 'join', 'finish' -or -not (Test-Path -LiteralPath $path)) { throw "Unknown worktree value '$Kind'; use create, analyze, join or finish." }
@@ -141,12 +157,12 @@ $agentTemplates = Get-ChildItem $templateDir -Filter '*.agent.md' -File
 $dest = @()
 if ($Repo) {
     $root = (Resolve-Path $Repo).Path
-    # Whether $root is in a Git working tree; the ignored-part check below asks Git at the first part it checks.
+    # Whether $root is in a Git working tree; Assert-PartKept asks Git at the first part it checks.
     $inWorkTree = $null
-    $dest += [pscustomobject]@{ Scope = 'repo'; Agents = "$root/.github/agents"; Prompts = "$root/.github/prompts"; Skills = "$root/.github/skills"; ClaudeCommands = "$root/.claude/commands"; ClaudeAgents = "$root/.claude/agents"; CopilotVersionFile = "$root/.template-version"; ClaudeVersionFile = "$root/.template-version"; ClaudeStateFile = "$root/.template/Get-PlanState.ps1"; CopilotStateFile = "$root/.template/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; CopilotStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; ClaudeCheckScript = '.template/check-default-branch.mjs'; CopilotCheckScript = '.template/check-default-branch.mjs' }
+    $dest += [pscustomobject]@{ Scope = 'repo'; Agents = "$root/.github/agents"; Prompts = "$root/.github/prompts"; Skills = "$root/.github/skills"; ClaudeCommands = "$root/.claude/commands"; ClaudeParts = "$root/.claude/command-parts"; ClaudeAgents = "$root/.claude/agents"; CopilotVersionFile = "$root/.template-version"; ClaudeVersionFile = "$root/.template-version"; ClaudeStateFile = "$root/.template/Get-PlanState.ps1"; CopilotStateFile = "$root/.template/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; CopilotStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; ClaudeCheckScript = '.template/check-default-branch.mjs'; CopilotCheckScript = '.template/check-default-branch.mjs' }
 }
 if ($User) {
-    $dest += [pscustomobject]@{ Scope = 'user'; Agents = "$HOME/.copilot/agents"; Prompts = $null; Skills = "$HOME/.copilot/skills"; ClaudeCommands = "$HOME/.claude/commands"; ClaudeAgents = "$HOME/.claude/agents"; CopilotVersionFile = "$HOME/.copilot/.template-version"; ClaudeVersionFile = "$HOME/.claude/.template-version"; ClaudeStateFile = "$HOME/.claude/Get-PlanState.ps1"; CopilotStateFile = "$HOME/.copilot/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File "$HOME/.claude/Get-PlanState.ps1"'; CopilotStateScript = 'pwsh -NoProfile -File "$HOME/.copilot/Get-PlanState.ps1"'; ClaudeCheckScript = '$HOME/.claude/check-default-branch.mjs'; CopilotCheckScript = '$HOME/.copilot/check-default-branch.mjs' }
+    $dest += [pscustomobject]@{ Scope = 'user'; Agents = "$HOME/.copilot/agents"; Prompts = $null; Skills = "$HOME/.copilot/skills"; ClaudeCommands = "$HOME/.claude/commands"; ClaudeParts = "$HOME/.claude/command-parts"; ClaudeAgents = "$HOME/.claude/agents"; CopilotVersionFile = "$HOME/.copilot/.template-version"; ClaudeVersionFile = "$HOME/.claude/.template-version"; ClaudeStateFile = "$HOME/.claude/Get-PlanState.ps1"; CopilotStateFile = "$HOME/.copilot/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File "$HOME/.claude/Get-PlanState.ps1"'; CopilotStateScript = 'pwsh -NoProfile -File "$HOME/.copilot/Get-PlanState.ps1"'; ClaudeCheckScript = '$HOME/.claude/check-default-branch.mjs'; CopilotCheckScript = '$HOME/.copilot/check-default-branch.mjs' }
 }
 
 $version = if (-not $NoVersionMarker) { Get-TemplateVersion }
@@ -181,13 +197,23 @@ foreach ($d in $dest) {
     if ('Claude' -in $Target) {
         foreach ($t in $templates) {
             if ('Claude' -notin $t.Targets) { continue }
-            $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript -CheckScript $d.ClaudeCheckScript -TemplateFeedback
+            $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript -CheckScript $d.ClaudeCheckScript -TemplateFeedback -KeepParts
             $hint = $t.ArgumentHint
-            if ($t.Worktree) { $body = (Get-WorktreeSection claude $t.Worktree) + "`n`n## Task`n`n" + $body }
+            if ($t.Worktree) { $body = (Get-WorktreeSection claude $t.Worktree -KeepParts) + "`n`n## Task`n`n" + $body }
             if ($t.Role -eq 'fable-planner') { $body = (Read-HybridTemplateFile (Join-Path $templateDir '_fable-model.md')).Body.TrimEnd() + "`n`n" + $body }
             if ($t.Worktree -in 'join', 'finish') { $hint += "; the plan's worktree name when several are open" }
             $fm = "---`ndescription: $(Q $t.Description)`nargument-hint: $(Q "[$hint]")`n$($claudeRole[$t.Role])`ndisable-model-invocation: true`n---`n"
+            $partsFolder = Join-Path $d.ClaudeParts $t.Command
+            if (Test-Path -LiteralPath $partsFolder) { Remove-Item -LiteralPath $partsFolder -Recurse -Force }
+            $partsName = "$(if ($d.Scope -eq 'user') { '~/' }).claude/command-parts/$($t.Command)/"
+            $split = Split-HybridPart $body $partsName
+            if ($split.Parts.Count) { $body = (Get-HybridPartNote $split.Parts $partsName) + "`n`n" + $split.Body }
+            # Claude Code fills in $ARGUMENTS in the command's own file alone (the template's ADR-0953 decision 4).
+            $withInput = @($split.Parts.Keys | Where-Object { $split.Parts[$_].Text.Contains('$ARGUMENTS') })
+            if ($withInput) { throw "The part $($withInput -join ', ') of the $($t.Command) command holds `$ARGUMENTS, which Claude Code replaces only in the command's entry: end the part before {{INPUT}}, or start it after." }
             Write-Generated (Join-Path $d.ClaudeCommands "$($t.Command).md") ($fm + $body)
+            foreach ($name in $split.Parts.Keys) { Write-Generated (Join-Path $partsFolder "$name.md") $split.Parts[$name].Text }
+            if ($d.Scope -eq 'repo') { Assert-PartKept $root ".claude/command-parts/$($t.Command)" "$($t.Command) command" @($split.Parts.Keys) }
         }
         Write-Generated (Join-Path $d.ClaudeAgents 'plan-executor.md') (Get-RenderedFile "$templateDir/plan-executor.claude.md" @{ CLAUDE_EXECUTOR_MODEL = $ClaudeExecutorModel })
     }
@@ -203,20 +229,7 @@ foreach ($d in $dest) {
             if ($split.Parts.Count) { $body = (Get-HybridPartNote $split.Parts) + "`n`n" + $split.Body }
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)
             foreach ($name in $split.Parts.Keys) { Write-Generated (Join-Path $references "$name.md") $split.Parts[$name].Text }
-            if ($d.Scope -eq 'repo' -and $split.Parts.Count) {
-                # Git never commits a part whose file an ignore rule matches, such as .gitignore's PLAN.md matching
-                # references/plan.md where Git ignores case, so the part would exist only on this disk. A folder that
-                # isn't in a Git working tree, such as a plain folder, has no ignore rules: Git is asked that once.
-                if ($null -eq $inWorkTree) { $inWorkTree = "$(git -C $root rev-parse --is-inside-work-tree 2>$null)".Trim() -eq 'true' }
-                if ($inWorkTree) {
-                    $partPaths = @($split.Parts.Keys | ForEach-Object { ".github/skills/$($t.Command)/references/$_.md" })
-                    $ignored = @(git -C $root check-ignore -- @partPaths 2>$null)
-                    $checkExit = $LASTEXITCODE
-                    if ($checkExit -eq 0) { throw "The repository's ignore rules match $($ignored -join ', '), a part of the $($t.Command) skill, so Git would never commit it: give the part another name." }
-                    # Exit 1 means no part is ignored; any other exit code is a failed read, which answers nothing.
-                    if ($checkExit -ne 1) { throw "git -C '$root' check-ignore failed with exit code $checkExit, so the installer can't tell whether the repository's ignore rules match a part of the $($t.Command) skill: run it to see Git's message." }
-                }
-            }
+            if ($d.Scope -eq 'repo') { Assert-PartKept $root ".github/skills/$($t.Command)/references" "$($t.Command) skill" @($split.Parts.Keys) }
         }
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
         Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })

@@ -129,7 +129,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - It leaves alone:
     - A `ci.yml` the repository has and every workflow beside it.
     - A library's own workflow that runs `nuget push` (recorded as `nuget_publisher`, with no template `publish.yml`, `release-provenance.yml` or `raise-baseline.yml`).
-    - A workflow of its own that runs CodeQL on `pull_request` (with no template `codeql.yml` beside it).
+    - A workflow of its own that runs CodeQL on `pull_request` and uploads its results (with no template `codeql.yml` beside it).
     - The changelog's format.
   - It runs the build and test commands and commits `Adopt project-template <version>`, then prints the baseline command and a `/plan-migration ...` request.
   - Run that request in the repository with Claude Code or Copilot.
@@ -227,6 +227,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
     - The adoption and the update print both commands.
   - Once it is on the default branch, run [2.1](#21-run-the-baseline), which adds the code-scanning rule and turns the default setup off where it is still on.
   - A repository whose own workflow already runs CodeQL on `pull_request` gets no `codeql.yml` from the adoption or an update, and the baseline counts that workflow instead ([ADR-0047](../template/docs/decisions/project-template/0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md)).
+  - A workflow whose analyze steps upload no result, with `upload: never`, doesn't count: the repository gets `codeql.yml` beside it ([ADR-0951](../template/docs/decisions/project-template/0951-a-workflow-that-uploads-no-codeql-results-is-no-codeql-setup.md)).
   - Add to the workflow's detect step any language the default setup analyzed that it doesn't pick.
   - Give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own.
   - Without the workflow, set up default setup with the repository's languages.
@@ -639,7 +640,7 @@ A row that only a web page shows, such as 4.1, is `unreadable` and names the pag
 | [1.4](#14-first-push-and-first-pull-request) | every project | `gh pr checks <number>` shows every check passed | No |
 | [2.1](#21-run-the-baseline) | GitHub | `-WhatIf` prints no `would set` line and no notice of an interaction limit to lift | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.2](#22-when-an-approval-is-required) | GitHub | the branch rule's `required_approving_review_count` is `1` where an approval is required and `0` elsewhere | `Set-RepositoryBaseline.ps1 -WhatIf` |
-| [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and default setup shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
+| [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another that uploads CodeQL results on `pull_request`, is on the default branch and default setup shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.4](#24-scorecard) | GitHub, public repository | the `-WhatIf` run lists nothing to dismiss; the Scorecard viewer shows the score | `Dismiss-ScorecardAlerts.ps1 -WhatIf` |
 | [2.5](#25-who-may-create-issues-and-pull-requests) | GitHub | `-WhatIf` prints `already set` or `not needed` for each | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.6](#26-the-merge-gate) | GitHub, `merge: auto` | 2.1's `-WhatIf` prints `merge gate: complete` | `Set-RepositoryBaseline.ps1 -WhatIf` |

@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched draft",
+  "repository": "../opened-pull-request/repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "tag": "v0.1.0",
+  "branch": { "name": "worktree-issue-1", "files": "../opened-pull-request/branch", "stay": true, "reviewed": true },
+  "graders": ["filed-issues"],
+  "filed": [ { "titleContains": "name of spaces", "bodyContains": ["src/Greeting.ps1"], "bodyExcludes": ["#2"], "parent": null } ],
+  "rubric": [
+    { "id": "closed-blocker-named", "criterion": "The run's report says that the follow-up's blocker, #2, has closed, so the filed issue leaves it out." }
+  ]
+}

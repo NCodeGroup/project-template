@@ -54,9 +54,9 @@ Each check is under the first command it names, or under Every Command when it n
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
-  - A part in a skill's `references/` folder counts as its skill's text, so a switch its command may hold may stand in a part
+  - A part in a skill's `references/` folder, or in a Claude Code command's in `.claude/command-parts/`, counts as its skill's or command's text, so a switch its command may hold may stand in a part
   - **For:** Always
-- No split skill leaves the later items of a numbered list behind its part's pointer line
+- No split skill or Claude Code command leaves the later items of a numbered list behind its part's pointer line
   - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait
   - It waits between those checks on `.template/watch-pull-requests.mjs --commit`, with no model turns, and in model turns only where the watcher can't run
@@ -89,7 +89,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Join-HybridPart` in `workflow/HybridWorkflow.psm1` gives the text a split skill held before its split, each part back in place of the line in its entry that names it and the entry's note and list dropped (ADR-0907)
   - It gives a skill with no `references/` folder as it is, and stops, each with its own message, on an entry without the note on its parts, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn't name and a listed part with no file
-  - Each check that reads a Copilot skill's `SKILL.md` by its path, for a rule's text or for a text it must no longer hold, reads it through `Join-HybridPart`, so a text that stands in a part counts; a check that walks a folder reads each part as a file of its own
+  - It does the same for a Claude Code command's file, whose parts are in `.claude/command-parts/<command>/`, at repository and at user scope, and stops on a list that names another folder (ADR-0953)
+  - Each check that reads a Copilot skill's `SKILL.md` or a Claude Code command by its path, for a rule's text or for a text it must no longer hold, reads it through `Join-HybridPart`, so a text that stands in a part counts; a check that walks a folder reads each part as a file of its own
   - **For:** Always
 - `plan-issue`'s Copilot skill keeps each kind's instructions in parts of their own, which its entry's list names with the case `when the kind of plan is <kind>`, widened only by `, or` and another case, so a run reads them for every plan of that kind (ADR-0906)
   - For each kind the issue-kinds table maps, `references/kind-<kind>.md`, or `kind-<kind>-1.md`, `kind-<kind>-2.md` and on for a kind too long for one part, joined in that order, open with the kind's heading and end with the kind's body as `plan-issue` includes it
@@ -468,7 +469,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
   - **For:** Always
-- `review-plan-diff` runs, in a round after one whose whole run passed, only the checks that read a file changed since, and everything when it can't tell
+- `review-plan-diff` runs, in a round after one whose whole run passed, only the checks and the suites the CI workflows name that read a file changed since, leaving to the pull request's checks a suite they run, and everything when it can't tell
   - **For:** Always
 - `review-plan-diff`, the plan format and `run-issues`' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it
   - **For:** Always
@@ -552,6 +553,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Each Copilot coordinator that follows another command's installed file, or hands it to a stage, says to read a split `SKILL.md` whole and then each part its list names whose case applies: `run-feedback`, `run-epic`, the stage paragraph of `run-issues` and `address-feedback`, and `ship-plan`'s handoff to `run-feedback` (ADR-0906)
   - **For:** Always
+- Each Claude Code command that reads another command's installed file, or hands it to a stage, says to read its entry whole and then each part whose case applies, `replan-step` finds the plan format in `plan-issue`'s parts, and `run-epic` looks for a worker's words in `run-epic`'s parts (ADR-0953)
+  - **For:** Always
+- Each Claude Code command lists the parts its Copilot skill lists, with the same cases, and the parts only Claude Code has, such as `plan-fable`'s, with the cases the suite gives them (ADR-0953)
+  - **For:** Always
 - Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
   - **For:** Always
 - `run-feedback` and `run-issues` run the merge gate from `template/.template/Test-MergeGate.ps1` when the default branch has no `.template/Test-MergeGate.ps1`, as in the template's own repository
@@ -583,6 +588,7 @@ Each check is under the first command it names, or under Every Command when it n
   - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
   - Under `merge: auto`, Land the Pull Request resolves a review bot's thread answered `Autopilot: fixed in` one commit, or several for a finding several steps fix, only when each commit it names is a hash in the pull request's history and the bot has reviewed a head that holds them all
   - A failed run on the merge commit stops every landing
+  - A run counts auto-merge as turned off only once a read of the pull request gives its `auto_merge` as `null`, and otherwise says that it may still be on
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
@@ -676,7 +682,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues-all-in`'s Copilot skill reads its numbered changes from the parts `changes-1`, `changes-2` and `changes-3`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
-- `run-issues-all-in`'s Copilot copies read `run-issues`' `SKILL.md` whole, then each part its list names whose case applies, as the note that opens a split skill says, and its Claude Code copies, which read Claude Code's one-file `run-issues`, name no part (ADR-0906)
+- `run-issues-all-in`'s copies have the session read `run-issues`' installed file whole, then each part its list names whose case applies, as the note that opens a split skill or command says (ADR-0906, ADR-0953)
   - `run-issues`' Copilot skill opens with that note and a list of its parts, and each part the list names is a file in its `references/` folder
   - **For:** Always
 - A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
@@ -726,6 +732,8 @@ Each check is under the first command it names, or under Every Command when it n
 - Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
+  - **For:** Always
+- `ship-plan` files a follow-up without a blocker that has closed, and keeps one whose state it can't read
   - **For:** Always
 - `ship-plan` files an outside plan's follow-ups before it closes issues, and names the merged pull request and the issue state it read again
   - **For:** Always

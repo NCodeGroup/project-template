@@ -2,10 +2,12 @@ name: Evals
 
 # Runs the evals in tests/evals/ on demand, for the branch it is started on and the fixtures it names, as ADR-0902
 # decision 6 says: each command runs headless in Claude Code on its stage's model and is graded, and the report is the
-# run's summary and artifact. No pull request runs them on its own. The evals environment's required reviewers approve
-# each run. Claude Code signs in through Anthropic's workload identity federation, as ADR-0905 says: the environment's
-# variables name the federation rule, which trusts only this environment, and its service account's workspace pays for
-# the run up to the budget input. No key is stored. docs/tests.md says how to run them by hand and how to add a fixture.
+# run's summary and artifact. With commands-ref, the fixtures run the commands of an earlier commit of main instead, so
+# a run on each shows what a change to a command did. No pull request runs them on its own. The evals environment's
+# required reviewers approve each run. Claude Code signs in through Anthropic's workload identity federation, as
+# ADR-0905 says: the environment's variables name the federation rule, which trusts only this environment, and its
+# service account's workspace pays for the run up to the budget input. No key is stored. docs/tests.md says how to run
+# them by hand and how to add a fixture.
 
 on:
   workflow_dispatch:
@@ -19,6 +21,11 @@ on:
         description: "The most the whole run may spend, in US dollars"
         required: true
         default: "20"
+        type: string
+      commands-ref:
+        description: "A commit of main, as 7 to 40 hexadecimal digits, whose commands the fixtures run, or empty for the branch's own"
+        required: false
+        default: ""
         type: string
 
 # Read-only by default: the job checks out the branch, the summary and artifact use the runner's own token, and the job
@@ -49,6 +56,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history, so commands-checkout.mjs finds the commit commands-ref names in main's.
+          fetch-depth: ${{ inputs.commands-ref != '' && '0' || '1' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".node-version"
@@ -66,6 +75,13 @@ jobs:
         run: |
           git config --global user.name "template-evals"
           git config --global user.email "template-evals@example.invalid"
+      # Checks out the commands of the commit commands-ref names, which main's history must hold: the next step's session
+      # follows them with its tools allowed, in a job that can sign in to Claude.
+      - name: Check out the commands
+        if: inputs.commands-ref != ''
+        env:
+          COMMANDS_REF: ${{ inputs.commands-ref }}
+        run: node tests/evals/commands-checkout.mjs "--ref=$env:COMMANDS_REF" --into (Join-Path $env:RUNNER_TEMP 'commands')
       # identity-token.mjs writes GitHub's token and a federation profile under RUNNER_TEMP, runs the harness with them,
       # and keeps GitHub's token request and any Anthropic key from it.
       - name: Run the evals
@@ -76,7 +92,8 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           FIXTURES: ${{ inputs.fixtures }}
           BUDGET_USD: ${{ inputs.budget-usd }}
-        run: node tests/evals/identity-token.mjs --dir (Join-Path $env:RUNNER_TEMP 'anthropic') -- pwsh -NoProfile -File ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD) -Work (Join-Path $env:RUNNER_TEMP 'evals')
+          TEMPLATE_ROOT: ${{ inputs.commands-ref != '' && format('{0}/commands', runner.temp) || github.workspace }}
+        run: node tests/evals/identity-token.mjs --dir (Join-Path $env:RUNNER_TEMP 'anthropic') -- pwsh -NoProfile -File ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD) -TemplateRoot $env:TEMPLATE_ROOT -Work (Join-Path $env:RUNNER_TEMP 'evals')
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

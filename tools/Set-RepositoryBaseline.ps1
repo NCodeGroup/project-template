@@ -21,12 +21,15 @@
         sets the languages CodeQL supports in the repository, as repos/<owner>/<name>/languages lists them, and actions
         where the default branch has a workflow file, waits up to 12 reads, 15 seconds apart (-SetupPause), for the
         setup to list one, and adds the rule in the same run. Where it lists none by then, it counts as not configured,
-        and the script says why and that a later run adds the rule (the template's ADR-0030 and ADR-0928);
+        and the script says why and that a later run adds the rule (the template's ADR-0030 and ADR-0928). The ruleset
+        has no bypass: only tools/break-glass-revert.mjs, which a person runs for an urgent revert, adds one while it
+        runs, and the merge gate check this script ends with reports one left behind (the template's ADR-0952);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
         switch sends the query suite alone and names no language, so it never runs on a setup that analyzes none;
       - where a .yml or .yaml file in the default branch's .github/workflows runs CodeQL on pull_request (its top-level
-        on: names pull_request and it uses github/codeql-action/analyze), as the template's codeql.yml does, counts that
+        on: names pull_request and a github/codeql-action/analyze step uploads its results, so its upload isn't never,
+        false or failure-only: the template's ADR-0951), as the template's codeql.yml does, counts that
         workflow as CodeQL's setup: a ruleset it creates or rewrites gets the code-scanning rule whatever the default
         setup says, and no suite switch. It turns CodeQL's default setup off, which analyzes no pull request from a fork
         and makes GitHub refuse the workflow's results, before it writes the ruleset, so a refusal fails the repository
@@ -1395,13 +1398,47 @@ function Test-PublishedReleaseUpload([string]$Text) {
     $false
 }
 
-# A workflow runs CodeQL on pull requests when its top-level on: names pull_request and a line that isn't a comment uses
-# github/codeql-action/analyze, as the template's codeql.yml does: its results then meet the code-scanning rule on every
-# pull request, a fork's too (ADR-0044). tools/Get-AdoptionChecklist.ps1's row 2.3 applies the same rules; a change to
-# one belongs in both.
+# Whether a step of a workflow's text uses github/codeql-action/analyze@ and uploads its results: its with: sets no
+# upload, or something other than never, false and failure-only, which upload no result (the template's ADR-0951). A
+# comment line counts for nothing.
+# tools/Get-AdoptionChecklist.ps1, tools/adopt/Adoption.psm1 and template/.template/Update-Project.ps1 have deliberate
+# copies of this function, since each runs on its own. Change the four together, or tests/Test-UpdateNotes.ps1 fails.
+function Test-CodeQLUpload([string]$Text) {
+    $lines = @($Text -split '\r?\n' | Where-Object { $_.Trim() -and $_ -notmatch '^[ \t]*#' })
+    $indent = { param($line) $line.Length - $line.TrimStart(' ', "`t").Length }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -notmatch '^([ \t]*(?:-[ \t]+)?)uses:[ \t]*[''"]?github/codeql-action/analyze@') { continue }
+        # The step runs from its dash to the next line that starts left of its keys.
+        $keys = $Matches[1].Length
+        $first = $i
+        while ($first -gt 0 -and (& $indent $lines[$first]) -ge $keys) { $first-- }
+        $last = $i
+        while ($last + 1 -lt $lines.Count -and (& $indent $lines[$last + 1]) -ge $keys) { $last++ }
+        $upload = ''
+        $inputs = -1
+        for ($j = $first; $j -le $last; $j++) {
+            $line = if ($j -eq $first) { $lines[$j] -replace '^([ \t]*)-', '$1 ' } else { $lines[$j] }
+            $at = & $indent $line
+            if ($at -eq $keys) {
+                # with: { upload: never } holds its inputs on its own line; a block with: holds them on deeper ones.
+                $inputs = if ($line -match '^[ \t]*with:[ \t]*(#.*)?$') { 0 } else { -1 }
+                if ($line -match '^[ \t]*with:[ \t]*\{(?:.*,)?[ \t]*upload:[ \t]*[''"]?([\w-]+)') { $upload = $Matches[1] }
+                continue
+            }
+            if ($inputs -eq 0) { $inputs = $at }
+            if ($at -eq $inputs -and $line -match '^[ \t]*upload:[ \t]*[''"]?([\w-]+)') { $upload = $Matches[1] }
+        }
+        if ($upload -notin 'never', 'false', 'failure-only') { return $true }
+    }
+    $false
+}
+
+# A workflow runs CodeQL on pull requests when its top-level on: names pull_request and an analyze step uploads its
+# results, as the template's codeql.yml does: they then meet the code-scanning rule on every pull request, a fork's too
+# (ADR-0044, ADR-0951). tools/Get-AdoptionChecklist.ps1's row 2.3 applies the same rules; a change to one belongs in
+# both.
 function Test-CodeQLWorkflow([string]$Text) {
-    $code = $Text -replace '(?m)^[ \t]*#.*$', ''
-    [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and ($code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'))
+    [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and (Test-CodeQLUpload $Text))
 }
 
 # The text of a file on a repository's default branch: Text, or $null with Why, the reason it couldn't be read.

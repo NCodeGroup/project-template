@@ -669,9 +669,44 @@ $checks['5.2'] = {
     else { New-Result 'not done' "requires $count approval(s), expected 1" }
 }
 
-# A workflow counts as CodeQL's setup when it runs on pull_request and a line that isn't a comment uses
-# github/codeql-action/analyze@: the first such .yml or .yaml file in .github/workflows, by name, such as codeql.yml.
-# tools/Set-RepositoryBaseline.ps1's Test-CodeQLWorkflow applies the same rules; a change to one belongs in both.
+# Whether a step of a workflow's text uses github/codeql-action/analyze@ and uploads its results: its with: sets no
+# upload, or something other than never, false and failure-only, which upload no result (the template's ADR-0951). A
+# comment line counts for nothing.
+# tools/Set-RepositoryBaseline.ps1, tools/adopt/Adoption.psm1 and template/.template/Update-Project.ps1 have deliberate
+# copies of this function, since each runs on its own. Change the four together, or tests/Test-UpdateNotes.ps1 fails.
+function Test-CodeQLUpload([string]$Text) {
+    $lines = @($Text -split '\r?\n' | Where-Object { $_.Trim() -and $_ -notmatch '^[ \t]*#' })
+    $indent = { param($line) $line.Length - $line.TrimStart(' ', "`t").Length }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -notmatch '^([ \t]*(?:-[ \t]+)?)uses:[ \t]*[''"]?github/codeql-action/analyze@') { continue }
+        # The step runs from its dash to the next line that starts left of its keys.
+        $keys = $Matches[1].Length
+        $first = $i
+        while ($first -gt 0 -and (& $indent $lines[$first]) -ge $keys) { $first-- }
+        $last = $i
+        while ($last + 1 -lt $lines.Count -and (& $indent $lines[$last + 1]) -ge $keys) { $last++ }
+        $upload = ''
+        $inputs = -1
+        for ($j = $first; $j -le $last; $j++) {
+            $line = if ($j -eq $first) { $lines[$j] -replace '^([ \t]*)-', '$1 ' } else { $lines[$j] }
+            $at = & $indent $line
+            if ($at -eq $keys) {
+                # with: { upload: never } holds its inputs on its own line; a block with: holds them on deeper ones.
+                $inputs = if ($line -match '^[ \t]*with:[ \t]*(#.*)?$') { 0 } else { -1 }
+                if ($line -match '^[ \t]*with:[ \t]*\{(?:.*,)?[ \t]*upload:[ \t]*[''"]?([\w-]+)') { $upload = $Matches[1] }
+                continue
+            }
+            if ($inputs -eq 0) { $inputs = $at }
+            if ($at -eq $inputs -and $line -match '^[ \t]*upload:[ \t]*[''"]?([\w-]+)') { $upload = $Matches[1] }
+        }
+        if ($upload -notin 'never', 'false', 'failure-only') { return $true }
+    }
+    $false
+}
+
+# A workflow counts as CodeQL's setup when it runs on pull_request and an analyze step uploads its results: the first
+# such .yml or .yaml file in .github/workflows, by name, such as codeql.yml. tools/Set-RepositoryBaseline.ps1's
+# Test-CodeQLWorkflow applies the same rules; a change to one belongs in both.
 $checks['2.3'] = {
     $setup = Read-Gh @('api', "repos/$slug/code-scanning/default-setup")
     $codeqlWorkflow = $null
@@ -679,7 +714,7 @@ $checks['2.3'] = {
     if (Test-Path -LiteralPath $folder -PathType Container) {
         foreach ($file in Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -in '.yml', '.yaml' } | Sort-Object Name) {
             $codeqlCode = [regex]::Replace("$(Get-Content -LiteralPath $file.FullName -Raw)", '(?m)^[ \t]*#.*$', '')
-            $codeqlUses = $codeqlCode -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'
+            $codeqlUses = Test-CodeQLUpload $codeqlCode
             $codeqlOnPullRequest = $codeqlCode -match '(?m)^[ \t]*pull_request[ \t]*:' -or
                 $codeqlCode -match '(?m)^on:[ \t]*\[[^\]\r\n]*\bpull_request\b' -or
                 $codeqlCode -match '(?m)^on:[ \t]*pull_request[ \t]*\r?$'

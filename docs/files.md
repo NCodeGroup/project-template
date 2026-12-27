@@ -8,8 +8,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 
 - `.github/instructions/project-template.instructions.md`: The plan-then-execute rules and base conventions, for every agent, among them the languages tooling is written in: Node.js first, then Go, then PowerShell 7 (ADR-0021). Copilot loads it on its own; Claude Code imports it through the first entry in `AGENTS.md`
 - `CLAUDE.md`: Imports `AGENTS.md` for Claude Code and adds Claude-specific notes
-- `.claude/commands/` (31), `.claude/agents/plan-executor.md`: Claude Code's commands and subagent — generated
+- `.claude/commands/` (31), `.claude/command-parts/`, `.claude/agents/plan-executor.md`: Claude Code's commands, the parts of each one that is split, and its subagent — generated
   - The commands: `/plan-feature`, `/plan-bugfix`, `/plan-issue`, `/triage-issues`, `/offer-issues`, `/decompose-issue`, `/run-issues`, `/run-issues-all-in`, `/address-feedback`, `/run-feedback`, `/run-epic`, `/plan-template-update`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff`, `/ship-plan`, `/continue-plan`, `/finish-plan`, `/audit-conventions`, `/best-practices`, …
+  - A command longer than one read is split: its file opens with a list of its parts, `.claude/command-parts/<command>/<part>.md`, each with the case a run reads it in ([ADR-0953](../template/docs/decisions/project-template/0953-a-claude-code-command-longer-than-one-read-is-split-as-a-skill-is.md))
   - The Sonnet subagent that executes steps
   - Each plan runs in its own git worktree, so several sessions work at once
 - `.github/agents/` (10 + 3), `.github/prompts/` (32): Copilot Chat in VS Code: the Copilot agents (planner, implementer on Claude Sonnet 5.5, reviewer, orchestrator, and the runner that runs a stage other than planning for a coordinating command), the Hybrid agents (the same, with the Local Implementer on the shack PC's model), and the same commands as prompt files — generated
@@ -322,10 +323,10 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
   - `/audit-conventions` runs it to find a file that needs the paved path for high-churn files ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))
-- `.template/read-skill.mjs`: Writes a Copilot skill's text as it stood before it was split into parts, its entry's note and list of parts left out and each part's text in place of the line that names it, as `workflow/HybridWorkflow.psm1`'s `Join-HybridPart` joins it
+- `.template/read-skill.mjs`: Writes a Copilot skill's or a Claude Code command's text as it stood before it was split into parts, its entry's note and list of parts left out and each part's text in place of the line that names it, as `workflow/HybridWorkflow.psm1`'s `Join-HybridPart` joins it
   - It follows the rules a split skill keeps ([ADR-0906](../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
-  - `node .template/read-skill.mjs <skill folder> [--output <file>]`; it fails, naming the rule, on an entry without the note or the list, a part with no file, a pointer line not there exactly once or a file the list doesn't name
-  - A check of the project's own that compares each skill with its prompt reads the skill through it
+  - `node .template/read-skill.mjs <skill folder or command file> [--output <file>]`; it fails, naming the rule, on an entry without the note or the list, a part with no file, a pointer line not there exactly once or a file the list doesn't name
+  - A check of the project's own that compares each skill or Claude Code command with its prompt reads the skill or the command through it
 - `.template/template-owned.txt`: Written by each update, not rendered: the files the template owns in the project, one per line in ordinal order, every file the template's version renders that the project has, but those `_skip_if_exists` or `_merged_files` lists and those its `project_owned_files` answer names
   - A check of the project's own that skips the template's files reads it, rather than keep a list of its own
 
@@ -542,6 +543,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - Before CodeQL starts on C# it installs the SDK `global.json` selects with `.github/actions/install-dotnet` where the project has that action
   - Go, Swift and Kotlin need a build, so they are the project's to add
   - `Adopt-Project.ps1` and `.template/Update-Project.ps1` leave it out of a repository whose own workflow already runs CodeQL on `pull_request`, and say so ([ADR-0047](../template/docs/decisions/project-template/0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md))
+    - A workflow whose analyze steps upload no result doesn't count ([ADR-0951](../template/docs/decisions/project-template/0951-a-workflow-that-uploads-no-codeql-results-is-no-codeql-setup.md))
   - `tools/Set-RepositoryBaseline.ps1` turns CodeQL's default setup off
     - That setup analyzes no pull request from a fork and makes GitHub refuse this workflow's results
   - Project-owned, so an update never moves a pin Dependabot bumped or drops a language the project added ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md))
