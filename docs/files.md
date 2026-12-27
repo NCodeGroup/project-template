@@ -312,6 +312,8 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - A call that fails, `git fetch` included, answers nothing: it prints `state=stopped` and an `error=` line that names the call
   - It exports `judgePush`, which says whether a workflow's `push` trigger takes a push to a branch, `takes`, `skips` or `unreadable`, reading the trigger and its branch and path filters as GitHub does, with a reader of its own ([ADR-0917](../template/docs/decisions/project-template/0917-the-default-branch-check-reads-workflow-triggers-without-a-package.md))
   - It needs Node.js, `git` and `gh`
+- `.template/watch-pull-requests.mjs`: Watches pull requests while a run waits on them, with no model turns, and ends once one needs the run, the wait limit passes or a read fails ([ADR-0947](../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md))
+  - `node .template/watch-pull-requests.mjs --until <time> <pull>@<since> ...`; it exits 0, 20 or 21 for `state=events`, `state=limit` or `state=failed`
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, and that no list item is only a link to a decision record, which names its title too, skipping code and links with a scheme; CI's `Markdown checks` job runs it
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
