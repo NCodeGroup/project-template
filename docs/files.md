@@ -43,6 +43,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Stops at the first failing stage and ends with `Definition of Done: PASSED`
   - `-Fast` (Debug, no pack) is the local gate a new project's Landing section names
   - `-Filter` narrows the tests
+  - `-Serial` runs the tests of the solution's projects one after another, for test projects that can't share the machine
   - CI runs it while the build and test commands are the defaults
 - `NCodeGroup.png` (.NET, `nuget_package`): The NCode Group package icon, the `{N}` mark on a blue tile at 128 by 128 pixels
   - When `package_icon` names it, the default for the author NCode Group: NCodeGroup/brand's blue NuGet tile, from the release `brand.lock.json` pins
