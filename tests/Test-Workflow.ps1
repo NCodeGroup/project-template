@@ -2739,7 +2739,7 @@ $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'posted after that ro
 Check 'workflow: a run posts its /review request after the replies of the round it pushed, so the review reads each reply' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'That holds the `Release: <version>` line with the version the plan has now, since the release workflow reads it when the pull request merges')
-$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('after the summary, before the `Release:` and `Closes` lines', 'then a blank line before the `Release:` line when the description has one, as `ship-plan` item 6 places it, and otherwise before the `Closes` lines'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('after the summary, the `Release:` line and the `Closes` lines, where `ship-plan` item 6 places it', 'then a blank line before any line that follows'))
 Check 'workflow: refreshing the pull request description keeps the Release: line right before the first Closes line' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('whose `- Change:` line itself starts with `Follow-up: <its short title>.`, before any sub-bullet of its Change', 'starting its - Change: line itself, before any sub-bullet, with Follow-up: and its short title'))
@@ -3551,6 +3551,10 @@ Check 'workflow: run-issues refreshes the description with every line ship-plan 
 # A long list never pushes what a pull request closes past what a reader that cuts a description short takes in (ADR-0950).
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('These lines follow the summary in this order: item 2''s `Hold:` lines, the `Release:` line, the `Closes`, `Partly completes` and `Refs` lines, the steps that changed no file', 'Either way, right after the summary and item 2''s `Hold:` lines, the description has one `Closes <issue reference>` line', 'after the summary and the `Release:` and `Closes` lines, the line `Protected paths changed:`', 'after the summary and the `Closes` lines, under the line `Template versions this update takes:`', 'or, when it has none, where that bullet puts the first one', 'moved, in that order, to where that bullet puts them when they stand below a list'))
 Check 'workflow: `ship-plan` writes what a pull request closes before the lists' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-feedback') ('or, when it has none, after its `Release:` line, else right after its summary, before its first list', 'right before its first line that starts with `Issues this plan leaves open:`, `Protected paths changed:` or `Template versions this update takes:`'))
+$m += @(Get-MissingText $planFormatFiles '`/ship-plan` writes one `Refs <reference>` line per reference into the pull request description')
+$m += @(Get-MissingText $rulesJinja ('summarizes the plan and then, before any list, has one `Closes <issue reference>` line per issue', 'such as `Closes #42` and `Refs owner/repo#90`, then, for a template update, each of its `- Template <tag>:` decisions'))
+Check 'workflow: `run-feedback`, the plan format and the template rules place a description''s closing lines as `ship-plan` does' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('also changes every document, help text and comment that describes it: before you write the step, search the whole repository for them', 'search the same way for every other text about that behavior, and fix them all in this round'))
 Check 'workflow: `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles 'which it writes `[char]10`, `[char]13` and `[char]9`, as in `$lines -join [char]10`')
