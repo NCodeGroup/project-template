@@ -1,0 +1,24 @@
+{
+  "1": {
+    "number": 1,
+    "title": "Trim the name Get-Greeting greets",
+    "body": "## What\n\n`Get-Greeting -Name ' Ada '` returns `Hello,  Ada !`.\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/1",
+    "labels": [],
+    "assignees": [],
+    "author": { "login": "fixture-owner" },
+    "type": "Task"
+  },
+  "2": {
+    "number": 2,
+    "title": "Choose the error a refused name gives",
+    "body": "## What\n\nSay which error a function stops with when it refuses a name.\n",
+    "state": "CLOSED",
+    "url": "https://github.com/fixture/app/issues/2",
+    "labels": [],
+    "assignees": [],
+    "author": { "login": "fixture-owner" },
+    "type": "Task"
+  }
+}
