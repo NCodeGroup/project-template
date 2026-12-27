@@ -162,7 +162,7 @@ Some judgment is left to you. The script prints it as a ready request.
 - For a .NET repository, reconciling the template's `csharp.instructions.md` with the repository's own instruction files.
 - When the template added `ci.yml` because the repository had none, reconciling its other workflows in `.github/workflows` with it.
   - A `ci.yml` the repository already had is kept, and so is every workflow beside it.
-  - A workflow of the repository's own that runs CodeQL on `pull_request` is kept too.
+  - A workflow of the repository's own that runs CodeQL on `pull_request` and uploads its results is kept too.
     - The template's `codeql.yml` is left out beside it and isn't reconciled with `ci.yml`, and the report says so ([ADR-0047](../template/docs/decisions/project-template/0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md)).
   - On GitHub, the adoption then prints, word for word, the notes `Update-Project.ps1` prints when that `ci.yml` has no `workflow_call` trigger, or asks for more than `contents: read` in its top-level `permissions:` or a job's.
     - `tag-release.yml` calls it with only `contents: read` before it tags a release, so until it is fixed, no release is tagged.

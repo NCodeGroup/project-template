@@ -542,6 +542,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - Before CodeQL starts on C# it installs the SDK `global.json` selects with `.github/actions/install-dotnet` where the project has that action
   - Go, Swift and Kotlin need a build, so they are the project's to add
   - `Adopt-Project.ps1` and `.template/Update-Project.ps1` leave it out of a repository whose own workflow already runs CodeQL on `pull_request`, and say so ([ADR-0047](../template/docs/decisions/project-template/0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md))
+    - A workflow whose analyze steps upload no result doesn't count ([ADR-0951](../template/docs/decisions/project-template/0951-a-workflow-that-uploads-no-codeql-results-is-no-codeql-setup.md))
   - `tools/Set-RepositoryBaseline.ps1` turns CodeQL's default setup off
     - That setup analyzes no pull request from a fork and makes GitHub refuse this workflow's results
   - Project-owned, so an update never moves a pin Dependabot bumped or drops a language the project added ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md))
