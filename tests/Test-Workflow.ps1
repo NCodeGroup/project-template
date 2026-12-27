@@ -36,14 +36,16 @@ function Invoke-Git {
     git -c user.name=template-test -c user.email=template-test@example.invalid @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
-# A generated file's text; a Copilot skill's SKILL.md gives the text the skill held before its split, its parts back
-# in place (the template's ADR-0907), and a body partial a command shares with its Copilot variant, such as
-# workflow\templates\_run-epic-body.md, gives its text with each {{PROMPT:_<name>}} include expanded, as every copy
-# holds it, so a check of it still finds a paragraph moved into a part of its own (the template's ADR-0904). Every
-# other template is read as it stands, since some checks look for an include token itself in one.
+# A generated file's text; a Copilot skill's SKILL.md or a Claude Code command's file gives the text the skill or the
+# command held before its split, its parts back in place (the template's ADR-0907 and ADR-0953), and a body partial a
+# command shares with its Copilot variant, such as workflow\templates\_run-epic-body.md, gives its text with each
+# {{PROMPT:_<name>}} include expanded, as every copy holds it, so a check of it still finds a paragraph moved into a
+# part of its own (the template's ADR-0904). Every other template is read as it stands, since some checks look for an
+# include token itself in one.
 function Read-GeneratedText([string]$Full) {
     $leaf = Split-Path -Leaf $Full
     if ($leaf -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) }
+    elseif ($Full -cmatch '[\\/]\.claude[\\/]commands[\\/][^\\/]+\.md\z') { Join-HybridPart $Full }
     elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
     else { [IO.File]::ReadAllText($Full) }
 }
@@ -130,7 +132,7 @@ $coordinatorMissing = @(
     foreach ($p in 'template\.claude\agents\plan-executor.md', 'template\.github\agents\plan-executor.agent.md', 'template\.github\skills\execute-step\SKILL.md') {
         if (-not [IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('never substitute a check of your own')) { $p }
     }
-    if (-not [IO.File]::ReadAllText((Join-Path $repoRoot 'template\.claude\commands\orchestrate-plan.md')).Contains('a check the subagent made instead does not count')) { 'template\.claude\commands\orchestrate-plan.md' }
+    if (-not (Read-GeneratedText (Join-Path $repoRoot 'template\.claude\commands\orchestrate-plan.md')).Contains('a check the subagent made instead does not count')) { 'template\.claude\commands\orchestrate-plan.md' }
 )
 Check 'workflow: an executor that cannot run the Done-when command leaves the check to the coordinator' (-not $coordinatorMissing) ($coordinatorMissing -join ', ')
 # PowerShell defines a function when execution reaches it, so a check can call a helper only below its definition: each

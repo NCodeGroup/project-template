@@ -837,7 +837,8 @@ $pageThreads = @(1..150 | ForEach-Object { @{ id = "PRRT_$_"; number = 7; isReso
 Write-Text (Join-Path $pageHost 'threads.json') (ConvertTo-Json -InputObject $pageThreads -Depth 6)
 Write-Text (Join-Path $pageHost 'comments.json') (ConvertTo-Json -InputObject @(1..120 | ForEach-Object { @{ kind = 'pr'; number = 7; body = "Comment $_"; url = "https://github.com/fixture/app/pull/7#issuecomment-$_" } }) -Depth 4)
 Write-Text (Join-Path $pageHost 'reviews.json') (ConvertTo-Json -InputObject @(1..101 | ForEach-Object { @{ number = 7; body = "Review $_"; url = "https://github.com/fixture/app/pull/7#pullrequestreview-$_" } }) -Depth 4)
-$pageText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.claude/commands/run-issues.md')
+Import-Module (Join-Path $repoRoot 'workflow/HybridWorkflow.psm1')
+$pageText = Join-HybridPart (Join-Path $repoRoot '.claude/commands/run-issues.md')
 $pageQuery = if ($pageText -match '-f query=''(query[^'']*reviewThreads\(first: 100, after: \$threads\)[^'']*)''') { $Matches[1] } else { '' }
 $pageRead = @{ comments = @(); reviews = @(); reviewThreads = @() }
 $pageCursors = [ordered]@{}
