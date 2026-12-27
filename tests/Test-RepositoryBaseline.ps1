@@ -78,7 +78,8 @@
     that a workflow that runs CodeQL on pull requests gets the code-scanning rule and CodeQL's default setup turned
     off before the ruleset is written, a refusal failing the repository with nothing changed, while a ruleset left
     alone gets the turn-off reported as set, already set, would set or not available without failing the run, a
-    CodeQL workflow that runs only on push counts for nothing, and -RequireChecks auto leaves out CodeQL languages;
+    CodeQL workflow that runs only on push, or whose analyze steps upload nothing, counts for nothing, and
+    -RequireChecks auto leaves out CodeQL languages;
     and that bad parameters stop it; and that the approval policy for fork pull request workflows is set to
     first_time_contributors_new_to_github, on a repository and, with -OrganizationPolicy, on the organization, where
     first_time_contributors is raised with a PUT of that policy alone, shown by -WhatIf without a write, each with a
@@ -1012,6 +1013,9 @@ $repos = @{
     codeqlFreshOff = New-Repo -CodeQL 'not-configured' -Languages @() -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml }
     codeqlFreshRefused = New-Repo -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml } -WriteFails @{ 'code-scanning/default-setup' = 422 }
     codeqlPushOnly = New-Repo -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml.Replace("  pull_request:`n", '') }
+    # A workflow whose analyze steps never upload, and one with a second analyze step that does (ADR-0951).
+    codeqlNoUpload = New-Repo -Workflows @('.github/workflows/check.yml') -WorkflowText @{ '.github/workflows/check.yml' = $codeqlYaml + "        with:`n          upload: never`n" }
+    codeqlOneUpload = New-Repo -Workflows @('.github/workflows/check.yml') -WorkflowText @{ '.github/workflows/check.yml' = $codeqlYaml + "        with:`n          upload: never`n      - uses: github/codeql-action/analyze@x`n" }
     codeqlAuto = New-Repo -Pulls @((New-Pull 3 'sha3' '2026-10-20T10:00:00Z')) -CheckRuns @{ sha3 = @((New-CheckRun 1 'build-and-test'), (New-CheckRun 2 'CodeQL languages')) } -WorkflowRuns @{ sha3 = @(@{ check_suite_id = 1; name = 'CI'; event = 'pull_request' }) }
     # Workflows that can't be listed, so the default setup decides the rule, and a ruleset of ours with the rule, rewritten.
     codeqlUnreadable = New-Repo -Workflows @('fail:500')
@@ -2544,6 +2548,10 @@ try {
     Check 'codeql workflow: a refused turn-off fails the repository, names the way out, and writes nothing else' ($r.ExitCode -eq 1 -and $r.Output.Contains("codeqlFreshRefused: FAILED: Couldn't turn off CodeQL's default setup for codeqlFreshRefused (HTTP 422") -and ($r.Changes -join '|') -eq 'BODY PATCH repos/NCodeGroup/codeqlFreshRefused/code-scanning/default-setup') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'codeqlPushOnly')
     Check 'codeql workflow: a workflow that runs only on push counts for nothing, so the default setup decides and is switched' (($r.Changes -join '|').Contains('query_suite=extended') -and -not ($r.Changes -join '|').Contains('BODY PATCH repos/NCodeGroup/codeqlPushOnly/code-scanning/default-setup')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'codeqlNoUpload')
+    Check 'codeql workflow: a workflow that never uploads its results counts for nothing, so the default setup decides and is switched' (($r.Changes -join '|').Contains('query_suite=extended') -and -not ($r.Changes -join '|').Contains('BODY PATCH repos/NCodeGroup/codeqlNoUpload/code-scanning/default-setup')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'codeqlOneUpload')
+    Check 'codeql workflow: a workflow with one analyze step that uploads counts, so the default setup is turned off' ($r.ExitCode -eq 0 -and ($r.Changes -join '|').Contains('BODY PATCH repos/NCodeGroup/codeqlOneUpload/code-scanning/default-setup') -and @($r.Body.rules.type) -contains 'code_scanning') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'codeqlAuto', '-RequireChecks', 'auto', '-WhatIf')
     Check 'codeql workflow: -RequireChecks auto leaves out CodeQL languages' ($r.Output -match ('left out: .*' + [regex]::Escape('CodeQL languages (the code-scanning rule covers it)'))) $r.Output
     $r = Invoke-Baseline @('-Repo', 'codeqlUnreadable')
