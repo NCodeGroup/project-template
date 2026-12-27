@@ -386,6 +386,52 @@ test('a line that opens an edit but names no file fails, names the line and writ
   }
 });
 
+test('a line that opens an edit by a place in the file fails, names the line and writes nothing', () => {
+  const openers = [
+    'Then, in the same paragraph, replace:',
+    'In the same section, after its first line, add:',
+    'After that line, insert:',
+    'At the end of the file, add this line:',
+    'Below the table, then append:',
+    'In this list replace every:',
+    'Below it, add:',
+  ];
+  for (const opener of openers) {
+    const other = `- Change: ${opener}\n\n${block('two')}\n`;
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\ntwo\n' });
+    try {
+      assert.equal(result.status, 1, `an edit that names a place alone is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\ntwo\n');
+    } finally { done(result); }
+  }
+});
+
+test('a line with: before a fenced block that belongs to no edit fails, whatever words come before it', () => {
+  const other = `- Swap the second line of it:\n\n${block('two')}\n\n  with:\n\n${block('TWO')}\n`;
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\ntwo\n' });
+  try {
+    assert.equal(result.status, 1, 'an edit in words the script does not know is skipped without a word');
+    assert.match(result.stderr, /^step 1: line \d+ gives a replacement for no edit: the line that opens it is in no shape the plan format gives\n$/);
+    assert.equal(result.read('a.txt'), 'one\ntwo\n');
+  } finally { done(result); }
+});
+
+test('a line that names a place in the file but asks for no edit is no edit', () => {
+  const prose = [
+    `- In the same step, the output must not change:\n\n${block('ok')}\n`,
+    `- In the terminal, add the remote:\n\n${block('git remote add')}\n`,
+    `- At the end of the run, the script prints:\n\n${block('ok')}\n`,
+    `- On the command line, add the remote:\n\n${block('git remote add')}\n`,
+    `- In this section, run the add script:\n\n${block('npm run add')}\n`,
+  ];
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose)), { 'a.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'ONE\n');
+  } finally { done(result); }
+});
+
 test('a line that asks for a move or a delete in another form fails, although no fenced block follows it', () => {
   for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`, `Finally delete ${q}b.txt${q}:`, `Next, move ${q}b.txt${q} to ${q}c.txt${q}:`, `First edit the list; delete ${q}b.txt${q}:`]) {
     const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), `- Change: ${opener}\n`)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
