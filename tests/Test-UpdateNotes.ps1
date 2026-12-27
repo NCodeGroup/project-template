@@ -1249,8 +1249,9 @@ $codeReviewNote = & {
     $wrongSites = @($callSites | Where-Object { $_.CommandElements.Count -ne 2 -or $_.CommandElements[1].Extent.Text -cne '$originRepository' })
     Check 'code-review: each of the update''s calls passes $originRepository' ($callSites.Count -ge 2 -and -not $wrongSites.Count) "calls [$(($callSites | ForEach-Object { $_.Extent.Text }) -join '|')]"
     # Where GitHub refuses the repository's rulesets and asks for an upgrade, as for a private repository on GitHub Free,
-    # no ruleset can require the approval (ADR-0056, ADR-0064), so the note is left out. A stand-in for gh records its
-    # arguments and answers the rulesets read as CODE_REVIEW_TEST_GH says.
+    # no ruleset can require the approval (ADR-0056, ADR-0064), so the note is left out. Where the read gives no answer,
+    # the note says that its fix may not apply. A stand-in for gh records its arguments and answers the rulesets read as
+    # CODE_REVIEW_TEST_GH says.
     $bin = Join-Path $Work 'code-review-bin'
     $empty = Join-Path $Work 'code-review-empty'
     $calls = Join-Path $Work 'code-review-calls.log'
@@ -1275,12 +1276,12 @@ exit 0
         $rulesetCases = [ordered]@{
             'rulesets refused'                    = @{ Gh = 'upgrade'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $false; Call = $true }
             'rulesets refused, setup complete'    = @{ Gh = 'upgrade'; Repository = 'example/demo'; Workflow = $complete; Draft = 'yes'; Note = $false; Call = $false }
-            'rulesets readable'                   = @{ Gh = 'readable'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'rulesets refused for another reason' = @{ Gh = 'forbidden'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'refusal without JSON'                = @{ Gh = 'not-json'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'gh answers nothing'                  = @{ Gh = 'silent'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'no GitHub repository'                = @{ Gh = 'upgrade'; Repository = ''; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $false }
-            'no gh'                               = @{ Gh = 'none'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $false }
+            'rulesets readable'                   = @{ Gh = 'readable'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $false; Call = $true }
+            'rulesets refused for another reason' = @{ Gh = 'forbidden'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $true }
+            'refusal without JSON'                = @{ Gh = 'not-json'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $true }
+            'gh answers nothing'                  = @{ Gh = 'silent'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $true }
+            'no GitHub repository'                = @{ Gh = 'upgrade'; Repository = ''; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $false }
+            'no gh'                               = @{ Gh = 'none'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $false }
         }
         foreach ($name in $rulesetCases.Keys) {
             $case = $rulesetCases[$name]
@@ -1304,6 +1305,10 @@ exit 0
             $callOk = if ($case.Call) { ($logged -join '|') -ceq 'api --include repos/example/demo/rulesets' } else { -not $logged.Count }
             $noteOk = if ($case.Note) { $note.Contains('passes no approve: true') -and $note.Contains('Set-RepositoryBaseline.ps1 again') } else { -not $note.Trim() }
             Check "code-review: $name" ($noteOk -and $callOk) "calls [$($logged -join '|')], note [$note]"
+            if ($case.Note) {
+                $maybe = $note.Contains('Where it is a private repository on GitHub Free, no ruleset can require the approval, so change nothing') -and $note.Contains('Otherwise, to fix it, ')
+                Check "code-review: $name, the note $(if ($case.Maybe) { 'says when to change nothing' } else { 'asks for the change without a condition' })" ($maybe -eq $case.Maybe) "note [$note]"
+            }
         }
     }
     finally {
