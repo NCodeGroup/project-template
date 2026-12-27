@@ -63,7 +63,7 @@ test('a text found no time fails and writes nothing', () => {
   const result = run(plan(step(1, create('new.txt', 'x'), replace('a.txt', 'four', 'FOUR'))), { 'a.txt': 'one\n' });
   try {
     assert.equal(result.status, 1);
-    assert.equal(result.stderr, 'step 1: a.txt: the text to find occurs 0 times, not once\n');
+    assert.equal(result.stderr, 'step 1: a.txt: the text to find occurs 0 times, not once: the file holds none of its lines\n');
     assert.equal(result.stdout, '');
     assert.equal(result.read('a.txt'), 'one\n');
     assert.equal(result.has('new.txt'), false);
@@ -90,9 +90,38 @@ test('replace every replaces each occurrence and fails when there is none', () =
   const none = run(plan(step(1, replace('a.txt', 'z', 'y', 'replace every:'))), { 'a.txt': 'x\n' });
   try {
     assert.equal(none.status, 1);
-    assert.match(none.stderr, /^step 1: a\.txt: the text to find occurs 0 times/);
+    assert.equal(none.stderr, 'step 1: a.txt: the text to find occurs 0 times, not at least once: the file holds none of its lines\n');
     assert.equal(none.read('a.txt'), 'x\n');
   } finally { done(none); }
+});
+
+test('a text found no time names its first line the file does not hold and the longest run of its lines the file holds', () => {
+  const long = 'x'.repeat(90);
+  const cases = [
+    // A line wrapped at another word, with the longest run after it, and the last line matched as the start of a line.
+    ['zero\none\ntwo\nthree\nfour and more\n', 'one\ntwo words\nthree\nfour', 'doesn\'t hold its line 2, "two words"; the longest run of its lines it holds is lines 3 to 4, at line 4 of the file'],
+    // The first line matched as the end of a line, and a run of one line.
+    ['a one\nb\n', 'one\nc', 'doesn\'t hold its line 2, "c"; the longest run of its lines it holds is line 1, at line 1 of the file'],
+    // An empty line is part of a run, never a run of its own.
+    ['one\n\ntwo\n\n', 'one\n\nTWO', 'doesn\'t hold its line 3, "TWO"; the longest run of its lines it holds is lines 1 to 2, at line 1 of the file'],
+    ['b\n\nc\n', 'one\n\ntwo', 'holds none of its lines'],
+    // A long line is cut at 80 characters.
+    ['one\n', `one\n${long}`, `doesn't hold its line 2, "${long.slice(0, 80)}..."; the longest run of its lines it holds is line 1, at line 1 of the file`],
+    ['one\nx\ntwo\n', 'one\ntwo', 'holds each of its lines, but not one after another; the longest run of its lines it holds is line 1, at line 1 of the file'],
+    // CRLF files are compared line by line too, and a file that mixes line endings says so.
+    ['zero\r\none\r\ntwo\r\n', 'one\nTWO', 'doesn\'t hold its line 2, "TWO"; the longest run of its lines it holds is line 1, at line 2 of the file'],
+    ['zero\r\none\ntwo\n', 'one\ntwo', 'holds its lines at line 2, with other line endings between them'],
+  ];
+  for (const [text, find, says] of cases) {
+    for (const [shape, times] of [['replace:', 'once'], ['replace every:', 'at least once']]) {
+      const result = run(plan(step(1, replace('a.txt', find, 'new', shape))), { 'a.txt': text });
+      try {
+        assert.equal(result.status, 1, result.stdout);
+        assert.equal(result.stderr, `step 1: a.txt: the text to find occurs 0 times, not ${times}: the file ${says}\n`);
+        assert.equal(result.read('a.txt'), text);
+      } finally { done(result); }
+    }
+  }
 });
 
 test('the edits of a step apply in order, each to the text the earlier ones left', () => {
