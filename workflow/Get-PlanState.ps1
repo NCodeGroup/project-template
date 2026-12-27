@@ -22,26 +22,24 @@
     requests has its merge commit there and its head holds HEAD, or has HEAD's tree while HEAD changes a file since it
     left the default branch and doesn't hold that merge commit, or holds the patch of each of HEAD's own commits under
     another id, so a new plan's empty commits on top of an earlier request's merge don't count. Before that check, a
-    merged request's head that the clone
-    lacks, such as the merge of the default branch that GitHub's Update branch makes, is fetched from
-    refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head, or
-    one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names
-    that request, or else the newest one that is the plan's own. A merged one whose merge commit HEAD holds isn't: it
-    merged before this work left the default branch, or before a direct push landed it, such as an earlier plan's from
-    a branch of the same name. Nor is a merged one whose head, when this clone has it, neither holds HEAD nor is in
-    HEAD's history. merge is the commit that request merged as, when it merged. When origin has a
-    version tag on that commit other than the plan's Release: version, as when the release raised the version past one
-    another plan took first (the template's ADR-0081), release is the highest such tag, and
-    tag is present. issue is the plan's Issue: line, which names one issue or up to three separated by spaces;
-    issue-states gives each one's state as <reference>=<state>, and issue-state is OPEN while any of them is open,
-    CLOSED when all are closed, and unknown otherwise. An issue on the Issue: line that a line of the plan's
-    ## Out of scope section names, bare, with its repository or by its address, is one the plan leaves out or plans only
-    in part, so its work isn't done: issue-states gives it as <reference>=LEFT-OUT, its state isn't read, and it counts
-    for neither issue-state, which is - when the plan leaves out every issue, nor next.
-    refs is the plan's Refs: line, the issues it relates to without
-    resolving them; the script reads no state for them. feedback is the number on the plan's Pull request: line above
-    its first ## heading, written #<number>, in ASCII digits: the pull request whose feedback an /address-feedback run's
-    plan answers, or -. For such a plan, pr names that pull request and its state, read by its number (gh api
+    merged request's head that the clone lacks, such as the merge of the default branch that GitHub's Update branch
+    makes, is fetched from refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for
+    every such head, or one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold
+    HEAD. pr names that request, or else the newest one that is the plan's own. A merged one whose merge commit HEAD
+    holds isn't: it merged before this work left the default branch, or before a direct push landed it, such as an
+    earlier plan's from a branch of the same name. Nor is a merged one whose head, when this clone has it, neither holds
+    HEAD nor is in HEAD's history. merge is the commit that request merged as, when it merged. When origin has a version
+    tag on that commit other than the plan's Release: version, as when the release raised the version past one another
+    plan took first (the template's ADR-0081), release is the highest such tag, and tag is present. issue is the plan's
+    Issue: line, which names one issue or up to three separated by spaces; issue-states gives each one's state as
+    <reference>=<state>, and issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown
+    otherwise. An issue on the Issue: line that a line of the plan's ## Out of scope section names, bare, with its
+    repository or by its address, is one the plan leaves out or plans only in part, so its work isn't done: issue-states
+    gives it as <reference>=LEFT-OUT, its state isn't read, and it counts for neither issue-state, which is - when the
+    plan leaves out every issue, nor next. refs is the plan's Refs: line, the issues it relates to without resolving
+    them; the script reads no state for them. feedback is the number on the plan's Pull request: line above its first ##
+    heading, written #<number>, in ASCII digits: the pull request whose feedback an /address-feedback run's plan
+    answers, or -. For such a plan, pr names that pull request and its state, read by its number (gh api
     "repos/{owner}/{repo}/pulls/<number>") in place of the branch's own, and conflicts is -. Its next names the stage to
     run, then address-feedback <number> once its steps are done and reviewed, which pushes the fixes to that pull
     request's branch and replies, never ship-plan, wait or finish-plan; once that pull request is merged or closed, next
