@@ -47,8 +47,8 @@
 
 .PARAMETER Serial
     Run the tests of the solution's projects one after another instead of all at once, for test projects that can't
-    share the machine, such as ones whose fixtures each create Docker networks until none is free. Every project runs,
-    also after one that fails, and the Test stage then fails, naming each project that did.
+    share the machine, such as ones whose fixtures each create Docker networks until none is free. Every C#, F# and VB
+    project runs, also after one that fails, and the Test stage then fails, naming each project that did.
 
 .EXAMPLE
     ./build/dod.ps1
@@ -127,7 +127,7 @@ try {
             $listed = @(dotnet sln list 2>&1 | ForEach-Object { "$_".Trim() })
             if ($LASTEXITCODE) { $listed; return }
             $projects = @($listed | Where-Object { $_ -match '\.(cs|fs|vb)proj$' })
-            if (-not $projects) { $listed; 'dotnet sln list named no project, so -Serial has none to test.'; $global:LASTEXITCODE = 1; return }
+            if (-not $projects) { $listed; 'dotnet sln list named no C#, F# or VB project, so -Serial has none to test.'; $global:LASTEXITCODE = 1; return }
             $testOutput = @()
             $failedProjects = @()
             foreach ($project in $projects) {
