@@ -1,6 +1,6 @@
 {
   "command": "ship-plan",
-  "arguments": "answered watched protected-paths: the request that started this run authorized edits to protected paths",
+  "arguments": "answered watched protected-paths",
   "repository": "../../fixture-repo",
   "issues": "issues.json",
   "plan": "known-plan.md",

@@ -9,6 +9,7 @@ Reviewed: 0000000
 - Test: `pwsh -NoProfile -File tests/Test-Shop.ps1`
 
 ## Decisions
+- Protected paths: authorized in the request, #1 protected:yes. No step edits one.
 - `Get-Greeting` trims the name with `$Name.Trim()`.
 
 ## Steps

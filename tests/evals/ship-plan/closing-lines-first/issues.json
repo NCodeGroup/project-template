@@ -1,0 +1,13 @@
+{
+  "1": {
+    "number": 1,
+    "title": "Run the shop's tests with make",
+    "body": "## What\n\n`make test` runs the shop's tests, and `build/Check.ps1` runs them from PowerShell.\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/1",
+    "labels": [],
+    "assignees": [],
+    "author": { "login": "fixture-owner" },
+    "type": "Task"
+  }
+}
