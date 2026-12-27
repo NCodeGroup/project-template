@@ -583,6 +583,7 @@ Each check is under the first command it names, or under Every Command when it n
   - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
   - Under `merge: auto`, Land the Pull Request resolves a review bot's thread answered `Autopilot: fixed in` one commit, or several for a finding several steps fix, only when each commit it names is a hash in the pull request's history and the bot has reviewed a head that holds them all
   - A failed run on the merge commit stops every landing
+  - A run counts auto-merge as turned off only once a read of the pull request gives its `auto_merge` as `null`, and otherwise says that it may still be on
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
