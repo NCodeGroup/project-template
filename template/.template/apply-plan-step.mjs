@@ -281,7 +281,7 @@ function describeMiss(text, find) {
   // ending[at] is the length of the run that ends with line at of the text to find on the file's current line.
   let ending = [];
   for (let line = 0; line < fileLines.length; line++) {
-    ending = findLines.map((wanted, at) => (holds(at, fileLines[line]) ? (at ? ending[at - 1] ?? 0 : 0) + 1 : 0));
+    ending = findLines.map((_, at) => (holds(at, fileLines[line]) ? (at ? ending[at - 1] ?? 0 : 0) + 1 : 0));
     for (const [at, length] of ending.entries()) {
       const from = at - length + 1;
       if (length > best.length && findLines.slice(from, at + 1).some((wanted) => wanted !== '')) best = { length, from, line: line - length + 1 };
