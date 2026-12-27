@@ -14,9 +14,9 @@ description, as a review bot can, then misses the closing lines or reads one cut
 
 ## Decision
 
-1. This changes the second sentence of ADR-0007 decision 3 to: "The planning command posts the plan to each issue once,
-   and `/ship-plan` writes one `Closes <reference>` line per issue into the pull request description, right after its
-   summary and before every list, so the merge closes them."
+1. **Closing lines come before the lists.** This changes the second sentence of ADR-0007 decision 3 to: "The planning
+   command posts the plan to each issue once, and `/ship-plan` writes one `Closes <reference>` line per issue into the
+   pull request description, right after its summary and before every list, so the merge closes them."
 2. The lines that hold for the merge stand together there, in this order: `Hold:`, right before `Release:` or the first
    closing line as [ADR-0943](0943-a-plan-can-hold-its-pull-request-for-a-persons-check.md) decision 2 says, `Release:`,
    `Closes`, `Partly completes` and `Refs`. The other lines follow, and each list has a blank line before and after it.

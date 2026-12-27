@@ -15,10 +15,10 @@ so the rule names a record that collides with nothing, and renumbering it breaks
 
 ## Decision
 
-1. This changes ADR-0081 decision 6's sentence on `decision-renumber` to: "`.template/Get-PlanState.ps1` prints
-   `decision-renumber`: each decision record the plan adds whose number a record on the default branch already has, with
-   the lowest number neither side uses. A record of the default branch that the plan's branch has deleted since it left
-   that branch doesn't count."
+1. **A renamed record keeps its number.** This changes ADR-0081 decision 6's sentence on `decision-renumber` to:
+   "`.template/Get-PlanState.ps1` prints `decision-renumber`: each decision record the plan adds whose number a record
+   on the default branch already has, with the lowest number neither side uses. A record of the default branch that the
+   plan's branch has deleted since it left that branch doesn't count."
 2. The comparison is of paths: the merge base holds the file at that path, and the branch's head doesn't. A record that
    another plan adds under the same number has another path, so it still counts, and the renamed record is then named.
 
