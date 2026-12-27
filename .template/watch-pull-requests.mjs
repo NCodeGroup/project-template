@@ -21,6 +21,8 @@ export const LONGEST_WAIT = 300;
 export const PAGE_SIZE = 100;
 // How long one gh call may run before it is stopped and fails, since a stalled connection would never return.
 export const CALL_TIMEOUT_MS = 2 * 60 * 1000;
+// The most one gh call may print, 256 MiB: a call that prints more fails rather than answer in part.
+export const MAX_OUTPUT_BYTES = 1 << 28;
 export const EVENTS = ['review', 'comment', 'check', 'conflict', 'behind', 'merged', 'closed'];
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const PULL = /^(?:([A-Za-z0-9][A-Za-z0-9-]*)\/(?!\.\.?#)([A-Za-z0-9._][A-Za-z0-9._-]*)#)?([1-9][0-9]{0,9})$/;
@@ -37,7 +39,7 @@ export class CallError extends Error {
 // exits with a code other than 0.
 export function call(args, timeoutMs = CALL_TIMEOUT_MS) {
   const text = ['gh', ...args].join(' ');
-  const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs });
+  const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs });
   if (result.error?.code === 'ETIMEDOUT') throw new CallError(text, `timed out after ${timeoutMs / 1000} s`);
   if (result.error) throw new CallError(text, result.error.message);
   if (result.status !== 0) {
@@ -48,18 +50,22 @@ export function call(args, timeoutMs = CALL_TIMEOUT_MS) {
 }
 
 // The arguments as { until, pulls: [{ name, repo, number, since }] }, times in milliseconds, or null when they don't
-// fit the usage.
+// fit the usage or a time of the right shape names no date, such as month 13, which would never let the limit pass.
 export function parseArgs(argv) {
   if (argv.length < 3 || argv[0] !== '--until' || !TIME.test(argv[1])) return null;
+  const until = Date.parse(argv[1]);
+  if (Number.isNaN(until)) return null;
   const pulls = [];
   for (const arg of argv.slice(2)) {
     const at = arg.lastIndexOf('@');
     const match = PULL.exec(arg.slice(0, Math.max(at, 0)));
     if (at < 0 || !match || !TIME.test(arg.slice(at + 1))) return null;
+    const since = Date.parse(arg.slice(at + 1));
+    if (Number.isNaN(since)) return null;
     const repo = match[1] === undefined ? '{owner}/{repo}' : `${match[1]}/${match[2]}`;
-    pulls.push({ name: arg.slice(0, at), repo, number: Number(match[3]), since: Date.parse(arg.slice(at + 1)) });
+    pulls.push({ name: arg.slice(0, at), repo, number: Number(match[3]), since });
   }
-  return { until: Date.parse(argv[1]), pulls };
+  return { until, pulls };
 }
 
 // The next wait, in seconds: back to the first once anything moved, else twice the last, up to the longest.
@@ -75,11 +81,17 @@ const isComment = (comment) => isObject(comment) && typeof comment.updated_at ==
 const isRun = (run) => isObject(run) && typeof run.status === 'string' && isText(run.completed_at);
 const isOwn = (body) => /^\s*(Autopilot:|\/)/.test(body ?? '');
 
-// What gh api answers at path, parsed; an answer that isn't JSON or that isOk refuses is a failed call.
+// What gh api answers at path, parsed; an answer that isn't JSON, named with the parse error, or that isOk refuses is
+// a failed call.
 function readJson(gh, path, isOk, what) {
   const args = ['api', path];
+  const text = gh(args);
   let answer;
-  try { answer = JSON.parse(gh(args)); } catch (error) { if (error instanceof CallError) throw error; }
+  try {
+    answer = JSON.parse(text);
+  } catch (error) {
+    throw new CallError(['gh', ...args].join(' '), `unexpected answer: not JSON (${error.message})`);
+  }
   if (!isOk(answer)) throw new CallError(['gh', ...args].join(' '), `unexpected answer: no ${what}`);
   return answer;
 }
