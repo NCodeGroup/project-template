@@ -1,6 +1,6 @@
 # 0067. A failed run on a merge commit stops the line
 
-- **Status:** Accepted (amended by 0069, 0080 and 0912)
+- **Status:** Accepted (amended by 0069, 0080, 0912 and 0952)
 - **Date:** 2026-11-29
 
 ## Context
