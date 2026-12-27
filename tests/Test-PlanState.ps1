@@ -1826,6 +1826,56 @@ try {
 }
 finally { $env:PATH = $savedPath }
 
+# 21b2. A record the plan renames under its own number: the default branch's record of that number is the one the plan
+# deletes, so only another plan's record can collide with it.
+$nOrigin = Join-Path $Work 'rename/github.com/origin.git'
+$nSeed = Join-Path $Work 'rename/seed'
+$nRepo = Join-Path $Work 'rename/repo'
+Push-Location $Work
+try {
+    Invoke-Git init -q --bare -b main $nOrigin
+    Invoke-Git clone -q $nOrigin $nSeed
+}
+finally { Pop-Location }
+New-Item -ItemType Directory -Force (Join-Path $nSeed 'docs/decisions') | Out-Null
+Add-Commit $nSeed 'docs/decisions/1000-old-title.md' 'Add the first record'
+Push-Location $nSeed
+try { Invoke-Git push -q origin HEAD:refs/heads/main }
+finally { Pop-Location }
+Push-Location $Work
+try { Invoke-Git clone -q $nOrigin $nRepo }
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $nRepo '.git/info/exclude'), "PLAN.md`n")
+Push-Location $nRepo
+try {
+    Invoke-Git switch -q -c worktree-rename
+    Invoke-Git mv docs/decisions/1000-old-title.md docs/decisions/1000-new-title.md
+    Write-Text (Join-Path $nRepo 'docs/decisions/1000-new-title.md') "The record, rewritten in place.`n"
+    Invoke-Git add docs/decisions/1000-new-title.md
+    Invoke-Git commit -q -m 'Plan step 1: Rewrite the record'
+}
+finally { Pop-Location }
+Write-Text (Join-Path $nRepo 'PLAN.md') (New-PlanText 'x' (Get-Head $nRepo))
+Write-Text (Join-Path $bin 'pr.json') '[]'
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    Add-Commit $nSeed 'other.txt' 'Add other'
+    Push-Location $nSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $nRepo) @{ 'decision-renumber' = 'none' }
+    Check 'decision-renumber: none for a record the plan renames' $r.Ok $r.Detail
+
+    Add-Commit $nSeed 'docs/decisions/1000-other.md' 'Add another plan''s record'
+    Push-Location $nSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $nRepo) @{ 'decision-renumber' = 'docs/decisions/1000-new-title.md=1001' }
+    Check 'decision-renumber: names a renamed record once another plan''s record takes its number' $r.Ok $r.Detail
+}
+finally { $env:PATH = $savedPath }
+
 # 21c. Answers a plan changed while the default branch took a template update.
 $aOrigin = Join-Path $Work 'answers/github.com/origin.git'
 $aSeed = Join-Path $Work 'answers/seed'
