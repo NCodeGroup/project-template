@@ -856,25 +856,27 @@ function Invoke-HostApi([string]$Cli, [string]$Path) {
     [pscustomobject]@{ Status = $status; Body = $body }
 }
 
-# Whether GitHub refuses the rulesets of the repository Owner/Name with HTTP 403 and a message that asks to upgrade, as
-# for a private repository on GitHub Free (the template's ADR-0056): the answer .template/Get-PlanState.ps1 reads as
-# merge=unenforceable, where no ruleset can require an approval (the template's ADR-0064). False for any other answer,
-# no answer, no repository or no gh.
-function Test-RulesetRefused([string]$Repository) {
-    if (-not $Repository -or -not (Get-Command gh -ErrorAction SilentlyContinue)) { return $false }
-    # A call that throws, or a body that isn't JSON, is no refusal: the note stays, as for any other answer.
+# What GitHub answers for the rulesets of the repository Owner/Name: 'readable' when it lists them; 'refused' for HTTP
+# 403 with a message that asks to upgrade, as for a private repository on GitHub Free (the template's ADR-0056), the
+# answer .template/Get-PlanState.ps1 reads as merge=unenforceable, where no ruleset can require an approval (the
+# template's ADR-0064); and 'unknown' for any other answer, no answer, no repository or no gh.
+function Get-RulesetAnswer([string]$Repository) {
+    if (-not $Repository -or -not (Get-Command gh -ErrorAction SilentlyContinue)) { return 'unknown' }
     try { $rulesets = Invoke-HostApi gh "repos/$Repository/rulesets" }
-    catch { return $false }
+    catch { return 'unknown' }
+    if ($rulesets.Status -eq 200) { return 'readable' }
+    # A body that isn't JSON is no refusal.
     $message = try { "$(($rulesets.Body | ConvertFrom-Json -ErrorAction Stop).message)" } catch { '' }
-    $rulesets.Status -eq 403 -and $message -like '*Upgrade to GitHub*'
+    if ($rulesets.Status -eq 403 -and $message -like '*Upgrade to GitHub*') { 'refused' } else { 'unknown' }
 }
 
 # NCode Review approves a clean pull request only with approve: true, and from NCodeGroup/code-review v1.5.0 on submits
 # the approval as the NCode Review Approver, which meets a required approval, when approver-private-key is passed;
 # code-review.yml and AGENTS.md are project-owned, so the update can only say what they still lack (the template's
-# ADR-0022 and ADR-0036). It says nothing where GitHub refuses the repository's rulesets (Test-RulesetRefused): no
-# ruleset can require the approval there, and a person merges every pull request. It asks GitHub only when the setup
-# lacks something, and says what to do about each thing it lacks, never about what the project has.
+# ADR-0022 and ADR-0036). It says nothing where GitHub refuses the repository's rulesets (Get-RulesetAnswer): no
+# ruleset can require the approval there, and a person merges every pull request. Where GitHub gives no answer, it says
+# that such a repository changes nothing. It asks GitHub only when the setup lacks something, and says what to do about
+# each thing it lacks, never about what the project has.
 function Get-CodeReviewNote([string]$Repository) {
     $workflow = '.github/workflows/code-review.yml'
     if (-not (Test-Path -LiteralPath $workflow -PathType Leaf)) { return }
@@ -919,9 +921,11 @@ function Get-CodeReviewNote([string]$Repository) {
     }
     if (-not $findings.Count) { return }
     if ($edits.Count) { $actions.Add("then run the template's tools/Set-RepositoryBaseline.ps1 again, so the default branch dismisses stale approvals and requires one approval, of the last push, where the approver is set up or a second person has write access") }
-    if (Test-RulesetRefused $Repository) { return }
+    $answer = Get-RulesetAnswer $Repository
+    if ($answer -eq 'refused') { return }
+    $fix = if ($answer -eq 'readable') { 'To fix it, ' } else { "This update couldn't read whether the repository can have rulesets. Where it is a private repository on GitHub Free, no ruleset can require the approval, so change nothing: a person merges every pull request there (the template's ADR-0056). Otherwise, to fix it, " }
     ''
-    "NCode Review approves a clean pull request only with approve: true, and from NCodeGroup/code-review v1.5.0 on, given approver-private-key, submits the approval as the NCode Review Approver, an app that can write, so the approval meets a required approval (the template's ADR-0022, ADR-0034 and ADR-0036, in docs/decisions/project-template/): $($findings -join '; '). To fix it, $($actions -join '; ')."
+    "NCode Review approves a clean pull request only with approve: true, and from NCodeGroup/code-review v1.5.0 on, given approver-private-key, submits the approval as the NCode Review Approver, an app that can write, so the approval meets a required approval (the template's ADR-0022, ADR-0034 and ADR-0036, in docs/decisions/project-template/): $($findings -join '; '). $fix$($actions -join '; ')."
 }
 
 # Nerdbank.GitVersioning, which version.json turns on (the template's ADR-0138), fails a build on a shallow clone and

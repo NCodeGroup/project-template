@@ -1194,9 +1194,9 @@ $badgeReminder
 # code-review: Get-CodeReviewNote, run from inside each fixture folder, which is also the project.
 $codeReviewNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    # Invoke-HostApi and Test-RulesetRefused are loaded only when the script has them, so a missing one fails its cases
+    # Invoke-HostApi and Get-RulesetAnswer are loaded only when the script has them, so a missing one fails its cases
     # below instead of stopping the run.
-    foreach ($fnName in 'Invoke-HostApi', 'Test-RulesetRefused', 'Get-CodeReviewNote') {
+    foreach ($fnName in 'Invoke-HostApi', 'Get-RulesetAnswer', 'Get-CodeReviewNote') {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
