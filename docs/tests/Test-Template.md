@@ -62,6 +62,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
   - It fails a line that opens an edit in a shape the plan format doesn't give, such as one whose verb is in lower case after `Then`, or that names no file, also a move or a delete that no fenced block follows, and leaves alone a line whose lowercase verb follows other words
   - It fails a line that opens an edit by a place in the file alone, such as `Then, in the same paragraph, replace:`, and a line `with:` that belongs to no edit, whatever words opened it
+  - A text to find that occurs no time fails with its first line the file doesn't hold and the longest run of its lines the file holds, also in a CRLF file and one that mixes line endings
   - The worked example of an edit in `workflow/templates/_plan-format.md` applies as written
   - A moved file keeps its bytes and its executable bit, and a move or a delete that can't apply changes nothing
   - **For:** Always

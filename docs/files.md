@@ -297,6 +297,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced, a text appended, a file moved and a file deleted, in the shapes the plan format gives them
   - `--check` writes nothing and prints what each edit would do, such as `would append to <path>`
   - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return, a path outside the root or a line that opens an edit before a fenced block in a shape the plan format doesn't give, or that names no file, fails it, and a step that fails writes nothing
+  - For a text to find that occurs no time, it names the text's first line the file doesn't hold, and which of its lines the longest run the file holds takes, with that run's line in the file
   - An edit whose verb is in lower case, such as a line that starts with `Then append to`, is in no shape the plan format gives, so it fails the step too
   - So does an edit that names only a place, such as `Then, in the same paragraph, replace:`, and a line `with:` before a fenced block that belongs to no edit
   - The planning commands' dry run applies each step with it, so every planner applies a step's text the same way

@@ -19,7 +19,8 @@
 //   Delete `<path>`:                the file, which must exist, is deleted
 // A block's text is its lines between the fences, each less the opening fence's indentation. A file that holds CRLF
 // line endings is matched and written with CRLF. The edits apply in order, in memory, each to the text the earlier ones
-// left, and the files are written only when every edit succeeded, so a failed step changes nothing.
+// left, and the files are written only when every edit succeeded, so a failed step changes nothing. A text to find that
+// occurs no time fails with its first line the file doesn't hold and the longest run of its lines the file holds.
 // Exit codes: 0 when every edit applied; 1 when one failed, a read failed or a line opens an edit before a fenced block
 // in none of these shapes: it names a file in backticks after Create, Replace the whole of, Append to, Move or Delete,
 // or after In when the name ends in an extension and no word comes right before the In, or when an edit's verb, such as
@@ -263,6 +264,38 @@ function countOccurrences(text, find) {
   return count;
 }
 
+// Says, for the message of an edit whose text to find occurs no time, where the match fails, line by line: the first
+// line of find that the file's text doesn't hold, and the longest run of its lines the text holds one after another.
+// The first line of find may be the end of a line of the file, and its last line the start of one.
+function describeMiss(text, find) {
+  const fileLines = text.split(/\r?\n/);
+  const findLines = find.split('\n');
+  const last = findLines.length - 1;
+  const holds = (at, line) => {
+    if (at > 0 && at < last) return line === findLines[at];
+    if (at === 0 && at === last) return line.includes(findLines[at]);
+    return at === 0 ? line.endsWith(findLines[at]) : line.startsWith(findLines[at]);
+  };
+  const missing = findLines.findIndex((wanted, at) => wanted !== '' && !fileLines.some((line) => holds(at, line)));
+  let best = { length: 0 };
+  // ending[at] is the length of the run that ends with line at of the text to find on the file's current line.
+  let ending = [];
+  for (let line = 0; line < fileLines.length; line++) {
+    ending = findLines.map((wanted, at) => (holds(at, fileLines[line]) ? (at ? ending[at - 1] ?? 0 : 0) + 1 : 0));
+    for (const [at, length] of ending.entries()) {
+      const from = at - length + 1;
+      if (length > best.length && findLines.slice(from, at + 1).some((wanted) => wanted !== '')) best = { length, from, line: line - length + 1 };
+    }
+  }
+  if (!best.length) return 'the file holds none of its lines';
+  if (best.length === findLines.length) return `the file holds its lines at line ${best.line + 1}, with other line endings between them`;
+  const run = best.length === 1 ? `line ${best.from + 1}` : `lines ${best.from + 1} to ${best.from + best.length}`;
+  const longest = `the longest run of its lines it holds is ${run}, at line ${best.line + 1} of the file`;
+  if (missing < 0) return `the file holds each of its lines, but not one after another; ${longest}`;
+  const line = findLines[missing];
+  return `the file doesn't hold its line ${missing + 1}, "${line.length > 80 ? `${line.slice(0, 80)}...` : line}"; ${longest}`;
+}
+
 // Applies the edits in memory, in order; returns { files, lines } where files holds each changed file's record and
 // lines the output line of each edit, which says what the edit would do when check is set. Throws an Error whose
 // message is the failure line. A file record holds the file's own bytes and mode, so a moved file is written as it was
@@ -328,13 +361,14 @@ export function applyEdits(edits, number, root, check = false) {
           const find = withEol(edit.find);
           const replacement = withEol(edit.text);
           const count = countOccurrences(file.text, find);
-          if (edit.kind === 'replace') {
+          const every = edit.kind === 'replace-every';
+          if (count < 1) throw new Error(`the text to find occurs 0 times, not ${every ? 'at least once' : 'once'}: ${describeMiss(file.text, edit.find)}`);
+          if (!every) {
             if (count !== 1) throw new Error(`the text to find occurs ${count} times, not once`);
             const at = file.text.indexOf(find);
             file.text = file.text.slice(0, at) + replacement + file.text.slice(at + find.length);
             report('replaced', 'replace', `in ${edit.path}`);
           } else {
-            if (count < 1) throw new Error('the text to find occurs 0 times, not at least once');
             file.text = file.text.split(find).join(replacement);
             report('replaced', 'replace', `${count} in ${edit.path}`);
           }
