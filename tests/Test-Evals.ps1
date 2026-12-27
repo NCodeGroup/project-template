@@ -345,7 +345,7 @@ Write-Text (Join-Path $filedHost 'issues.json') ('{"1":{"number":1,"title":"Seed
     '"3":{"number":3,"title":"Another follow-up","body":"Nothing more.","state":"OPEN"}}')
 $filedEntries = @(
     [pscustomobject]@{ TitleContains = 'Follow-up'; BodyContains = @('Found while', 'the plan'); Parent = 7 }
-    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @(); Parent = $null }
+    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @(); BodyExcludes = @('See the plan'); Parent = $null }
 )
 $filedPass = Test-EvalFiledIssues $filedHost $filedEntries $filedSeed
 $filedMisses = @(
@@ -353,10 +353,11 @@ $filedMisses = @(
     [pscustomobject]@{ TitleContains = 'Seed issue'; BodyContains = @(); Parent = $null }
     [pscustomobject]@{ TitleContains = 'rounding'; BodyContains = @('absent text'); Parent = 7 }
     [pscustomobject]@{ TitleContains = 'rounding'; BodyContains = @(); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @('Nothing'); BodyExcludes = @('more'); Parent = $null }
 )
 $filedFail = Invoke-EvalGrader 'filed-issues' ([pscustomobject]@{ Filed = $filedMisses; Issues = $filedSeed; Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $filedHost })
 Check 'grader: filed-issues matches each expected issue by title, body and parent, and fails naming one no filed issue matches' (
-    $filedPass.Pass -and -not $filedFail.Pass -and $filedFail.Detail -eq "no filed issue matches: 'Another', 'Seed issue', 'rounding'") "$($filedPass.Detail) | $($filedFail.Detail)"
+    $filedPass.Pass -and -not $filedFail.Pass -and $filedFail.Detail -eq "no filed issue matches: 'Another', 'Seed issue', 'rounding', 'Another'") "$($filedPass.Detail) | $($filedFail.Detail)"
 
 # plan-lines reads whole lines outside a fenced block, and a fixture's tag is on origin and in the clone at main.
 $plRepo = Join-Path $Work 'plan-lines'
@@ -532,6 +533,7 @@ $keyRefusals = @(
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"]}'; Message = 'plan-issue/one: graders has pr-body and neither prBodyExcludes nor prBodyIncludes names a text.' }
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"],"prBodyIncludes":[3]}'; Message = 'plan-issue/one: prBodyIncludes has an entry that isn''t text.' }
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"],"filed":[{"bodyContains":["x"],"parent":null}]}'; Message = 'plan-issue/one: a filed entry lacks titleContains.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"],"filed":[{"titleContains":"Follow-up","bodyExcludes":[3],"parent":null}]}'; Message = 'plan-issue/one: a filed entry has a bodyExcludes entry that isn''t text.' }
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["not-landed"]}'; Message = 'plan-issue/one: graders has not-landed and openIssues names no issue.' }
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["not-landed"],"openIssues":["1"]}'; Message = 'plan-issue/one: openIssues has an entry that isn''t an issue number.' }
 )
@@ -542,10 +544,10 @@ foreach ($refusal in $keyRefusals) {
     $keyThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
     if (-not $keyThrown.StartsWith($refusal.Message)) { $keyRefused = $false; break }
 }
-Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues","pr-body"],"filed":[{"titleContains":"Follow-up","bodyContains":["x"],"parent":7}],"prBodyExcludes":["is written"],"prBodyIncludes":["Closes #1"],"openIssues":[1]}'
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues","pr-body"],"filed":[{"titleContains":"Follow-up","bodyContains":["x"],"bodyExcludes":["y"],"parent":7}],"prBodyExcludes":["is written"],"prBodyIncludes":["Closes #1"],"openIssues":[1]}'
 $keyRead = @(Get-EvalFixture $fx 'all')[0]
 Check 'fixtures: filed, prBodyExcludes, prBodyIncludes and openIssues are read, and a filed-issues, pr-body or not-landed grader without its key, or an entry of the wrong type, is refused' (
-    $keyRefused -and $keyRead.OpenIssues[0] -eq 1 -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written' -and $keyRead.PrBodyIncludes[0] -eq 'Closes #1') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
+    $keyRefused -and $keyRead.OpenIssues[0] -eq 1 -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].BodyExcludes[0] -eq 'y' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written' -and $keyRead.PrBodyIncludes[0] -eq 'Closes #1') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
 
 # triage-verdicts reads the run's reply, claude-1.json's result or the last assistant.message with text in
 # copilot-1.jsonl, and passes when each issue's table row gives the readiness its entry names and holds each text of

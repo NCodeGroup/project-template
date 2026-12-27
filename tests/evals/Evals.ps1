@@ -116,8 +116,10 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 if ($entry.titleContains -isnot [string] -or -not $entry.titleContains.Trim()) { throw "${id}: a filed entry lacks titleContains." }
                 $needles = @($entry.bodyContains | Where-Object { $null -ne $_ })
                 if (@($needles | Where-Object { $_ -isnot [string] -or -not $_ }).Count) { throw "${id}: a filed entry has a bodyContains entry that isn't text." }
+                $unwanted = @($entry.bodyExcludes | Where-Object { $null -ne $_ })
+                if (@($unwanted | Where-Object { $_ -isnot [string] -or -not $_ }).Count) { throw "${id}: a filed entry has a bodyExcludes entry that isn't text." }
                 if ($null -ne $entry.parent -and $entry.parent -isnot [int] -and $entry.parent -isnot [long]) { throw "${id}: a filed entry has a parent that isn't an issue number or null." }
-                $filed += [pscustomobject]@{ TitleContains = $entry.titleContains; BodyContains = $needles; Parent = $entry.parent }
+                $filed += [pscustomobject]@{ TitleContains = $entry.titleContains; BodyContains = $needles; BodyExcludes = $unwanted; Parent = $entry.parent }
             }
             if ('filed-issues' -in $graders -and -not $filed) { throw "${id}: graders has filed-issues and filed names no issue." }
             $prExcludes = @($json.prBodyExcludes | Where-Object { $null -ne $_ })
@@ -314,8 +316,8 @@ function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
 }
 
 # The issues a run filed are those of the host's issues.json that the fixture's own issues file didn't hold. Each
-# expected entry must match one of them by its title, its body and its parent key, a null parent matching an issue with
-# none.
+# expected entry must match one of them by its title, its body, which holds each bodyContains text and no bodyExcludes
+# text, and its parent key, a null parent matching an issue with none.
 function Test-EvalFiledIssues([string]$HostDir, $Filed, [string]$SeedFile) {
     $name = 'filed-issues'
     $file = Join-Path $HostDir 'issues.json'
@@ -331,6 +333,7 @@ function Test-EvalFiledIssues([string]$HostDir, $Filed, [string]$SeedFile) {
             $parent = "$($issue.parent)"
             "$($issue.title)".Contains("$($entry.TitleContains)") -and
             @(@($entry.BodyContains) | Where-Object { -not "$($issue.body)".Contains("$_") }).Count -eq 0 -and
+            @(@($entry.BodyExcludes) | Where-Object { $_ -and "$($issue.body)".Contains("$_") }).Count -eq 0 -and
             $(if ($null -eq $entry.Parent) { $parent -eq '' } else { $parent -eq "$($entry.Parent)" })
         } | Select-Object -First 1
         if (-not $match) { $unmatched += "'$($entry.TitleContains)'" }
