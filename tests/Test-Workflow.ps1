@@ -3497,6 +3497,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'run-issues') ('or the worktree holds 
 Check 'workflow: `run-issues` hands commits an open pull request lacks to `ship-plan`, and ends a round''s reviews once `next` is `ship-plan` or starts with `wait`' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'finish-plan') ('as `(pid <N> start <M>)`', 'only when the `Tgid:` line of `/proc/<N>/status` holds `<N>`', 'the ID was reused, so the session no longer runs'))
 Check 'workflow: `finish-plan` takes a worktree lock''s process ID that names a thread, or a process started at another time than the lock names, as reused' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('A suite that lists, builds or renders files reads each file its listing, build or render takes in', 'one that lists every tracked file, as `git ls-files` with no path does, reads every file', 'When you can''t tell what a listing, build or render takes in, run the suite'))
+Check 'workflow: `review-plan-diff` counts as read by a suite the files its listing, build or render takes in' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $doneWhenExecutors 'and keep its number and its whole title as they are, never shortened')
 Check 'workflow: every executor keeps a done step''s title whole' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('the changelog step''s Done-when also packs each package whose public API or suppression file the plan changes', 'the plan adds the scan''s own exception for that value in that step', 'so the script answers it with exit 3 by design'))
