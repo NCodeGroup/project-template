@@ -72,7 +72,7 @@ test('a commit only another branch holds is refused, and no worktree is added', 
 
 test('a ref that is no commit id is refused before git reads it', () => {
   withRepository(({ newest, into, check }) => {
-    for (const ref of ['main', 'v1.0.0', newest.slice(0, 6), `${newest}0`, newest.toUpperCase().replace(/^/, 'A').slice(0, 40), `${newest.slice(0, 7)}\n`, '--all']) {
+    for (const ref of ['main', 'v1.0.0', newest.slice(0, 6), `${newest}0`, newest.toUpperCase(), `${newest.slice(0, 7)}\n`, '--all']) {
       const run = check([`--ref=${ref}`, '--into', into]);
       assert.equal(run.status, 2, `${JSON.stringify(ref)}: ${run.stderr}`);
       assert.equal(existsSync(into), false);

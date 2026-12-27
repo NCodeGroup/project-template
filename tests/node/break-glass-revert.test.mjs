@@ -318,9 +318,17 @@ test('an issue whose type is refused is filed without one, and one that can\'t b
 
 test('a wrong argument exits 2 and calls nothing', async () => {
   await scenario(revertMerge, null, async ({ state, go }) => {
-    for (const args of [['--repo', 'shop'], ['--repo', 'Acme/shop', '--pull-request', '0', '--reason', 'x'], ['--repo', 'Acme/shop', '--pull-request', '7'],
-      ['--repo', 'Acme/shop', '--pull-request', '7', '--reason', ' '], ['--repo', 'Acme/shop', '--restore', '--reason', 'x'], ['--force']]) {
+    const cases = [
+      [['--repo', 'shop'], /--repo takes <owner>\/<name>\./],
+      [['--repo', 'Acme/shop', '--pull-request', '0', '--reason', 'x'], /--pull-request takes a number\./],
+      [['--repo', 'Acme/shop', '--pull-request', '7'], /--reason says why/],
+      [['--repo', 'Acme/shop', '--pull-request', '7', '--reason', ' '], /--reason says why/],
+      [['--repo', 'Acme/shop', '--restore', '--reason', 'x'], /--restore takes --repo alone\./],
+      [['--force'], /Unknown option '--force'/],
+    ];
+    for (const [args, message] of cases) {
       assert.equal(await go(...args), 2, args.join(' '));
+      assert.match(state.log.at(-1), message);
     }
     assert.deepEqual(state.calls, []);
   });
