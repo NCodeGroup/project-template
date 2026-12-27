@@ -42,6 +42,7 @@
     - Each public repository without a contribution policy, a `SECURITY.md` or the baseline.
 - `tools/Dismiss-ScorecardAlerts.ps1`: Dismiss as won't fix, with the standard comment, the open Scorecard alerts the template accepts: Branch-Protection, CII-Best-Practices and Contributors with one writer, and each Token-Permissions alert for a job-level write ADR-0020 lists; it lists every open alert first and `-WhatIf` shows it ([Set-RepositoryBaseline.ps1](repository-baseline.md))
 - `tools/Get-AdoptionChecklist.ps1`: Audit an adopted repository by `-Path` to its clone: run every row of [docs/adopt.md](../docs/adopt.md#8-checklist)'s Checklist through the clone, `gh` and the baseline and Scorecard scripts' `-WhatIf` runs, and print each as done, not done, unreadable or does not apply, changing nothing
+- `tools/break-glass-revert.mjs`: Merge one urgent, exact revert past the merge gate, for a person alone, and put the ruleset back ([The Break-Glass Revert](repository-baseline.md#the-break-glass-revert))
 - `tools/outside-contributions.mjs`: Report, for each repository whose `contributions` answer is `open`, the outside contributors' pull requests of the last 90 days or `--days <n>`: opened, merged, closed without merging and open, the median time to a maintainer's first response, the authors with two or more merged, and the open good first issues with their age; read-only, through `gh`
 - `tools/command-scorecard.mjs`: Score the shipped commands' runs in the repositories `--repo` names, over the last 90 days or `--days <n>`, by command and template version: each plan pull request's re-planned steps, NCode Review findings, `/address-feedback` rounds and `Autopilot:` stops, and the `feedback` issues filed; read-only, through `gh`, and a failed read stops it
 - `tools/transcript-review.mjs`: Count the interrupts, denied tool calls and correcting messages in the person's own Claude Code transcripts of the last 30 days or `--days <n>`, by shipped command and kind, on their own machine and only when they run it; `--file` offers each kind that came back as a `feedback` issue that holds its command, summary, counts and dates alone, filed only on their yes
@@ -162,6 +163,7 @@
 - `tests/Test-DefaultBranchCheck.ps1`: Test the default-branch check every project gets, `template/.template/check-default-branch.mjs`
 - `tests/Test-CodeQLAlerts.ps1`: Test the check that fails on a CodeQL alert ADR-0077 doesn't accept, `tests/node/codeql-alerts.mjs`
 - `tests/Test-KanbanBoard.ps1`: Test the Kanban board tool, `tools/kanban-board.mjs`
+- `tests/Test-BreakGlassRevert.ps1`: Test the break-glass revert, `tools/break-glass-revert.mjs`
 - `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
 - `tests/Remove-TestWork.ps1`: Delete a passing run's own work folder, or say it couldn't
 - `tests/Invoke-Unsigned.ps1`: Run a test script with Git's signing turned off, whatever the user's Git config says, and leave that config as it was
@@ -218,7 +220,7 @@
   - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ChangelogEntries.ps1`, `tests/Test-Workflow.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
   - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-Evals.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1` and `tests/Test-KanbanBoard.ps1`.
-  - Runs `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-MergeHotspots.ps1`, `tests/Test-DefaultBranchCheck.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
+  - Runs `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-MergeHotspots.ps1`, `tests/Test-DefaultBranchCheck.ps1`, `tests/Test-CodeQLAlerts.ps1`, `tests/Test-BreakGlassRevert.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.

@@ -40,6 +40,7 @@ Suites that share a checks page are grouped on purpose: `tests/Test-ProjectUpdat
 - [`tests/Test-AgentRunner.ps1`](tests/Test-AgentRunner.md)
 - [`tests/Test-BestPracticesCriteria.ps1`](tests/Test-BestPracticesCriteria.md)
 - [`tests/Test-BrandIcon.ps1`](tests/Test-BrandIcon.md)
+- [`tests/Test-BreakGlassRevert.ps1`](tests/Test-BreakGlassRevert.md)
 - [`tests/Test-ChangelogBackfill.ps1`](tests/Test-ChangelogBackfill.md)
 - [`tests/Test-ChangelogEntries.ps1`](tests/Test-ChangelogEntries.md)
 - [`tests/Test-ChangelogHeadings.ps1`](tests/Test-ChangelogHeadings.md)
