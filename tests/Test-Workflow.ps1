@@ -2774,10 +2774,11 @@ $m += @(foreach ($p in $watchFiles) { if ((Read-GeneratedText (Join-Path $repoRo
 $m += @(foreach ($t in 'subscribe_pr_activity', 'up to 300', 'up to 240, so each check lands within a five-minute prompt cache', '`state=failed` means a read failed', 'code-scanning/alerts?ref=refs/pull/<number>/merge', 'secret-scanning/alerts?state=open', 'Dependabot alerts describe the default branch') { if (-not $watchText.Contains($t)) { "workflow\templates\_pr-watch.md: missing $t" } })
 Check 'workflow: the runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order' (-not $m) ($m -join '; ')
 # Between checks the runs wait on the watcher Get-HybridPromptText puts beside the check, and poll in model turns
-# only without it.
+# only without it. A -CheckScript that names no check-default-branch.mjs throws, since no watcher is beside it.
 $m = @(Get-MissingText $watchFiles 'node ".template/watch-pull-requests.mjs" --until <until> <number>@<since>')
 $homeWatch = Get-HybridPromptText -Name 'run-feedback' -Placeholder 'x' -CheckScript '$HOME/.claude/check-default-branch.mjs'
 $m += @(if (-not $homeWatch.Contains('node "$HOME/.claude/watch-pull-requests.mjs" --until <until> <number>@<since>')) { 'Get-HybridPromptText -CheckScript: no watcher beside the check' })
+$m += @(try { $null = Get-HybridPromptText -Name 'run-feedback' -Placeholder 'x' -CheckScript '$HOME/.claude/check.mjs'; 'Get-HybridPromptText -CheckScript: took a check not named check-default-branch.mjs' } catch { if (-not "$_".Contains('names no check-default-branch.mjs')) { "Get-HybridPromptText -CheckScript: $_" } })
 Check 'workflow: the runs wait between checks on the watcher Get-HybridPromptText puts beside the check, and poll in model turns at most 240 seconds apart only without it' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives a session that waits in model turns, up to 240 seconds')

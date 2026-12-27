@@ -579,7 +579,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
   - **For:** Always
 - `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
-  - Between checks they wait on `.template/watch-pull-requests.mjs`, the watcher `Get-HybridPromptText` puts beside the check, and poll in model turns only without it
+  - Between checks they wait on `.template/watch-pull-requests.mjs`, the watcher `Get-HybridPromptText` puts beside the check, and poll in model turns only without it; `Get-HybridPromptText` throws on a `-CheckScript` that names no `check-default-branch.mjs`
   - Each tool's copy of `run-issues`, `run-feedback`, `run-epic` and `ship-plan` runs the watcher in its tool's way, and no generated command sleeps past 240 seconds between model-turn checks
   - **For:** Always
 - `run-issues` and `run-feedback`, under `merge=auto`, judge a `blocker` or `should-fix` finding once more when the bot's review keeps it after a `not changed` reply, then fix it or post one notice with both reasons and leave the pull request to a person, with no recommendation and no further review (ADR-0937)
