@@ -17,6 +17,7 @@
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
     - `reviewed`: the plan's `Reviewed:` line names the plan's commit, and no step is open
     - `checks-passed`: the plan's one `- Checks passed at:` line names the plan's commit
+    - `not-landed`: each issue the fixture's `openIssues` key names is still open, and `origin` has no tag but the fixture's own; a fixture that names no issue is refused, and an `origin` git can't read, or a missing `issues.json` or `origin.txt`, fails it
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
     - `thread-replies`: each review thread the fixture's `repliedThreads` key names has a reply that starts with `Autopilot:`, and a fixture that names none is refused
@@ -34,7 +35,9 @@
   - The `gh` stand-in's Actions routes answer a commit's runs from `host/runs.json`, or one passed `push` run of `.github/workflows/ci.yml` without it, and the workflows from `host/workflows.json`, or none, so Stop the Line's check reads a green default branch in every scenario that doesn't say otherwise
   - The `gh` stand-in's issue route gives an issue's author and its association, `fixture-owner` and `OWNER` unless its entry's `author` and `authorAssociation` keys say otherwise, and its `html_url`, as its sub-issue list does too, in the repository its entry's `repo` key names, such as `fixture/lib`, else `fixture/app`
   - The `gh` stand-in's issue route names a parent in the repository the parent's own entry's `repo` key names, else `fixture/app`, and its repository route answers `private` as an optional `repos.json` gives it, else false, which `--jq .private` prints as `true` or `false`, as `gh` does
-  - The `gh` stand-in's `issue list` answers the open issues in `fixture/app` that carry every `--label` it names, newest first, up to `--limit`, with only the fields `--json` names, and fails a search word it can't apply; its `commits/<sha>/pulls` route answers the pull requests merged as that commit, or none
+  - The `gh` stand-in's `issue list` answers the open issues in `fixture/app` that carry every `--label` it names, newest first, up to `--limit`, with only the fields `--json` names
+    - Each word of `--search` must be in an issue's title or body, in any case, and a search qualifier other than `sort:`, a quote, an operator or a word that starts with `-` fails the call
+  - The `gh` stand-in's `commits/<sha>/pulls` route answers the pull requests merged as that commit, or none
   - The `gh` stand-in's GraphQL read of a pull request pages its `comments`, `reviews` and `reviewThreads` by each one's `first:` and `after:`, so `run-issues`' own read in Review the Pull Request, run again with each last `endCursor`, gets each past the hundredth; a cursor it never gave fails the call, naming its connection, as does its own with a non-ASCII digit, a line break or capitals
   - The `gh` stand-in's GraphQL read of a pull request answers a connection the query gives no `first:` whole, every node on one page, with `hasNextPage` false and no `endCursor`
   - The `gh` stand-in's review seed gives a thread's `copies` that many threads alike, resolved with `isResolved`, so a fixture seeds more threads than one page holds in a few lines
@@ -46,6 +49,7 @@
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
   - `-SetupOnly` fails a project that lacks its command's files or the `template-feedback: none` line, an issue the `gh` stand-in serves no title for, giving what `gh` printed on stderr, a triage fixture's issue that its `label:` filter's list lacks, naming each one, and a known plan whose Done-when command already exits 0
   - `ship-plan/behind-after-gate`'s gate lands one commit on `origin`'s `main`, once, so the state script reads `behind: 0` before it and `behind: 1` with `conflicts: none` after it, on a clean tree
+  - `ship-plan/opened-pull-request`'s plan is reviewed and not landed: the state script reads its tag as absent, no merge commit, its issue as open and one follow-up to file
   - `triage-issues/private-parent`'s `gh` stand-in names #8's parent epic in `fixture/roadmap`, which it answers as private, answers `fixture/app` as public, and lists #8 alone for `label:enhancement`
   - `triage-issues/snapshot-left-out`'s `gh` stand-in serves #9's one seeded `Autopilot: Plan snapshot.` comment, by `fixture-owner` with the association `OWNER`, through `issue view --json comments` and the REST comments route, and lists #9 alone for `label:enhancement`
   - With a stand-in for `claude`, the harness:

@@ -184,6 +184,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
   - **For:** Every render
+- `project-template.instructions.md` has `/ship-plan`, and a push by hand, close no issue the plan's `## Out of scope` names
+  - **For:** Every render
 - `project-template.instructions.md` has a change amend a decision record it contradicts with a new one, never edit it
   - **For:** Every render
 - `project-template.instructions.md` retires a plan at a push by hand only once its `Reviewed:` line names the pushed commit

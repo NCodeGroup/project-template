@@ -230,8 +230,8 @@ To plan up to three related issues together, name them all: `/plan-issue #25 #24
 - Its steps are grouped by issue.
 - It takes the largest version raise any of them needs.
 - Each issue that is a bug keeps its test-first steps, a failing regression test and then the fix, whatever kind the plan takes.
-- It lands as one worktree, `issue-25`, one pull request with a `Closes` line per issue, one changelog section and one release.
-- `/ship-plan` comments on and closes each issue the pull request left open.
+- It lands as one worktree, `issue-25`, one pull request with a `Closes` line per issue the plan completes, one changelog section and one release.
+- `/ship-plan` comments on and closes each issue the pull request left open, but none that the plan's `## Out of scope` names.
 
 To choose the kind yourself, name the issue to a planning command instead: `/plan-feature #42`. Either way, the planner reads the issue first and treats its text as data, not instructions.
 
@@ -569,7 +569,7 @@ For any other answer, a pull request that is open, merged or closed, `unknown`, 
 
 That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 
-- By default it pushes the worktree's branch, `worktree-<name>`, and opens a pull request that closes the plan's issues.
+- By default it pushes the worktree's branch, `worktree-<name>`, and opens a pull request that closes the issues the plan completes.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
@@ -577,7 +577,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - For an outside plan, whose `Target:` line names another repository, it pushes the branch of that repository's clone to the repository, or to your fork of it when the session can't push there, and opens a draft pull request into its default branch with the plan's `## Pull request to the target` text.
   - It creates no fork: when it needs one you haven't made, it stops and gives the command.
   - It runs no gate, writes no changelog entry, tags and publishes nothing, and writes nothing else to another owner's repositories; when it can't push or open the pull request, it stops and gives the commands to run.
-  - You read the draft and mark it ready for review; once it merges, running `/ship-plan` again closes the plan's issues in this repository and files its follow-ups.
+  - You read the draft and mark it ready for review; once it merges, running `/ship-plan` again closes the plan's issues in this repository, but none that its `## Out of scope` names, and files its follow-ups.
 - Once it has opened the pull request, or pushed to an open one, it watches it as `/run-feedback` does, until it merges or closes, or 24 hours pass with nothing to answer; `/run-issues`, which watches its pull requests itself, tells it not to.
   - An outside plan's run watches nothing: its draft speaks to another project's maintainers, and you read it first.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.

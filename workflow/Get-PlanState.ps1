@@ -20,20 +20,26 @@
     the fetch shows origin has it. The script waits for the fetch before it reads origin's refs, and for each other call
     where it uses the answer. landed is yes when HEAD is on the default branch, or when any of the branch's merged pull
     requests has its merge commit there and its head holds HEAD, or has HEAD's tree while HEAD changes a file since it
-    left the default branch, or holds the patch of each of HEAD's own commits under another id, so a new plan's empty
-    commits on top of an earlier request's merge don't count. Before that check, a merged request's head that the clone
-    lacks, such as the merge of the default branch that GitHub's Update branch makes, is fetched from
-    refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head, or
-    one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names
-    that request, or else the newest one. merge is the commit that request merged as, when it merged. When origin has a
-    version tag on that commit other than the plan's Release: version, as when the release raised the version past one
-    another plan took first (the template's ADR-0081), release is the highest such tag, and
-    tag is present. issue is the plan's Issue: line, which names one issue or up to three separated by spaces;
-    issue-states gives each one's state as <reference>=<state>, and issue-state is OPEN while any of them is open,
-    CLOSED when all are closed, and unknown otherwise. refs is the plan's Refs: line, the issues it relates to without
-    resolving them; the script reads no state for them. feedback is the number on the plan's Pull request: line above
-    its first ## heading, written #<number>, in ASCII digits: the pull request whose feedback an /address-feedback run's
-    plan answers, or -. For such a plan, pr names that pull request and its state, read by its number (gh api
+    left the default branch and doesn't hold that merge commit, or holds the patch of each of HEAD's own commits under
+    another id, so a new plan's empty commits on top of an earlier request's merge don't count. Before that check, a
+    merged request's head that the clone lacks, such as the merge of the default branch that GitHub's Update branch
+    makes, is fetched from refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for
+    every such head, or one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold
+    HEAD. pr names that request, or else the newest one that is the plan's own. A merged one whose merge commit HEAD
+    holds isn't: it merged before this work left the default branch, or before a direct push landed it, such as an
+    earlier plan's from a branch of the same name. Nor is a merged one whose head, when this clone has it, neither holds
+    HEAD nor is in HEAD's history. merge is the commit that request merged as, when it merged. When origin has a version
+    tag on that commit other than the plan's Release: version, as when the release raised the version past one another
+    plan took first (the template's ADR-0081), release is the highest such tag, and tag is present. issue is the plan's
+    Issue: line, which names one issue or up to three separated by spaces; issue-states gives each one's state as
+    <reference>=<state>, and issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown
+    otherwise. An issue on the Issue: line that a line of the plan's ## Out of scope section names, bare, with its
+    repository or by its address, is one the plan leaves out or plans only in part, so its work isn't done: issue-states
+    gives it as <reference>=LEFT-OUT, its state isn't read, and it counts for neither issue-state, which is - when the
+    plan leaves out every issue, nor next. refs is the plan's Refs: line, the issues it relates to without resolving
+    them; the script reads no state for them. feedback is the number on the plan's Pull request: line above its first ##
+    heading, written #<number>, in ASCII digits: the pull request whose feedback an /address-feedback run's plan
+    answers, or -. For such a plan, pr names that pull request and its state, read by its number (gh api
     "repos/{owner}/{repo}/pulls/<number>") in place of the branch's own, and conflicts is -. Its next names the stage to
     run, then address-feedback <number> once its steps are done and reviewed, which pushes the fixes to that pull
     request's branch and replies, never ship-plan, wait or finish-plan; once that pull request is merged or closed, next
@@ -402,6 +408,28 @@ function Get-UnfiledFollowUps([string[]]$Lines) {
     $count
 }
 
+# The issues a text names, each as <owner/repo>#<number> in lower case: by address, as <owner/repo>#<number>, or bare,
+# as #<number>, which is an issue of $OwnRepo.
+function Get-NamedIssue([string]$Text, [string]$OwnRepo) {
+    $address = 'https?://[^/\s]+/(?<repo>[^/\s]+/[^/\s]+)/(?:issues|pull)/(?<number>[0-9]+)'
+    $full = '(?<![\w/.-])(?<repo>[\w.-]+/[\w.-]+)#(?<number>[0-9]+)'
+    foreach ($match in [regex]::Matches($Text, "$address|$full|(?<![A-Za-z0-9_])#(?<number>[0-9]+)")) {
+        $repo = if ($match.Groups['repo'].Success) { $match.Groups['repo'].Value } else { $OwnRepo }
+        "$repo#$($match.Groups['number'].Value)".ToLowerInvariant()
+    }
+}
+
+# The references in $Refs, those of a plan's Issue: line, that its ## Out of scope section, up to the next ## heading,
+# names: the plan leaves such an issue out, or plans it only in part, so /ship-plan never closes it.
+function Get-LeftOutIssue([string[]]$Lines, [string[]]$Refs, [string]$OwnRepo) {
+    $inSection = $false
+    $named = @(foreach ($line in $Lines) {
+            if ("$line" -match '^## ') { $inSection = ("$line" -match '^## Out of scope\s*$'); continue }
+            if ($inSection) { Get-NamedIssue "$line" $OwnRepo }
+        })
+    foreach ($ref in $Refs) { if (@(Get-NamedIssue $ref $OwnRepo | Where-Object { $_ -cin $named }).Count) { $ref } }
+}
+
 # The paths PLAN.md's first line that starts with "- Planner files:", above its ## Steps heading, gives in backticks:
 # the files the planner wrote for a step to commit unchanged, with / separators; none without the file or the line.
 function Get-PlannerFile([string]$PlanFile) {
@@ -571,6 +599,24 @@ function Test-SamePatches([string]$Merge, [string]$Head, [string]$Default) {
     $matched
 }
 
+# Whether HEAD holds a commit; no when the clone lacks the commit.
+function Test-HeadHolds([string]$Commit) {
+    & git merge-base --is-ancestor $Commit HEAD 2>$null | Out-Null
+    $LASTEXITCODE -eq 0
+}
+
+# Whether a merged request that didn't land HEAD is still this plan's own, one that merged before the plan's last
+# commits. One whose merge commit HEAD holds isn't: it merged before this work left the default branch, or before a
+# direct push landed it. Otherwise its head and HEAD must share history, one holding the other. A head the clone lacks
+# can't be compared, so that request stays the plan's.
+function Test-OwnMergedRequest([string]$Merge, [string]$Head) {
+    if ($Merge -and (Test-HeadHolds $Merge)) { return $false }
+    & git rev-parse -q --verify "${Head}^{commit}" 2>$null | Out-Null
+    if ($LASTEXITCODE -or (Test-HeadHolds $Head)) { return $true }
+    & git merge-base --is-ancestor HEAD $Head 2>$null | Out-Null
+    $LASTEXITCODE -eq 0
+}
+
 # Whether a merged request landed HEAD: its merge commit is on the default branch, and its head holds HEAD, HEAD's tree
 # or the patches of HEAD's commits.
 function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
@@ -581,10 +627,11 @@ function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
     $prTree = (& git rev-parse -q --verify "${Head}^{tree}" 2>$null | Out-String).Trim()
     $headTreeNow = (& git rev-parse -q --verify 'HEAD^{tree}' 2>$null | Out-String).Trim()
     # HEAD's tree counts only when HEAD changes a file since it left the default branch: a new plan's empty commits on
-    # top of an earlier request's merge have that request's tree too.
+    # top of an earlier request's merge have that request's tree too. Nor does it count when HEAD holds the merge: a
+    # plan that brings an earlier plan's files back ends with that plan's tree.
     $base = (& git merge-base HEAD "origin/$Default" 2>$null | Out-String).Trim()
     $baseTree = if ($base) { (& git rev-parse -q --verify "${base}^{tree}" 2>$null | Out-String).Trim() } else { '' }
-    $sameTree = $prTree -and $headTreeNow -and $prTree -eq $headTreeNow -and $headTreeNow -ne $baseTree
+    $sameTree = $prTree -and $headTreeNow -and $prTree -eq $headTreeNow -and $headTreeNow -ne $baseTree -and -not (Test-HeadHolds $Merge)
     $mergeOnDefault -and ($headInPr -or $sameTree -or (Test-SamePatches $Merge $Head $Default))
 }
 
@@ -981,7 +1028,9 @@ try {
         if ($LASTEXITCODE -eq 0) { $releaseCall = Start-Concurrent $folder 'gh' $releaseArgs }
     }
     $issueRefs = @($issue -split '[\s,]+' | Where-Object { $_ -and $_ -ne '-' })
-    $issueCalls = @(foreach ($ref in $issueRefs) { Start-Concurrent $folder 'Get-IssueState' @($ref, $hostName) -Functions 'Get-IssueState' })
+    $ownRepo = if ($originUrl -match 'github\.com[:/\\]([^/\\]+)[/\\]([^/\\]+?)(?:\.git)?[/\\]?\z') { "$($Matches[1])/$($Matches[2])" } else { '' }
+    $leftOut = if ($issueRefs.Count) { @(Get-LeftOutIssue $lines $issueRefs $ownRepo) } else { @() }
+    $issueCalls = @(foreach ($ref in $issueRefs) { if ($ref -cin $leftOut) { $null } else { Start-Concurrent $folder 'Get-IssueState' @($ref, $hostName) -Functions 'Get-IssueState' } })
     # The pull requests merged into the default branch most recently, whose Release: lines name the versions it is
     # releasing: one page of 20, sorted by when GitHub last updated each, as merging one does.
     $mergedRequestsCall = $null
@@ -1073,9 +1122,14 @@ try {
                         # A push branch carries other plans' pull requests too: count only those that hold this plan's
                         # commits.
                         # A request closed without merging counts only when it holds this plan's commits, so one an
-                        # earlier plan left on a branch of the same name names no pull request.
-                        $own = if ($feedback -eq '-' -and $prBranch -ne $branch) { @($requests | Where-Object { Test-PlanCommit $_.Head $default }) }
-                        elseif ($feedback -eq '-') { @($requests | Where-Object { $_.State -ne 'CLOSED' -or (Test-PlanCommit $_.Head $default) }) }
+                        # earlier plan left on a branch of the same name names no pull request. Nor does a merged one
+                        # an earlier plan left there.
+                        $own = if ($feedback -eq '-') {
+                            @($requests | Where-Object {
+                                    ($_.State -ne 'MERGED' -or (Test-OwnMergedRequest $_.Merge $_.Head)) -and
+                                    (($prBranch -eq $branch -and $_.State -ne 'CLOSED') -or (Test-PlanCommit $_.Head $default))
+                                })
+                        }
                         else { $requests }
                         if ($own.Count) { $chosen = $own[0] }
                     }
@@ -1233,11 +1287,12 @@ try {
     $issueState = '-'; $issueStates = '-'; $ownIssueOpen = $false
     if ($issue -ne '-') {
         $refs = $issueRefs
-        $states = @(foreach ($call in $issueCalls) { (Receive-Concurrent $call).Value })
+        $states = @(foreach ($call in $issueCalls) { if ($call) { (Receive-Concurrent $call).Value } else { 'LEFT-OUT' } })
+        $planned = @($states | Where-Object { $_ -ne 'LEFT-OUT' })
         $issueStates = @(for ($i = 0; $i -lt $refs.Count; $i++) { "$($refs[$i])=$($states[$i])" }) -join ' '
         # An outside plan's pull request closes the target's issues; ship-plan closes only this repository's.
         $ownIssueOpen = @(for ($i = 0; $i -lt $refs.Count; $i++) { if ($refs[$i] -cmatch '^#[0-9]+\z' -and $states[$i] -eq 'OPEN') { $refs[$i] } }).Count -gt 0
-        $issueState = if ($states -contains 'OPEN') { 'OPEN' } elseif (@($states | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
+        $issueState = if (-not $planned.Count) { '-' } elseif ($planned -contains 'OPEN') { 'OPEN' } elseif (@($planned | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
     }
 
     # A file the planner wrote for a step to commit, which the plan names on its Planner files line, is no uncommitted

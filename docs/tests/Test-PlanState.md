@@ -47,7 +47,10 @@
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
     - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD`, its tree or the patch of each of its own commits, white space included, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
     - It names no pull request that was closed without merging and whose head commit the branch never held, such as one an earlier plan left on a branch of the same name, and still names a closed one whose head the branch holds
+    - It names no pull request an earlier plan merged from a branch of the same name, by squash or merge commit, before or after a direct push, so neither its merge commit nor its version tag is printed as the plan's, and doesn't read a plan that brings that plan's files back as landed
+    - It names the plan's own pull request that merged before the plan's last commit until the branch holds that merge, and none whose head shares none of the plan's commits
     - It reads every issue on a one-issue and a group plan's `Issue:` line through the stand-in, with `issue-state` open while any is open, and the `Refs:` line apart from them, whose open issues keep no plan open
+    - It prints an issue on the `Issue:` line that a line under `## Out of scope` names, bare, with its repository or by its address, as `LEFT-OUT`, reads no state for it and counts it for neither `issue-state` nor `next`, and doesn't take another issue's number, another repository's issue or a line of another section for it
     - It reads GitHub pull requests, issues and releases through `gh api` with a `gh` that refuses GitHub's GraphQL API, as a Claude Code cloud session's does
   - Next command:
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`

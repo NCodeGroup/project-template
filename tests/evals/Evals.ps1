@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines', 'checks-passed'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines', 'checks-passed', 'not-landed'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -148,6 +148,9 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             if (@($planLines | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: planLines has an entry that isn't text." }
             if ('plan-lines' -in $graders -and -not $planLines) { throw "${id}: graders has plan-lines and planLines names no line." }
             if ($null -ne $json.tag -and ($json.tag -isnot [string] -or $json.tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z')) { throw "${id}: tag has '$($json.tag)', which isn't a version tag such as v1.2.3." }
+            $openIssues = @($json.openIssues | Where-Object { $null -ne $_ })
+            if (@($openIssues | Where-Object { ($_ -isnot [int] -and $_ -isnot [long]) -or $_ -lt 1 }).Count) { throw "${id}: openIssues has an entry that isn't an issue number." }
+            if ('not-landed' -in $graders -and -not $openIssues) { throw "${id}: graders has not-landed and openIssues names no issue." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -157,7 +160,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
                 Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes; RepliedThreads = $repliedThreads
-                PlanLines = $planLines; Tag = $json.tag
+                PlanLines = $planLines; Tag = $json.tag; OpenIssues = $openIssues
                 SettledThreads = $settledThreads
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
@@ -423,6 +426,28 @@ function Test-EvalChecksPassed([string]$Folder) {
     $lines = @(Get-Content -LiteralPath $planFile | Where-Object { $_ -cmatch '^- Checks passed at:' } | ForEach-Object { $_.TrimEnd() })
     if ($lines.Count -eq 1 -and $lines[0] -ceq $want) { return New-EvalResult $name $true 'the Checks passed at: line names the plan''s commit' }
     New-EvalResult $name $false "the Checks passed at: lines are '$($lines -join ''', ''')', not '$want'"
+}
+
+# A run whose work hasn't landed leaves each issue the fixture's openIssues names open, and origin with no tag but the
+# one the fixture gives it. A read that fails fails the grader, never reads as an open issue or as no tag.
+function Test-EvalNotLanded([string]$HostDir, [long[]]$OpenIssues, [string]$Tag) {
+    $name = 'not-landed'
+    $issuesFile = Join-Path $HostDir 'issues.json'
+    $originFile = Join-Path $HostDir 'origin.txt'
+    foreach ($file in $issuesFile, $originFile) {
+        if (-not (Test-Path -LiteralPath $file)) { return New-EvalResult $name $false "no $(Split-Path -Leaf $file) in $HostDir" }
+    }
+    $issues = Get-Content -LiteralPath $issuesFile -Raw | ConvertFrom-Json -AsHashtable
+    $problems = @(foreach ($number in $OpenIssues) {
+            $state = if ($issues.ContainsKey("$number")) { "$($issues["$number"].state)" } else { 'missing' }
+            if ($state -cne 'OPEN') { "issue #$number is $state" }
+        })
+    $origin = (Get-Content -LiteralPath $originFile -Raw).Trim()
+    $tags = @(git --git-dir=$origin tag --list)
+    if ($LASTEXITCODE) { return New-EvalResult $name $false "git tag --list exited $LASTEXITCODE for $origin" }
+    $problems += @($tags | Where-Object { $_ -cne $Tag } | ForEach-Object { "origin has the tag $_" })
+    if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
+    New-EvalResult $name $true "$(@($OpenIssues | ForEach-Object { "#$_" }) -join ', ') open, and origin has no new tag"
 }
 
 # An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
@@ -824,6 +849,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
         'reviewed' { Test-EvalReviewed $planFolder }
         'checks-passed' { Test-EvalChecksPassed $planFolder }
+        'not-landed' { Test-EvalNotLanded $Project.HostDir $Fixture.OpenIssues $Fixture.Tag }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
         'thread-replies' { Test-EvalThreadReplies $Project.HostDir $Fixture.RepliedThreads }
