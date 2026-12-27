@@ -724,15 +724,15 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request
   - **For:** Always
-- `ship-plan` watches the release workflow, and one that follows it, on the pushed commit after a direct push
-  - **For:** Always
-- `ship-plan` writes a version's notes with `Publish-Release.ps1 -Notes` where the project keeps entry files
-  - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
 - `ship-plan` waits for a release workflow run still going on the merge commit before it tags or publishes, and says whether the release came from the workflow or from itself
   - **For:** Always
 - `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
+  - **For:** Always
+- `ship-plan` watches the release workflow, and one that follows it, on the pushed commit after a direct push
+  - **For:** Always
+- `ship-plan` writes a version's notes with `Publish-Release.ps1 -Notes` where the project keeps entry files
   - **For:** Always
 - `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
   - **For:** Always
