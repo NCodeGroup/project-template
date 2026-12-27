@@ -39,7 +39,8 @@
                       after the template's binary rules and overrode them.
       Project-owned   Written once, never touched again (copier.yml's _skip_if_exists). When the template changed
                       one since the project's version, the script shows the template's change, rendered with
-                      the project's answers, leaving out what the project's file already has.
+                      the project's answers, leaving out what the project's file already has, and marking a
+                      change whose lines the file holds in another order or place.
                       The render takes pre_release from AGENTS.md's Landing section, untracked only
                       when its last - pre-release: line says untracked, else tracked, and release_policy from
                       its release line.
