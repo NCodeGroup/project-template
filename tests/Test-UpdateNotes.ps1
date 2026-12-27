@@ -728,6 +728,29 @@ $codeqlWorkflow = & {
         'CRLF'              = @{ Files = @{ 'crlf.yml' = "on: pull_request`r`njobs:`r`n  analyze:`r`n    steps:`r`n      - uses: github/codeql-action/analyze@v4`r`n"; 'crlf-comment.yml' = "on:`r`n  pull_request:`r`njobs:`r`n  analyze:`r`n    steps:`r`n      # - uses: github/codeql-action/analyze@v4`r`n" }; Want = '.github/workflows/crlf.yml' }
         'no workflows'      = @{ Files = $null; Want = '' }
     }
+    # An analyze step counts only when it uploads its results (ADR-0951): the lines below the step's uses: line.
+    $uploadCases = [ordered]@{
+        'upload never'                 = @{ With = "        with:`n          category: /language:actions`n          upload: never`n"; Counts = $false }
+        'upload false'                 = @{ With = "        with:`n          upload: false`n"; Counts = $false }
+        'upload failure-only'          = @{ With = "        with:`n          upload: failure-only`n"; Counts = $false }
+        'a quoted never and a comment' = @{ With = "        with:`n          upload: 'never' # the job reads the file`n"; Counts = $false }
+        'never in braces'              = @{ With = "        with: { category: x, upload: `"never`" }`n"; Counts = $false }
+        'upload always'                = @{ With = "        with:`n          upload: always`n"; Counts = $true }
+        'an expression'                = @{ With = "        with:`n          upload: `${{ inputs.upload }}`n"; Counts = $true }
+        'no upload line'               = @{ With = "        with:`n          category: /language:actions`n"; Counts = $true }
+        'upload never in a comment'    = @{ With = "        with:`n          # upload: never`n          output: results`n"; Counts = $true }
+        'never as an env value'        = @{ With = "        env:`n          upload: never`n"; Counts = $true }
+        'a later step that never uploads'      = @{ With = "      - uses: actions/upload-artifact@v7`n        with:`n          upload: never`n"; Counts = $true }
+        'two analyze steps, one that uploads'  = @{ With = "        with:`n          upload: never`n      - uses: github/codeql-action/analyze@v4`n        with:`n          output: results`n"; Counts = $true }
+        'two analyze steps, none that uploads' = @{ With = "        with:`n          upload: never`n      - uses: github/codeql-action/analyze@v4`n        with:`n          upload: false`n"; Counts = $false }
+    }
+    foreach ($name in $uploadCases.Keys) {
+        $want = if ($uploadCases[$name].Counts) { '.github/workflows/own.yml' } else { '' }
+        $codeqlWorkflowCases[$name] = @{ Files = @{ 'own.yml' = $analyze + $uploadCases[$name].With }; Want = $want }
+        $codeqlWorkflowCases["$name, CRLF"] = @{ Files = @{ 'own.yml' = ($analyze + $uploadCases[$name].With).Replace("`n", "`r`n") }; Want = $want }
+    }
+    # with: may stand above uses: in the same step.
+    $codeqlWorkflowCases['upload never above uses'] = @{ Files = @{ 'own.yml' = $analyze.Replace('- uses:', "- name: Analyze`n        with:`n          upload: never`n        uses:") }; Want = '' }
     foreach ($name in $codeqlWorkflowCases.Keys) {
         $case = $codeqlWorkflowCases[$name]
         $folder = Join-Path $Work "codeql-workflow-$($name -replace '\W+', '-')"
