@@ -1264,8 +1264,14 @@ $partGuardFaults = @(
     $partNote = Get-HybridPartNote $partSplit.Parts
     if (-not $partNote.EndsWith("`n`n- ``references/second.md``: when b`n- ``references/first.md``: when a")) { "the note's list: $partNote" }
     if ($partSplit.Body -cne "The text of this section is in ``references/second.md``: read that part when b.`nmid`nThe text of this section is in ``references/first.md``: read that part when a.") { "the split body: $($partSplit.Body)" }
+    foreach ($partFolder in @(@('.claude/command-parts/x/', ' of the checkout this file came from'), @('~/.claude/command-parts/x/', ''), @('references/', ' beside this file'))) {
+        $folderSplit = Split-HybridPart "{{PART:only|when c}}`nc`n{{/PART}}" $partFolder[0]
+        if ($folderSplit.Body -cne "The text of this section is in ``$($partFolder[0])only.md``: read that part when c.") { "the body for $($partFolder[0]): $($folderSplit.Body)" }
+        $folderNote = Get-HybridPartNote $folderSplit.Parts $partFolder[0]
+        if (-not $folderNote.Contains("from the ``$($partFolder[0])`` folder$($partFolder[1]), when") -or -not $folderNote.EndsWith("`n`n- ``$($partFolder[0])only.md``: when c")) { "the note for $($partFolder[0]): $folderNote" }
+    }
 )
-Check 'workflow: the part parser stops on each malformed part token with its own message, reads a token line in a fenced code block as a token, passes a valid part and lists two parts in the order they stand (ADR-0906)' (-not $partGuardFaults) ($partGuardFaults -join '; ')
+Check 'workflow: the part parser stops on each malformed part token with its own message, reads a token line in a fenced code block as a token, passes a valid part, lists two parts in the order they stand and names the folder it is given, a skill''s references/ or a Claude Code command''s in .claude/command-parts/ (ADR-0906, ADR-0953)' (-not $partGuardFaults) ($partGuardFaults -join '; ')
 # A part in a prompt that a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a
 # {{PROMPT:name|...}} include of a prompt keeps the part's text in place, as an agent does (the template's ADR-0906).
 $partIncludeRoot = Join-Path $Work 'part-includes'
@@ -1333,6 +1339,30 @@ $joinFaults = @(
     if ((Join-HybridPart $joinSkill) -cne [IO.File]::ReadAllText((Join-Path $joinSkill 'SKILL.md'))) { 'a skill with no references folder isn''t given as it is' }
 )
 Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops, each with its own message, on an entry without the note, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn''t name and a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
+# Join-HybridPart joins a split Claude Code command from its file too, at repository and at user scope, gives a command
+# with no parts folder as it is, and stops on a command whose list names a part of another folder (the template's
+# ADR-0953).
+$commandRoot = Join-Path $Work 'join-command'
+$commandFile = Join-Path $commandRoot 'commands/join-fixture.md'
+$commandParts = Join-Path $commandRoot 'command-parts/join-fixture'
+New-Item -ItemType Directory -Force (Split-Path -Parent $commandFile), $commandParts | Out-Null
+$commandFaults = @(
+    foreach ($prefix in '.claude/command-parts/join-fixture/', '~/.claude/command-parts/join-fixture/') {
+        $commandSplit = Split-HybridPart $joinBody $prefix
+        [IO.File]::WriteAllText($commandFile, ($joinHead + (Get-HybridPartNote $commandSplit.Parts $prefix) + "`n`n" + $commandSplit.Body).TrimEnd() + "`n")
+        foreach ($name in $commandSplit.Parts.Keys) { [IO.File]::WriteAllText((Join-Path $commandParts "$name.md"), $commandSplit.Parts[$name].Text.TrimEnd() + "`n") }
+        $joined = try { Join-HybridPart $commandFile } catch { $_.Exception.Message }
+        if ($joined -cne ($joinHead + (Expand-HybridPart $joinBody)).TrimEnd() + "`n") { "the joined text of ${prefix}: $joined" }
+    }
+    $commandText = [IO.File]::ReadAllText($commandFile)
+    [IO.File]::WriteAllText($commandFile, $commandText.Replace('- `~/.claude/', '- `.claude/'))
+    $joinMessage = try { Join-HybridPart $commandFile | Out-Null; '(no error)' } catch { $_.Exception.Message }
+    if (-not $joinMessage.Contains('lists no part')) { "a list that names another folder: $joinMessage" }
+    Remove-Item -LiteralPath $commandParts -Recurse
+    [IO.File]::WriteAllText($commandFile, "Whole.`n")
+    if ((Join-HybridPart $commandFile) -cne "Whole.`n") { 'a command with no parts folder isn''t given as it is' }
+)
+Check 'workflow: Join-HybridPart gives the text a split Claude Code command held before its split, at repository and at user scope, gives a command with no parts folder as it is, and stops on a list that names another folder (ADR-0953)' (-not $commandFaults) ($commandFaults -join '; ')
 $kindTable = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_issue-kinds.md')).Body
 $kindFaults = @(foreach ($tree in 'template\', '') { Get-KindPartFault $kindTable (Join-Path $repoRoot "$tree.github\skills\plan-issue") "$tree.github\skills\plan-issue" })
 Check 'workflow: plan-issue''s Copilot skill keeps each kind''s instructions in parts its entry names for every plan of that kind, which hold the kind''s heading and body (ADR-0906)' (-not $kindFaults) ($kindFaults -join '; ')
