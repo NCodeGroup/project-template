@@ -19,6 +19,9 @@ Each kind of pin has one thing that keeps it current:
   - **Kept current by:** [`.template\Update-Project.ps1`](update-project.md), run in the project
     - `copier check-update`, run there too, tells whether a newer tag exists.
     - On GitHub, the weekly `template-update` workflow opens an issue when one does ([The Update Notice](update-project.md#the-update-notice)).
+    - Under `merge: auto`, an update that brings a new required check, such as `Code review pin`, can land by itself.
+      - The landing stage runs the default branch's `.template/Test-MergeGate.ps1`, so the update's own pull request is judged by the gate as it was before the update.
+      - Once it merges, that script reports the check as missing, and no run lands another pull request, until `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` requires it: run it right after the update merges.
 - **What:** A repository or user profile with only the workflow installed (`workflow\Install-HybridWorkflow.ps1 -Repo` or `-User`)
   - **Kept current by:** By hand: re-run the installer from a clone at the newest tag
     - The version it has is in `.template-version`, at the repository root, or in `~\.claude\` and `~\.copilot\` for the profile.
