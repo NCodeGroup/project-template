@@ -51,6 +51,8 @@
                 ", ", when the library has no publish.yml, and is blank beside a publish.yml, without such a workflow or
                 without .github/workflows.
       codeql-workflow Get-CodeQLWorkflow names the workflows other than codeql.yml that run on pull_request and use github/codeql-action/analyze@ on a line that isn't a comment, with LF or CRLF line endings, and nothing for codeql.yml alone, a comment, upload-sarif, a workflow that runs only on push or a schedule, one on pull_request_target or no .github/workflows; tools\adopt\Adoption.psm1's copy names the same.
+                Neither names one whose analyze steps all upload nothing, and Test-CodeQLUpload, which reads that, is
+                the same in the four scripts that hold it.
       devcontainer Get-DevContainerLeftOut names the project's dev container configurations, .devcontainer.json and
                 each devcontainer.json in .devcontainer/ or a folder of it, and, beside one, the template's two dev container
                 files the project lacks and didn't delete; nothing without a configuration, beside the template's two files or
