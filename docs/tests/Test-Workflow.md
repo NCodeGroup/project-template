@@ -728,6 +728,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
+- `ship-plan` files a follow-up without a blocker that has closed, and keeps one whose state it can't read
+  - **For:** Always
 - `ship-plan` files an outside plan's follow-ups before it closes issues, and names the merged pull request and the issue state it read again
   - **For:** Always
 - `ship-plan` files the follow-ups only once the plan has landed, so the line that ends each one's body names where it landed
