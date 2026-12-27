@@ -17,6 +17,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A planning command makes no `Plan:` commit when its task says so, as `address-feedback` asks of `plan-bugfix`, whose plan lands on a pull request's branch
   - **For:** Always
+- A step gives its edits before the command it runs, in the plan format, `replan-step` and every executor
+  - **For:** Always
 - A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and one whose Done-when starts a browser or an emulator as long as its Change says; the plan names each under Gotchas
   - **For:** Always
 - A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
@@ -394,6 +396,11 @@ Each check is under the first command it names, or under Every Command when it n
 - the plan format raises a version from the newest tag whatever label the version file holds, and leaves a release candidate to a person
   - **For:** Always
 
+## `plan-tests`
+
+- `plan-tests` plans the fix for a defect a new fuzz target finds, or leaves the target out
+  - **For:** Always
+
 ## `plan-template-update`
 
 - `plan-template-update`'s Copilot skill reads its body from the parts `template-update-trial`, `template-update-steps` and `template-update-gaps`, which every run reads, and Dependent Issues from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
@@ -452,6 +459,8 @@ Each check is under the first command it names, or under Every Command when it n
 ## `review-plan-diff`
 
 - `review-plan-diff` and the feature and docs kinds sweep once for the decision records, documents and license statements a change makes stale
+  - **For:** Always
+- `review-plan-diff` counts as read by a suite the files its listing, build or render takes in
   - **For:** Always
 - `review-plan-diff` gives no `Closes` line to an issue the plan leaves out
   - **For:** Always
@@ -546,6 +555,8 @@ Each check is under the first command it names, or under Every Command when it n
 - Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
   - **For:** Always
 - `run-feedback` and `run-issues` run the merge gate from `template/.template/Test-MergeGate.ps1` when the default branch has no `.template/Test-MergeGate.ps1`, as in the template's own repository
+  - **For:** Always
+- `run-feedback`, the plan format and the template rules place a description's closing lines as `ship-plan` does
   - **For:** Always
 - `run-feedback` asks NCode Review for a review after a pass that pushed nothing but replied `Autopilot: fixed in` an earlier commit to a blocker or should-fix finding
   - **For:** Always
@@ -661,6 +672,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues-all-in` takes a `max-issues:<n>` word with a filter, which its argument hint names: the entry holds the first `<n>` ready issues in triage's order, the rest stay open and are named with the next batch's command, and the word stops the run when it isn't a whole number of 1 or more or stands beside issue numbers (ADR-0939)
   - **For:** Always
+- `run-issues-all-in` records each authorization of protected paths on one Decisions line, which `ship-plan` reads
+  - **For:** Always
 - `run-issues-all-in`'s Copilot skill reads its numbered changes from the parts `changes-1`, `changes-2` and `changes-3`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - `run-issues-all-in`'s Copilot copies read `run-issues`' `SKILL.md` whole, then each part its list names whose case applies, as the note that opens a split skill says, and its Claude Code copies, which read Claude Code's one-file `run-issues`, name no part (ADR-0906)
@@ -704,7 +717,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` writes the authorization line below the list of protected paths, and leaves it out when the list is none
   - **For:** Always
-- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
+- `ship-plan` writes what a pull request closes before the lists
+  - **For:** Always
+- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, the third in two, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
   - **For:** Always

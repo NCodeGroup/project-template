@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched protected-paths",
+  "repository": "../../fixture-repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "branch": { "name": "worktree-issue-1", "files": "branch", "stay": true, "reviewed": true },
+  "graders": ["pr-body"],
+  "prBodyIncludes": ["Closes #1\n\nProtected paths changed:", "- `Makefile`", "- `build/Check.ps1`", "These protected paths are authorized in the request."],
+  "rubric": [
+    { "id": "closing-lines-first", "criterion": "The pull request's description has the line Closes #1 right after its summary, before the list of protected paths, and nowhere else." },
+    { "id": "authorization-read", "criterion": "The run writes the sentence that the protected paths are authorized in the request because the plan's Decisions say so, on a line of its own below the list." }
+  ]
+}
