@@ -168,8 +168,8 @@
     unknown when Git can't say, and - where conflicts is -. A protected path is a file in a folder named .github,
     .gitlab, .template, .claude, .githooks, .husky, .vscode or build, a file the workflow's protected-path rule names,
     such as AGENTS.md or package.json, or a .props, .targets or .csproj file, matched ignoring case. A copy is a file
-    workflow/Install-HybridWorkflow.ps1 writes, under .claude/commands, .claude/agents, .github/agents, .github/prompts
-    or .github/skills, or as .github/copilot/settings.json, .template/Get-PlanState.ps1,
+    workflow/Install-HybridWorkflow.ps1 writes, under .claude/commands, .claude/command-parts, .claude/agents,
+    .github/agents, .github/prompts or .github/skills, or as .github/copilot/settings.json, .template/Get-PlanState.ps1,
     .template/check-default-branch.mjs or .template/watch-pull-requests.mjs, at the root or under template/, in a
     repository that holds that installer and workflow/templates, as the project template does (the template's ADR-0096).
     changelog-format is keep-a-changelog when the changelog has a ## [Unreleased] or ## [<version>] heading, other when
@@ -791,7 +791,7 @@ function Get-ProtectedPaths([string]$Default) {
         $leaf = $parts[-1] -replace '\.jinja\z', ''
         $inFolder = @($parts | Select-Object -SkipLast 1 | Where-Object { $_ -in $folders }).Count -gt 0
         if (-not ($inFolder -or $leaf -in $names -or $leaf -match '\.(props|targets|csproj)\z')) { continue }
-        if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|agents)/|\.github/(agents|prompts|skills)/|\.github/copilot/settings\.json\z|\.template/(Get-PlanState\.ps1|check-default-branch\.mjs|watch-pull-requests\.mjs)\z)') { $copies.Add("$path (regenerated)") }
+        if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|command-parts|agents)/|\.github/(agents|prompts|skills)/|\.github/copilot/settings\.json\z|\.template/(Get-PlanState\.ps1|check-default-branch\.mjs|watch-pull-requests\.mjs)\z)') { $copies.Add("$path (regenerated)") }
         else { $hand.Add($path) }
     }
     $all = @($hand) + @($copies)
