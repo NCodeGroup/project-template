@@ -105,6 +105,12 @@ function Get-NewWorktreeFault([string]$Skill, [string]$Label) {
     if (-not (Test-Path -LiteralPath (Join-Path $Skill 'references\new-worktree.md'))) { "${Label}: its new-worktree part has no file" }
     if (-not [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md')).Contains('- `references/new-worktree.md`: when you set up the worktree')) { "${Label}: its list doesn't name the new-worktree part" }
 }
+# The case each part a split skill's or command's entry lists has, by the part's name.
+function Get-PartCase([string]$Entry) {
+    $cases = @{}
+    foreach ($item in [regex]::Matches([IO.File]::ReadAllText($Entry), '(?m)^- `(?:references|\.claude/command-parts/[a-z0-9-]+)/([a-z0-9-]+)\.md`: (.+)$')) { $cases[$item.Groups[1].Value] = $item.Groups[2].Value }
+    $cases
+}
 # A command's generated copies under template/, for Claude Code, VS Code and the Copilot CLI.
 function Get-CommandCopies([string]$Command) { "template\.claude\commands\$Command.md", "template\.github\prompts\$Command.prompt.md", "template\.github\skills\$Command\SKILL.md" }
 
@@ -640,11 +646,11 @@ $m += @(foreach ($section in 'Start', 'Run Each Issue', 'Fix Follow-ups in the P
     })
 Check 'workflow: run-issues-all-in reaches Claude Code from run-issues-all-in.md, and Copilot Chat and Copilot CLI from run-issues-all-in-copilot.md; each follows run-issues'' installed file in one pull request, with no question, no caps and protected paths authorized, keeps its guards, and ends at the merge recommendation' (-not $m) ($m -join '; ')
 # run-issues-all-in's Copilot copies have the session read run-issues' SKILL.md whole and then each part its list names
-# whose case applies, as the note that opens a split skill says, while its Claude Code copies read the one command file
-# Claude Code's run-issues is; run-issues' Copilot skill opens with that note and a list of its parts (the template's ADR-0906).
+# whose case applies, as the note that opens a split skill says, and its Claude Code copies say the same of the command
+# file; run-issues' Copilot skill opens with that note and a list of its parts (the template's ADR-0906 and ADR-0953).
 $allInPartsText = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this run with the changes below; the prompt file is one file, read whole.'
 $m = @(Get-MissingText $copilotAllInFiles $allInPartsText)
-$m += @(foreach ($p in $allInFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('it is in parts')) { "${p}: names parts, which Claude Code's run-issues command doesn't have" } })
+$m += @(Get-MissingText $allInFiles 'When that file opens with a list of parts, read it whole first, then each part its list names whose case applies, whole, from the folder its note names, as its note says, judging each case by this run with the changes below; a file with no such list is one file, read whole.')
 $m += @(foreach ($tree in 'template\', '') {
         $skill = Join-Path $repoRoot "$tree.github\skills\run-issues"
         $entry = [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md'))
@@ -695,7 +701,7 @@ $stageParts = 'When that file is a `SKILL.md` with a `references/` folder beside
 $handoffParts = [ordered]@{
     'run-issues' = $stageParts
     'address-feedback' = $stageParts
-    'ship-plan' = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this run; each other file is one file, read whole.'
+    'ship-plan' = 'When that file opens with a list of parts, read it whole first, then each part its list names whose case applies, whole, from the folder its note names, as its note says, judging each case by this run; a file with no such list is one file, read whole.'
     'run-feedback' = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this pass with the changes under Each Pass; the prompt file is one file, read whole.'
     'run-epic' = 'When that file is a `SKILL.md` with a `references/` folder beside it, it is in parts: it is read whole first, then each part its list names whose case applies, whole, from that folder, as its note says, judging each case by the action with its request and changes, and a subagent you hand the action to is told the same; the prompt file is one file, read whole.'
 }
@@ -703,6 +709,54 @@ $m = @(foreach ($name in $handoffParts.Keys) {
         foreach ($p in "template\.github\skills\$name\SKILL.md", "template\.github\prompts\$name.prompt.md", ".github\skills\$name\SKILL.md", ".github\prompts\$name.prompt.md") { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($handoffParts[$name])) { "${p}: doesn't say to read a split SKILL.md's parts" } }
     })
 Check 'workflow: each Copilot coordinator that follows another command''s installed file, or hands it to a stage, says to read a split SKILL.md whole and then each part whose case applies (ADR-0906)' (-not $m) ($m -join '; ')
+# Each Claude Code command that reads another command's installed file, or hands it to a stage, says the same of that
+# command's list of parts, replan-step finds the plan format in plan-issue's parts, and run-epic looks for a worker's
+# words in them (the template's ADR-0953).
+$claudeHandoffs = [ordered]@{
+    'run-issues' = 'whole, from the folder its note names, as its note says, judging each case by the stage with its arguments, and a subagent you hand the stage to is told the same; a file with no such list is one file, read whole.'
+    'address-feedback' = 'whole, from the folder its note names, as its note says, judging each case by the stage with its arguments, and a subagent you hand the stage to is told the same; a file with no such list is one file, read whole.'
+    'run-feedback' = 'whole, from the folder its note names, as its note says, judging each case by this pass with the changes under Each Pass; a file with no such list is one file, read whole.'
+    'run-epic' = @('whole, from the folder its note names, as its note says, judging each case by the action with its request and changes, and a subagent you hand the action to is told the same; a file with no such list is one file, read whole.', 'that holds, in the file or in a part its list names, `Follow the body of .claude/commands/run-epic.md')
+    'ship-plan' = $handoffParts['ship-plan']
+    'plan-fable' = 'with each part its list names whose case applies, whole, from the folder its note names;'
+    'replan-fable' = 'with each part its list names whose case applies, whole, from the folder its note names;'
+    'replan-step' = 'in the `plan-format-*.md` parts under `.claude/command-parts/plan-issue/`, or the `references/plan-format-*.md` parts beside `.github/skills/plan-issue/SKILL.md`.'
+}
+$m = @(foreach ($name in $claudeHandoffs.Keys) { Get-MissingText "template\.claude\commands\$name.md", ".claude\commands\$name.md" $claudeHandoffs[$name] })
+Check 'workflow: each Claude Code command that reads another command''s installed file, or hands it to a stage, says to read its entry whole and then each part whose case applies, replan-step finds the plan format in plan-issue''s parts, and run-epic looks for a worker''s words in run-epic''s parts (ADR-0953)' (-not $m) ($m -join '; ')
+# A Claude Code command's list gives each part the case the Copilot skill of the same name gives it. A part only Claude
+# Code has, and each part of a command with no Copilot skill, has its case here (the template's ADR-0953).
+$claudePartCases = [ordered]@{
+    'worktree-base' = 'before you read any code, and again right before you write `PLAN.md`'
+    'cloud-sessions-1' = 'when this session is a Claude Code cloud session'
+    'cloud-sessions-2' = 'when this session is a Claude Code cloud session'
+    'plan-fable/plan-size' = 'every run'
+    'plan-fable/research' = 'every run'
+    'plan-fable/kind-feature' = 'when the work is a feature, alone or in a mix'
+    'plan-fable/kind-bugfix' = 'when the work is a bug, alone or in a mix'
+    'plan-fable/kind-refactor' = 'when the work is a refactor, alone or in a mix'
+    'plan-fable/kind-tests' = 'when the work is tests, alone or in a mix'
+    'plan-fable/kind-migration' = 'when the work is a migration, alone or in a mix'
+    'plan-fable/kind-performance' = 'when the work is performance work, alone or in a mix'
+    'plan-fable/kind-security' = 'when the work is security hardening, alone or in a mix'
+    'plan-fable/kind-docs' = 'when the work is documentation, alone or in a mix'
+}
+$m = @(foreach ($tree in 'template\', '') {
+    foreach ($command in Get-ChildItem -LiteralPath (Join-Path $repoRoot "$tree.claude\commands") -Filter '*.md' -File) {
+        $name = $command.BaseName
+        # A command only Claude Code has shares its other parts with the command of the same work.
+        $twin = switch ($name) { 'plan-fable' { 'plan-issue' } 'replan-fable' { 'replan-step' } default { $name } }
+        $skill = Join-Path $repoRoot "$tree.github\skills\$twin\SKILL.md"
+        $want = if (Test-Path -LiteralPath $skill) { Get-PartCase $skill } else { @{} }
+        $have = Get-PartCase $command.FullName
+        foreach ($part in $have.Keys) {
+            $case = $claudePartCases["$name/$part"] ?? $claudePartCases[$part] ?? $want[$part]
+            if ($have[$part] -cne $case) { "$tree.claude\commands\$($command.Name): lists $part as '$($have[$part])', want '$case'" }
+        }
+        foreach ($part in $want.Keys) { if ($twin -ceq $name -and -not $have.ContainsKey($part) -and $part -cne 'new-worktree') { "$tree.claude\commands\$($command.Name): doesn't list $part, which the skill lists" } }
+    }
+})
+Check 'workflow: each Claude Code command lists the parts its Copilot skill lists, with the same cases, and its own parts with the cases given for them (ADR-0953)' (-not $m) ($m -join '; ')
 # address-feedback's, run-feedback's and run-epic's Copilot skills read each section a run needs from a part of its own,
 # which the entry's list names with the case a run reads it in (the template's ADR-0906).
 $splitPartCases = [ordered]@{
