@@ -1610,9 +1610,45 @@ function Get-NuGetPublisherAnswer {
     @(Get-NuGetPublisher) -join ', '
 }
 
+# Whether a step of a workflow's text uses github/codeql-action/analyze@ and uploads its results: its with: sets no
+# upload, or something other than never, false and failure-only, which upload no result (the template's ADR-0951). A
+# comment line counts for nothing.
+# The template's tools/Set-RepositoryBaseline.ps1, tools/Get-AdoptionChecklist.ps1 and tools/adopt/Adoption.psm1 have
+# deliberate copies of this function, since each runs on its own. Change the four together, or the template's
+# tests/Test-UpdateNotes.ps1 fails.
+function Test-CodeQLUpload([string]$Text) {
+    $lines = @($Text -split '\r?\n' | Where-Object { $_.Trim() -and $_ -notmatch '^[ \t]*#' })
+    $indent = { param($line) $line.Length - $line.TrimStart(' ', "`t").Length }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -notmatch '^([ \t]*(?:-[ \t]+)?)uses:[ \t]*[''"]?github/codeql-action/analyze@') { continue }
+        # The step runs from its dash to the next line that starts left of its keys.
+        $keys = $Matches[1].Length
+        $first = $i
+        while ($first -gt 0 -and (& $indent $lines[$first]) -ge $keys) { $first-- }
+        $last = $i
+        while ($last + 1 -lt $lines.Count -and (& $indent $lines[$last + 1]) -ge $keys) { $last++ }
+        $upload = ''
+        $inputs = -1
+        for ($j = $first; $j -le $last; $j++) {
+            $line = if ($j -eq $first) { $lines[$j] -replace '^([ \t]*)-', '$1 ' } else { $lines[$j] }
+            $at = & $indent $line
+            if ($at -eq $keys) {
+                # with: { upload: never } holds its inputs on its own line; a block with: holds them on deeper ones.
+                $inputs = if ($line -match '^[ \t]*with:[ \t]*(#.*)?$') { 0 } else { -1 }
+                if ($line -match '^[ \t]*with:[ \t]*\{(?:.*,)?[ \t]*upload:[ \t]*[''"]?([\w-]+)') { $upload = $Matches[1] }
+                continue
+            }
+            if ($inputs -eq 0) { $inputs = $at }
+            if ($at -eq $inputs -and $line -match '^[ \t]*upload:[ \t]*[''"]?([\w-]+)') { $upload = $Matches[1] }
+        }
+        if ($upload -notin 'never', 'false', 'failure-only') { return $true }
+    }
+    $false
+}
+
 # The workflows other than codeql.yml that run CodeQL on pull_request, as .github/workflows/<name>, sorted, by the rules
 # tools/Set-RepositoryBaseline.ps1's Test-CodeQLWorkflow and tools/Get-AdoptionChecklist.ps1's row 2.3 apply: its on:
-# names pull_request and a line that isn't a comment uses github/codeql-action/analyze@. A repository with one has a
+# names pull_request and an analyze step uploads its results (Test-CodeQLUpload). A repository with one has a
 # CodeQL setup of its own, and the template's codeql.yml beside it would analyze each commit a second time under the
 # same categories (the template's ADR-0047).
 # tools/adopt/Adoption.psm1 has a deliberate copy of this function for the template's Adopt-Project.ps1. Change both
@@ -1622,7 +1658,7 @@ function Get-CodeQLWorkflow {
     $found = @(foreach ($file in Get-ChildItem -LiteralPath .github/workflows -File) {
             if ($file.Extension -notin '.yml', '.yaml' -or $file.Name -eq 'codeql.yml') { continue }
             $code = "$(Get-Content -LiteralPath $file.FullName -Raw)" -replace '(?m)^[ \t]*#.*$', ''
-            $analyzes = $code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'
+            $analyzes = Test-CodeQLUpload $code
             $onPullRequest = $code -match '(?m)^[ \t]*pull_request[ \t]*:' -or $code -match '(?m)^on:[ \t]*\[[^\]\r\n]*\bpull_request\b' -or $code -match '(?m)^on:[ \t]*pull_request[ \t]*\r?$'
             if ($analyzes -and $onPullRequest) { ".github/workflows/$($file.Name)" }
         })

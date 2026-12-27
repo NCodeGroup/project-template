@@ -714,8 +714,15 @@ $publisherAnswer
 $codeqlWorkflow = & {
     Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeQLWorkflow' }, $true)
-    . ([scriptblock]::Create($fn.Extent.Text))
+    foreach ($fnName in 'Test-CodeQLUpload', 'Get-CodeQLWorkflow') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $uploadCopies = foreach ($copy in 'template/.template/Update-Project.ps1', 'tools/Set-RepositoryBaseline.ps1', 'tools/Get-AdoptionChecklist.ps1', 'tools/adopt/Adoption.psm1') {
+        $copyAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $copy), [ref]$null, [ref]$null)
+        "$($copyAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-CodeQLUpload' }, $true).Extent.Text)".Replace("`r`n", "`n")
+    }
+    Check 'copies: Test-CodeQLUpload is the same in Update-Project.ps1, Set-RepositoryBaseline.ps1, Get-AdoptionChecklist.ps1 and Adoption.psm1' ($uploadCopies[0] -and @($uploadCopies | Select-Object -Unique).Count -eq 1)
     $analyze = "on:`n  pull_request:`njobs:`n  analyze:`n    steps:`n      - uses: github/codeql-action/analyze@v4`n"
     $codeqlWorkflowCases = [ordered]@{
         'own workflow'      = @{ Files = @{ 'codeql-analysis.yml' = $analyze }; Want = '.github/workflows/codeql-analysis.yml' }
