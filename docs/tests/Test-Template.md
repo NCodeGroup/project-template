@@ -82,6 +82,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Generated workflow files, under `template/` and at the repository root, `.github/copilot/settings.json` among them, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
+- No workflow of this repository has a condition that is a constant, such as `if: false`, which actionlint fails
+  - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
   - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
@@ -215,6 +217,8 @@ Each section's checks are in name order: add a check at its place in that order,
 - No line that joins two list items, such as `remains.- Secrets`
   - **For:** Every rendered Markdown file
 - No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
+  - **For:** Every render
+- No workflow has a condition that is a constant, such as `if: false`, which actionlint fails
   - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
