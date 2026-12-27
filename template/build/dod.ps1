@@ -122,10 +122,11 @@ try {
     }
     Invoke-Stage 'Test' {
         if ($Serial) {
-            # The solution says which projects the Build stage built; dotnet test does nothing for one without tests.
+            # The solution says which projects the Build stage built. dotnet test does nothing for a .NET one without
+            # tests, but fails on another kind the solution lists, such as a .shproj, so only C#, F# and VB ones count.
             $listed = @(dotnet sln list 2>&1 | ForEach-Object { "$_".Trim() })
             if ($LASTEXITCODE) { $listed; return }
-            $projects = @($listed | Where-Object { $_ -match '\.\w+proj$' })
+            $projects = @($listed | Where-Object { $_ -match '\.(cs|fs|vb)proj$' })
             if (-not $projects) { $listed; 'dotnet sln list named no project, so -Serial has none to test.'; $global:LASTEXITCODE = 1; return }
             $testOutput = @()
             $failedProjects = @()
