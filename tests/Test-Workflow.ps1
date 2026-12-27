@@ -658,7 +658,8 @@ Check 'workflow: the part-case checks name a part a split skill''s list holds th
 $shipPartCases = [ordered]@{
     'task-1' = 'every run'
     'task-2' = 'every run'
-    'task-3' = 'every run'
+    'task-3-1' = 'every run'
+    'task-3-2' = 'every run'
     'task-4' = 'every run'
     'task-5' = 'every run'
     'task-6' = 'every run'
