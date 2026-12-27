@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BYPASS, isAttended, run } from '../../tools/break-glass-revert.mjs';
+import { BYPASS, command, isAttended, run } from '../../tools/break-glass-revert.mjs';
 
 const script = fileURLToPath(new URL('../../tools/break-glass-revert.mjs', import.meta.url));
 const env = {
@@ -228,6 +228,68 @@ test('taking the bypass off is tried three times, and one still on, or a changed
     assert.equal(await go(), 3);
     assert.ok(state.log.some((line) => line.includes('no longer those read before')));
   });
+});
+
+test('a write that throws while the bypass comes off skips neither the next ruleset nor the record', async () => {
+  let writesOff = 0;
+  await scenario(revertMerge, (s) => {
+    s.rules.push({ type: 'deletion', ruleset_id: 12, ruleset_source_type: 'Repository' });
+    s.rulesets[12] = { id: 12, name: 'Protect more', bypass_actors: [], rules: [{ type: 'deletion' }] };
+    // The first three writes that take a bypass off are the three tries on the first ruleset.
+    s.refusePut = (body) => {
+      if (!body.bypass_actors.length && ++writesOff <= 3) throw new Error('gh broke');
+      return false;
+    };
+  }, async ({ state, go }) => {
+    assert.equal(await go(), 3);
+    assert.deepEqual(state.rulesets[11].bypass_actors, [BYPASS]);
+    assert.deepEqual(state.rulesets[12].bypass_actors, []);
+    assert.ok(state.log.some((line) => line.includes("'Protect main': gh broke") && line.includes('--restore')), state.log.join('\n'));
+    assert.match(state.issues[0].body, /It may still be on `Protect main`\.\*\*/);
+  });
+});
+
+test('an issue GitHub made is counted as recorded, once, when its answer can\'t be read', async () => {
+  for (const out of ['', '{}', 'null']) {
+    await scenario(revertMerge, null, async ({ state, io, go }) => {
+      const { gh } = io;
+      io.gh = (args, input) => (args[2] === 'POST' ? { ...gh(args, input), out } : gh(args, input));
+      assert.equal(await go(), 0, state.log.join('\n'));
+      assert.equal(state.issues.length, 1);
+      assert.match(state.log.at(-1), /Recorded in https:\/\/github\.com\/Acme\/shop\/issues, under the title 'Break-glass: #7 merged/);
+    });
+  }
+});
+
+test('a git read that fails is refused as a failed read, and only exit 1 of merge-base says a commit isn\'t on main', async () => {
+  const cases = [
+    ['cat-file', 128, /git cat-file failed: broken/],
+    ['merge-base', 128, /git merge-base failed: broken/],
+    ['merge-base', 1, /isn't on main/],
+    ['--verify', 128, /git rev-parse failed: broken/],
+    ['merge-tree', 128, /git merge-tree failed: broken/],
+  ];
+  for (const [word, code, message] of cases) {
+    await scenario(revertMerge, null, async ({ state, io, go }) => {
+      const { git } = io;
+      io.git = (args) => (args.includes(word) ? { code, out: '', error: 'broken' } : git(args));
+      assert.equal(await go(), 1);
+      assert.match(state.log.at(-1), message);
+      assert.deepEqual(writes(state), []);
+    });
+  }
+});
+
+test('a command that hangs, is not there or is killed is a failed answer, never git\'s exit 1', () => {
+  const hung = command(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'], undefined, 1000);
+  assert.equal(hung.code, 128);
+  assert.match(hung.error, /gave no answer in 1 seconds/);
+  const absent = command('break-glass-no-such-command', []);
+  assert.equal(absent.code, 128);
+  assert.match(absent.error, /can't run/);
+  // Windows gives a killed process an exit code of its own.
+  if (process.platform !== 'win32') assert.equal(command(process.execPath, ['-e', 'process.kill(process.pid, "SIGKILL")']).code, 128);
+  assert.deepEqual(command(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], 'text'), { code: 0, out: 'text', error: '' });
 });
 
 test('--restore takes off only the bypass this script adds', async () => {

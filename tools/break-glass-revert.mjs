@@ -36,13 +36,22 @@ const PASSED = new Set(['success', 'neutral', 'skipped']);
 // VS Code's agent terminals set AI_AGENT and COPILOT_AGENT.
 const AGENT_VARIABLES = ['CLAUDECODE', 'COPILOT_AGENT_SESSION_ID', 'COPILOT_AGENT', 'AI_AGENT', 'GITHUB_ACTIONS', 'CI'];
 
+// How long a call may take, in milliseconds, before it is ended and counts as failed: a hang must not keep a bypass on.
+const TIMEOUTS = { gh: 2 * 60 * 1000, git: 15 * 60 * 1000 };
+// The exit code of a call that gave none: never 1, which git uses to say no.
+const NO_ANSWER = 128;
+
 export class Refusal extends Error {}
 class UsageError extends Error {}
 
-function command(file, args, input) {
-  const run = spawnSync(file, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 });
-  if (run.error) throw new Refusal(`${file} can't run: ${run.error.message}`);
-  return { code: run.status ?? 1, out: run.stdout, error: run.stderr.trim() };
+// A call that can't run, takes too long or is killed is a failed answer, never an error, so the cleanup goes on.
+export function command(file, args, input, timeout = TIMEOUTS[file]) {
+  const run = spawnSync(file, args, { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024, timeout, killSignal: 'SIGKILL' });
+  if (run.error) {
+    const why = run.error.code === 'ETIMEDOUT' ? `gave no answer in ${timeout / 1000} seconds` : `can't run: ${run.error.message}`;
+    return { code: NO_ANSWER, out: '', error: `${file} ${why}` };
+  }
+  return { code: run.status ?? NO_ANSWER, out: run.stdout, error: run.stderr.trim() };
 }
 
 async function askInTerminal(question) {
@@ -151,6 +160,11 @@ export function readReverts(io, repo, number, branch, head) {
       if (answer.code !== 0) throw new Refusal(`${what} failed: ${answer.error || answer.out.trim()}`);
       return answer.out.trim();
     };
+    // Exit 1 is git's no. Any other failure is a failed read, which answers nothing.
+    const says = (what, answer) => {
+      if (answer.code !== 1) must(what, answer);
+      return answer.code === 0;
+    };
     must('git init', io.git(['init', '--quiet', '--bare', clone]));
     must('git fetch', io.git([...credentials, '--git-dir', clone, 'fetch', '--quiet', '--no-tags', io.remote(repo),
       `+refs/heads/${branch}:refs/heads/base`, `+refs/pull/${number}/head:refs/heads/head`]));
@@ -164,13 +178,14 @@ export function readReverts(io, repo, number, branch, head) {
       const named = [...must('git log', git('log', '-1', '--format=%B', commit)).matchAll(/This reverts commit ([0-9a-f]{40})\b/g)];
       if (named.length !== 1) throw new Refusal(`The message of ${short} doesn't name one commit it reverts, as 'This reverts commit <id>'.`);
       const reverted = named[0][1];
-      const held = git('merge-base', '--is-ancestor', reverted, 'refs/heads/base');
-      if (held.code !== 0) throw new Refusal(`${short} reverts ${reverted.slice(0, 12)}, which isn't on ${branch}.`);
+      const held = says('git cat-file', git('cat-file', '-e', reverted))
+        && says('git merge-base', git('merge-base', '--is-ancestor', reverted, 'refs/heads/base'));
+      if (!held) throw new Refusal(`${short} reverts ${reverted.slice(0, 12)}, which isn't on ${branch}.`);
       const before = git('rev-parse', '--verify', '--quiet', `${reverted}^1`);
-      if (before.code !== 0) throw new Refusal(`${reverted.slice(0, 12)} has no parent to go back to.`);
+      if (!says('git rev-parse', before)) throw new Refusal(`${reverted.slice(0, 12)} has no parent to go back to.`);
       const again = git('merge-tree', '--write-tree', `--merge-base=${reverted}`, parents[0], before.out.trim());
       const tree = must('git rev-parse', git('rev-parse', `${commit}^{tree}`));
-      if (again.code !== 0 || again.out.trim() !== tree) throw new Refusal(`${short} isn't the exact revert of ${reverted.slice(0, 12)}: it changes something else, or leaves something out.`);
+      if (!says('git merge-tree', again) || again.out.trim() !== tree) throw new Refusal(`${short} isn't the exact revert of ${reverted.slice(0, 12)}: it changes something else, or leaves something out.`);
       return { commit, reverted };
     });
   } finally {
@@ -226,8 +241,9 @@ async function removeBypass(io, repo, rulesets) {
     const path = `repos/${repo}/rulesets/${ruleset.id}`;
     let problem = '';
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const answer = write(io, 'PUT', path, { bypass_actors: ruleset.bypass_actors });
+      // The write stays in the try, so whatever it throws, the other rulesets and the record still get their turn.
       try {
+        const answer = write(io, 'PUT', path, { bypass_actors: ruleset.bypass_actors });
         const now = read(io, path);
         if (isDeepStrictEqual(now.bypass_actors, ruleset.bypass_actors)) {
           problem = isDeepStrictEqual(now.rules, ruleset.rules) ? '' : 'its rules are no longer those read before';
@@ -249,12 +265,23 @@ async function removeBypass(io, repo, rulesets) {
   return left;
 }
 
+// Where the issue GitHub just made is. An answer without its address still means the issue is there.
+function issueAddress(out, repo, title) {
+  try {
+    const url = JSON.parse(out).html_url;
+    if (url) return url;
+  } catch {
+    // Said below.
+  }
+  return `https://github.com/${repo}/issues, under the title '${title}': GitHub's answer didn't give its address`;
+}
+
 function fileIssue(io, repo, title, body) {
   const path = `repos/${repo}/issues`;
   for (const extra of [{ type: 'Task' }, {}]) {
     const answer = write(io, 'POST', path, { title, body, ...extra });
     if (answer.code === 0) {
-      io.log(`Recorded in ${JSON.parse(answer.out).html_url}`);
+      io.log(`Recorded in ${issueAddress(answer.out, repo, title)}`);
       return true;
     }
     io.log(`gh api -X POST ${path} failed: ${answer.error}`);
