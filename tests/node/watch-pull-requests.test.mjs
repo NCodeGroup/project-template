@@ -255,7 +255,8 @@ test('the script exits 0 with state=events when a read finds one, and 21 with st
       '}',
       ''].join('\n'));
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
-    const env = { ...process.env, [pathKey]: `${bin}${delimiter}${process.env[pathKey] ?? ''}`, NODE_OPTIONS: `--require "${preload.replaceAll('\\', '/')}"` };
+    const env = { ...process.env, [pathKey]: `${bin}${delimiter}${process.env[pathKey] ?? ''}`,
+      NODE_OPTIONS: `--require "${preload.replaceAll('\\', '/')}"` };
     const run = (given) => {
       writeFileSync(join(bin, 'answers.json'), JSON.stringify(given));
       const until = new Date(Math.ceil((Date.now() + 3000) / 1000) * 1000).toISOString().replace('.000Z', 'Z');
@@ -264,7 +265,8 @@ test('the script exits 0 with state=events when a read finds one, and 21 with st
     const events = run(answers({ pull: { mergeable_state: 'dirty' } }));
     assert.deepEqual([events.status, events.stdout], [0, 'state=events\npull=7\tconflict\n'], events.stderr);
     const failed = run({});
-    assert.deepEqual([failed.status, failed.stdout], [21, `state=failed\npull=7\tfailed\nerror=gh ${calls.pull}\tHTTP 404: Not Found\n`], failed.stderr);
+    assert.deepEqual([failed.status, failed.stdout],
+      [21, `state=failed\npull=7\tfailed\nerror=gh ${calls.pull}\tHTTP 404: Not Found\n`], failed.stderr);
   } finally {
     rmSync(bin, { recursive: true, force: true, maxRetries: 5 });
   }
