@@ -1360,6 +1360,17 @@ $m = @(foreach ($entry in @(Get-ChildItem -Path (Join-Path $repoRoot '.github\sk
 })
 $m += @(Get-MissingText 'template\.github\skills\plan-issue\SKILL.md' '**Set up the checkout.** A worktree is a fresh checkout')
 Check 'workflow: no split skill leaves the later items of a numbered list behind its part''s pointer line' (-not $m) ($m -join '; ')
+# The new-worktree part ends before the paragraph its items send a run to, which stays in the skill's SKILL.md.
+$m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) {
+    foreach ($tree in 'template\', '') {
+        $skill = Join-Path $repoRoot "$tree.github\skills\$cmd"
+        $part = [IO.File]::ReadAllText((Join-Path $skill 'references\new-worktree.md'))
+        $sent = [regex]::Matches($part, 'go on with the paragraph \*\*Set up the checkout\*\*, which follows this list, in `SKILL\.md` where the list is in a file of its own\.').Count
+        if ($sent -ne 2 -or [regex]::Matches($part, 'Set up the checkout').Count -ne 2) { "$tree.github\skills\${cmd}: its new-worktree part names the paragraph another way" }
+        if (-not [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md')).Contains("`n**Set up the checkout.** ")) { "$tree.github\skills\${cmd}: its SKILL.md lacks the paragraph" }
+    }
+})
+Check 'workflow: the new-worktree part of each Copilot skill says that the paragraph Set up the checkout is in SKILL.md, where it is' (-not $m) ($m -join '; ')
 # The check of the new-worktree part finds no fault in a copy of a skill as it is, and names the one fault of a copy
 # whose new-worktree part has no file and of one whose list doesn't name that part.
 $worktreeSkill = Join-Path $Work 'worktree-skill'

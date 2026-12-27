@@ -95,6 +95,7 @@ Each check is under the first command it names, or under Every Command when it n
   - It leaves the rest to other checks: a part file the entry's list doesn't name, or a listed part without a file, stops `Join-HybridPart`, and `tests/Test-Template.ps1`'s check that each split skill's parts, joined, are byte for byte the unsplit text catches a changed word or a dropped part
   - **For:** Always
 - Each Copilot skill that holds the create or analyze worktree section reads the items that make a new worktree from its `references/new-worktree.md`, which its entry's list names with the case `when you set up the worktree` (ADR-0906)
+  - Its items send a run to the paragraph **Set up the checkout** in `SKILL.md`, where the paragraph is
   - In a copy of a skill, it finds no fault in the copy as it is, and names a missing `new-worktree.md` and a list that doesn't name it, one fault to a copy
   - **For:** Always
 - The plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name ten files, sends a request too big for a plan to an epic, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, checks for another snapshot before posting, attaches a private epic's repository and starts its dry run from the plan's commit
