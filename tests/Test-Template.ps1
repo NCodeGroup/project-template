@@ -753,6 +753,8 @@ foreach ($case in $cases) {
     Check "${name}: docs/best-practices-criteria.md's Coverage check says CI doesn't gate on coverage exactly when it doesn't, and names Test-Coverage.ps1 exactly when it does" ($coverageCheck -and $coverageCheck.Contains("even when CI doesn't gate on it") -ne $coverageGated -and $coverageCheck.Contains('Test-Coverage.ps1') -eq $coverageGated) $coverageCheck
     $collectsCoverage = $coverageCheck.Contains('`dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`')
     Check "${name}: docs/best-practices-criteria.md's Coverage check collects the coverage on .NET with the command build/dod.ps1's Test stage runs, never with coverlet's collector" ($collectsCoverage -eq ($case.Stack -eq 'dotnet') -and -not $criteriaText.Contains('XPlat Code Coverage')) $coverageCheck
+    $fixedRow = [regex]::Match($criteriaText, '(?m)^\| `static_analysis_fixed` \|.*$').Value
+    Check "${name}: docs/best-practices-criteria.md's static_analysis_fixed row leaves out Scorecard's dismissed alerts exactly on a stack CodeQL analyzes" ($fixedRow -and $fixedRow.Contains('not code findings, so never name a dismissed one here') -eq ($case.Stack -in 'dotnet', 'node', 'python')) $fixedRow
     # A .NET project's map answers dynamic_analysis_unsafe by checking for unsafe code, with an Unsafe code check; another stack's answers N/A.
     $unsafeRows = @([regex]::Matches($criteriaText, '(?m)^\| `dynamic_analysis_unsafe` \|.*$') | ForEach-Object Value)
     $unsafeCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Unsafe code\*\* .*$').Value
