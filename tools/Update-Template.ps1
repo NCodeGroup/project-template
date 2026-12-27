@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 $installer = Join-Path $repoRoot 'workflow\Install-HybridWorkflow.ps1'
-$generatedDirs = '.claude\commands', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills'
+$generatedDirs = '.claude\commands', '.claude\agents', '.github\agents', '.github\prompts', '.github\skills', '.github\copilot'
 foreach ($root in (Join-Path $repoRoot 'template'), $repoRoot) {
     foreach ($generated in $generatedDirs) {
         $dir = Join-Path $root $generated
