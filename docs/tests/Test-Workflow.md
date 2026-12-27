@@ -218,6 +218,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `best-practices` collects a .NET project's coverage with the command `build/dod.ps1` runs, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`
   - **For:** Always
 
+- `best-practices` counts only CodeQL's dismissed alerts for `static_analysis_fixed`, never a Scorecard alert, which is a posture check
+  - **For:** Always
+
 ## `continue-plan`
 
 - `continue-plan`'s Copilot skill reads its numbered steps from the part `steps`, which every run reads and its entry's list names with that case (ADR-0906)
