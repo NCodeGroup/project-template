@@ -61,6 +61,13 @@ test('parseArgs takes --until and each pull request, by number or as owner/repo#
   }
 });
 
+test('parseArgs refuses a time of the right shape that names no date, which would never let the limit pass', () => {
+  for (const time of ['2026-13-45T99:99:99Z', '2026-12-26T25:00:00Z']) {
+    assert.equal(parseArgs(['--until', time, `7@${SINCE}`]), null, `--until ${time}`);
+    assert.equal(parseArgs(['--until', AFTER, `7@${time}`]), null, `7@${time}`);
+  }
+});
+
 test('a read with nothing at or after the time it was checked has no event, and reads every list once', () => {
   const gh = standIn(answers({ reviews: [{ submitted_at: BEFORE, body: 'Fine.' }, { submitted_at: null, body: '' }],
     issueComments: [comment(BEFORE)], runs: [done(BEFORE)] }));
@@ -147,6 +154,12 @@ test('a read that fails, or answers something that is not the list or pull reque
     { [calls.reviews(1)]: JSON.stringify([{ body: 1 }]) }, { [calls.pull]: JSON.stringify({ state: 'open' }) }]) {
     assert.throws(() => readPull(pull7, standIn(answers({ over }))), CallError);
   }
+});
+
+test('an answer that is not JSON fails with the parse error, never as a missing pull request', () => {
+  const gh = standIn(answers({ over: { [calls.pull]: 'not json' } }));
+  assert.throws(() => readPull(pull7, gh), (error) => error instanceof CallError && error.call === `gh ${calls.pull}`
+    && /^unexpected answer: not JSON \(.+\)$/.test(error.message), 'the parse error is named');
 });
 
 // Watches pull request 7 with a clock the sleep moves on; each read takes the next of reads, and returns the result
