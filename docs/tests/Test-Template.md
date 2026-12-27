@@ -200,7 +200,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `project-template.instructions.md` says a list of decision records gives each one's title, a citation in a sentence says its decision, and the links that end a changelog entry are references
   - **For:** Every render
-- `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
+- `project-template.instructions.md` says a project's check reads a split skill or Claude Code command through `.template/read-skill.mjs`
   - **For:** Every render
 - `project-template.instructions.md` says a rule a review must read goes in a project instruction file whose `applyTo` covers its files
   - **For:** Every render
