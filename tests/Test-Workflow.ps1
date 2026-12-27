@@ -512,7 +512,7 @@ $worktreeKinds = [ordered]@{
 Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 $worktreeMissing = @(
     foreach ($kind in $worktreeKinds.Keys) {
-        $section = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\_claude-worktree-$kind.md")).Body).Trim()
+        $section = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\_claude-worktree-$kind.md")).Body)).Trim()
         $worktreeKinds[$kind] | Where-Object { -not (Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$_.md")).Contains($section) }
     }
 )
