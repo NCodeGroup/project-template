@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, linkSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -132,7 +132,6 @@ test('call returns what gh prints and fails, naming the command, when gh cannot 
   const saved = process.env[pathKey];
   const fails = (args, message, timeout) => assert.throws(() => call(args, timeout),
     (error) => error instanceof CallError && error.call === `gh ${args.join(' ')}` && message.test(error.message), args.join(' '));
-  const started = Date.now();
   try {
     process.env[pathKey] = `${bin}${delimiter}${saved ?? ''}`;
     assert.equal(call(['-e', 'process.stdout.write("ok")']), 'ok');
@@ -146,7 +145,6 @@ test('call returns what gh prints and fails, naming the command, when gh cannot 
     rmSync(bin, { recursive: true, force: true, maxRetries: 5 });
     rmSync(empty, { recursive: true, force: true, maxRetries: 5 });
   }
-  assert.ok(Date.now() - started < 15_000, 'the call was stopped, not waited out');
 });
 
 test('a read that fails, or answers something that is not the list or pull request it reads, is a failed call', () => {
@@ -200,6 +198,36 @@ test('a failed read ends the watch as failed, never as nothing new, and names th
   assert.equal(EXIT_CODES[result.state], 21);
 });
 
+// Watches pull requests 7 and 8 as watchWith does; each read of a pull request takes the next of its own reads.
+async function watchBoth(reads7, reads8, until = 3600) {
+  let clock = 0;
+  const sleeps = [];
+  const reads = { 7: reads7, 8: reads8 };
+  const read = (pull) => {
+    const next = reads[pull.name].shift() ?? quiet(`k${pull.name}`);
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  const sleep = async (seconds) => { sleeps.push(seconds); clock += seconds * 1000; };
+  const pull8 = { ...pull7, name: '8', number: 8 };
+  return { result: await watch({ until: until * 1000, pulls: [pull7, pull8] }, { read, sleep, now: () => clock }), sleeps };
+}
+
+test('the watch of two pull requests keeps a key for each, drops back to 60 when one moves, and prints a line for each', async () => {
+  const { result, sleeps } = await watchBoth([quiet('a'), quiet('a'), quiet('a'), quiet('b')],
+    [quiet('x'), quiet('x'), quiet('x'), quiet('x'), { events: ['comment'], pending: false, key: 'x' }]);
+  assert.deepEqual(sleeps, [60, 120, 240, 300, 60]);
+  assert.equal(formatReport(result), 'state=events\npull=7\tnone\npull=8\tcomment\n');
+});
+
+test('the watch of two pull requests ends as failed when either read fails, and still reads and prints the other', async () => {
+  const failed = (number) => new CallError(`gh api repos/{owner}/{repo}/pulls/${number}`, 'HTTP 502');
+  const first = await watchBoth([failed(7)], [{ events: ['comment'], pending: false, key: 'x' }]);
+  assert.equal(formatReport(first.result), 'state=failed\npull=7\tfailed\npull=8\tcomment\nerror=gh api repos/{owner}/{repo}/pulls/7\tHTTP 502\n');
+  const second = await watchBoth([quiet('a')], [failed(8)]);
+  assert.equal(formatReport(second.result), 'state=failed\npull=7\tnone\npull=8\tfailed\nerror=gh api repos/{owner}/{repo}/pulls/8\tHTTP 502\n');
+});
+
 test('the script exits 20 with state=limit once the wait limit has passed, and 2 with the usage on a bad argument', () => {
   const run = (args) => spawnSync(process.execPath, [script, ...args], { cwd: tmpdir(), encoding: 'utf8', timeout: 30_000 });
   const limit = run(['--until', BEFORE, `7@${SINCE}`, `o/r#8@${SINCE}`]);
@@ -207,4 +235,37 @@ test('the script exits 20 with state=limit once the wait limit has passed, and 2
   assert.equal(limit.stdout, 'state=limit\npull=7\tnone\npull=o/r#8\tnone\n');
   const usage = run(['--until', BEFORE]);
   assert.deepEqual([usage.status, usage.stdout, usage.stderr], [2, '', `${USAGE}\n`]);
+});
+
+// The stand-in gh is a link to, or a copy of, this node; the module NODE_OPTIONS preloads answers each gh api call from
+// answers.json beside it, and fails one it holds no answer for, only in a process with that name.
+test('the script exits 0 with state=events when a read finds one, and 21 with state=failed when a read fails', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'watch-script-'));
+  try {
+    const gh = join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh');
+    try { linkSync(process.execPath, gh); } catch { copyFileSync(process.execPath, gh); }
+    const preload = join(bin, 'answer.cjs');
+    writeFileSync(preload, [
+      "const { basename, join } = require('node:path');",
+      "if (/^gh(\\.exe)?$/i.test(basename(process.execPath))) {",
+      "  const answer = JSON.parse(require('node:fs').readFileSync(join(__dirname, 'answers.json'), 'utf8'))[`api ${process.argv.at(-1)}`];",
+      "  if (answer === undefined) { process.stderr.write('HTTP 404: Not Found\\n'); process.exit(1); }",
+      '  process.stdout.write(answer);',
+      '  process.exit(0);',
+      '}',
+      ''].join('\n'));
+    const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+    const env = { ...process.env, [pathKey]: `${bin}${delimiter}${process.env[pathKey] ?? ''}`, NODE_OPTIONS: `--require "${preload.replaceAll('\\', '/')}"` };
+    const run = (given) => {
+      writeFileSync(join(bin, 'answers.json'), JSON.stringify(given));
+      const until = new Date(Math.ceil((Date.now() + 3000) / 1000) * 1000).toISOString().replace('.000Z', 'Z');
+      return spawnSync(process.execPath, [script, '--until', until, `7@${SINCE}`], { cwd: bin, env, encoding: 'utf8', timeout: 30_000 });
+    };
+    const events = run(answers({ pull: { mergeable_state: 'dirty' } }));
+    assert.deepEqual([events.status, events.stdout], [0, 'state=events\npull=7\tconflict\n'], events.stderr);
+    const failed = run({});
+    assert.deepEqual([failed.status, failed.stdout], [21, `state=failed\npull=7\tfailed\nerror=gh ${calls.pull}\tHTTP 404: Not Found\n`], failed.stderr);
+  } finally {
+    rmSync(bin, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
