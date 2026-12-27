@@ -1,12 +1,12 @@
 // Tests template/.template/read-skill.mjs on a small skill folder each case builds under the temporary folder: a skill
-// with two parts, and the faults a split skill can have.
+// with two parts, and the faults a split skill can have; and on a Claude Code command's file and its folder of parts.
 // tests/Test-Template.ps1 runs it: node --test tests/node/read-skill.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../../template/.template/read-skill.mjs', import.meta.url));
@@ -95,6 +95,34 @@ test('--output writes the text to the file, without a byte order mark, and nothi
     assert.equal(bytes.toString('utf8'), `${head}Before.\n\nFirst text.\n\nMore of it.\n\nBetween.\n\nSecond text.\n\nAfter.\n`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// A split command at each scope: commands/fixture.md, and its parts in command-parts/fixture beside the folder.
+for (const [scope, folder, where] of [
+  ['repository', '.claude/command-parts/fixture/', ' of the checkout this file came from'],
+  ['user', '~/.claude/command-parts/fixture/', ''],
+]) {
+  test(`a split command at ${scope} scope gives each part text in place of its pointer line`, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'read-command-'));
+    const entry = split.replaceAll('references/', folder).replace(`\`${folder}\` folder beside this file`, `\`${folder}\` folder${where}`);
+    const file = join(dir, 'commands', 'fixture.md');
+    const partsFolder = join(dir, 'command-parts', 'fixture');
+    try {
+      mkdirSync(dirname(file));
+      mkdirSync(partsFolder, { recursive: true });
+      writeFileSync(file, entry);
+      for (const [name, text] of Object.entries(parts)) writeFileSync(join(partsFolder, `${name}.md`), text);
+      const result = run(file);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, `${head}Before.\n\nFirst text.\n\nMore of it.\n\nBetween.\n\nSecond text.\n\nAfter.\n`);
+      writeFileSync(file, `${head}${body}`);
+      const unnoted = run(file);
+      assert.equal(unnoted.status, 1);
+      assert.match(unnoted.stderr, /fixture\.md doesn't open with the note on its parts\.$/m);
+      rmSync(partsFolder, { recursive: true });
+      assert.equal(run(file).stdout, `${head}${body}`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+}
 
 test('no argument exits 2 with the usage', () => {
   const result = run();

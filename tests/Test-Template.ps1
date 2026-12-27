@@ -613,13 +613,14 @@ Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTE
 # workflow/watch-pull-requests.mjs has no suite of its own either, so this suite runs its cases.
 $watchOutput = node --test "$repoRoot/tests/node/watch-pull-requests.test.mjs" 2>&1 | Out-String
 Check 'workflow/watch-pull-requests.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $watchOutput.Trim()
-# The script gives each rendered skill's text as Join-HybridPart joins it, so a project's check reads a split skill whole.
+# The script gives each rendered skill's and each Claude Code command's text as Join-HybridPart joins it, so a project's
+# check reads a split skill or command whole.
 Import-Module (Join-Path $repoRoot 'workflow/HybridWorkflow.psm1') -Force
 $readSkillScript = Join-Path $repoRoot 'template/.template/read-skill.mjs'
 $readSkillDir = Join-Path ([IO.Path]::GetTempPath()) "read-skill-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $readSkillDir | Out-Null
 $readSkillFaults = @(
-    foreach ($skillFolder in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/skills') -Directory) {
+    foreach ($skillFolder in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/skills') -Directory) + @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.claude/commands') -Filter '*.md' -File)) {
         $readSkillFile = Join-Path $readSkillDir "$($skillFolder.Name).txt"
         $readSkillError = node $readSkillScript $skillFolder.FullName --output $readSkillFile 2>&1 | Out-String
         if ($LASTEXITCODE -ne 0) { "$($skillFolder.Name): $($readSkillError.Trim())"; continue }
@@ -628,7 +629,7 @@ $readSkillFaults = @(
     }
 )
 Remove-Item -LiteralPath $readSkillDir -Recurse -Force
-Check 'template/.template/read-skill.mjs: gives each rendered skill''s text as Join-HybridPart joins it' (-not $readSkillFaults) ($readSkillFaults -join '; ')
+Check 'template/.template/read-skill.mjs: gives each rendered skill''s and each Claude Code command''s text as Join-HybridPart joins it' (-not $readSkillFaults) ($readSkillFaults -join '; ')
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
