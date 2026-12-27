@@ -1747,7 +1747,7 @@ $heldHunks = & {
     $hunk = '@@ -1,3 +1,4 @@', ' b', '-x', '+c', '+d', ' e'
     $rendered = Join-Path $Work 'held-hunks-rendered.txt'
     [IO.File]::WriteAllText($rendered, "b`nc`nd`ne`ne`n")
-    $mark = '(the file already holds each line this hunk adds, and none it removes, in another order or place: compare it before you copy)'
+    $mark = '(by a count of its lines, the file already holds this hunk''s change in another order or place: compare it before you copy)'
     $cases = [ordered]@{
         'taken as the template has it is left out'               = @{ File = "b`nc`nd`ne`ne`n"; Want = @() }
         'taken in another order is marked'                       = @{ File = "d`nother`nc`nb`n"; Want = @($mark) + $hunk }
@@ -1774,6 +1774,8 @@ $heldHunks = & {
         $blank = '@@ -4,1 +4,2 @@', ' q', '+'
         $got = @(Get-UnheldHunk 'file.txt' $blank $Work $rendered)
         Check 'held-hunks: a hunk that only adds an empty line is shown as it is' (($got -join "`n") -ceq ($blank -join "`n")) "got [$($got -join '|')]"
+        $got = @(Get-UnheldHunk 'file.txt' $hunk $Work (Join-Path $Work 'held-hunks-not-rendered.txt'))
+        Check 'held-hunks: a hunk of a file the template no longer renders is shown as it is' (($got -join "`n") -ceq ($hunk -join "`n")) "got [$($got -join '|')]"
     }
     finally { Pop-Location }
 }

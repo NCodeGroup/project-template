@@ -1195,8 +1195,9 @@ function Test-HunkApplied([string]$File, [string[]]$Hunk, [string]$Folder) {
 # template's new file, and each line it removes no more often. A line the hunk both adds and removes doesn't count, nor
 # does an empty one; a hunk with no other line, or a missing file, gives false.
 function Test-HunkHeld([string]$File, [string[]]$Hunk, [string]$Rendered) {
-    $counts = foreach ($path in (Join-Path $project $File), $Rendered) {
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $paths = (Join-Path $project $File), $Rendered
+    if (@($paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }).Count -lt 2) { return $false }
+    $counts = foreach ($path in $paths) {
         $count = [hashtable]::new([StringComparer]::Ordinal)
         foreach ($line in [IO.File]::ReadAllLines($path)) { $count[$line.TrimEnd()] = 1 + $count[$line.TrimEnd()] }
         $count
@@ -1220,7 +1221,7 @@ function Test-HunkHeld([string]$File, [string[]]$Hunk, [string]$Rendered) {
 # hunk under a line that says so when the file holds its lines in another order or place, and else the hunk alone.
 function Get-UnheldHunk([string]$File, [string[]]$Hunk, [string]$Folder, [string]$Rendered) {
     if (Test-HunkApplied $File $Hunk $Folder) { return }
-    if (Test-HunkHeld $File $Hunk $Rendered) { '(the file already holds each line this hunk adds, and none it removes, in another order or place: compare it before you copy)' }
+    if (Test-HunkHeld $File $Hunk $Rendered) { '(by a count of its lines, the file already holds this hunk''s change in another order or place: compare it before you copy)' }
     $Hunk
 }
 
