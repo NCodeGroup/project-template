@@ -82,7 +82,7 @@ The script runs for a new repository, an adopted one and one that is protected a
 - Merge-commit or rebase merges only, never squash, so each commit of a plan stays on the branch, as a project's ADR-0013 records.
   - A project that squash-merges, such as through a merge queue, supersedes that one record.
 - Where CodeQL's default setup is configured and analyzes at least one language, a code-scanning rule that blocks a pull request whose CodeQL results add an alert at warning level or above or a security alert of any severity.
-- No bypass.
+- No bypass. The one exception lasts only while a person runs [the break-glass revert](#the-break-glass-revert).
 - The ruleset also dismisses stale approvals on a push.
   - An earlier run's "Protect main" ruleset gets this on the next run, like conversation resolution.
   - A ruleset of the owner's keeps its shape.
@@ -169,6 +169,28 @@ The script requires no approval, except where NCode Review's approver is set up,
 - A default-branch ruleset that already requires pull requests, its own or one someone else shaped, keeps its shape.
 - The script turns on its conversation resolution where it is off, and in a ruleset of the owner's also sets the merge queue and the up-to-date requirement and turns off the approval settings that block every merge, as Approvals above says, changing nothing else in that ruleset.
   - It does this so every repository blocks a merge until each discussion is resolved, as a project's ADR-0014 records.
+
+## The Break-Glass Revert
+
+A revert goes through the merge gate like any change. When one can't wait, such as while the review bot is down and a merge broke production, a person merges it past the gate with `tools/break-glass-revert.mjs` ([ADR-0952](../template/docs/decisions/project-template/0952-an-urgent-revert-passes-the-merge-gate-only-through-a-persons-scripted-break-glass.md)).
+
+```powershell
+node tools/break-glass-revert.mjs --repo NCodeGroup/Buffers --pull-request 42 --reason "Production is down since #41" --dry-run
+node tools/break-glass-revert.mjs --repo NCodeGroup/Buffers --pull-request 42 --reason "Production is down since #41"
+node tools/break-glass-revert.mjs --repo NCodeGroup/Buffers --restore     # after an interrupted run
+```
+
+- **Before it:** open the revert as a pull request, with GitHub's Revert button or `git revert`, and wait for its required checks.
+- **It needs:** a terminal of your own, `gh` signed in as an admin of the repository, and Git 2.40 or later. No agent runs it, and it refuses a session an agent or a workflow runs.
+- **It takes only an exact revert:** each commit of the pull request undoes a commit on the default branch and changes nothing else, which it checks by making the revert again.
+  - Every required check must have passed on the pull request's head.
+  - It refuses a draft, a pull request from a fork, one into another branch and one that conflicts.
+- **What it does:** it asks you to type the pull request's name, adds a bypass for repository admins to the repository's own rulesets on the default branch, merges, takes the bypass off and reads each ruleset back.
+  - It takes the bypass off also when a step fails or you press Ctrl+C.
+  - It files an issue that says who ran it, why, what it reverts and whether the bypass is off.
+- **When it exits 3,** a bypass may still be on: run it with `--restore`.
+  - `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` prints such a bypass as `merge gate: no bypass actor: missing`. The weekly `merge-gate.yml` run can't see one, since GitHub hides a ruleset's bypass list from its token.
+- An organization's ruleset isn't changed, so its rules still hold.
 
 ## The Release Tags Ruleset
 

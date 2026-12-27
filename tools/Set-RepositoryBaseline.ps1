@@ -21,7 +21,9 @@
         sets the languages CodeQL supports in the repository, as repos/<owner>/<name>/languages lists them, and actions
         where the default branch has a workflow file, waits up to 12 reads, 15 seconds apart (-SetupPause), for the
         setup to list one, and adds the rule in the same run. Where it lists none by then, it counts as not configured,
-        and the script says why and that a later run adds the rule (the template's ADR-0030 and ADR-0928);
+        and the script says why and that a later run adds the rule (the template's ADR-0030 and ADR-0928). The ruleset
+        has no bypass: only tools/break-glass-revert.mjs, which a person runs for an urgent revert, adds one while it
+        runs, and the merge gate check this script ends with reports one left behind (the template's ADR-0952);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
         switch sends the query suite alone and names no language, so it never runs on a setup that analyzes none;
