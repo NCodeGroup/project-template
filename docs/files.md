@@ -83,7 +83,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - CI runs it for every stack, from a full clone, and `build/dod.ps1` runs it for .NET
 - `.template/Test-Coverage.ps1`: Reads the coverage reports the tests wrote, Cobertura (.NET, Python, PowerShell) or LCOV (Node.js)
   - Merges them line by line
-  - Leaves out test code and the template's files
+  - Leaves out test code, the template's files and every file outside the repository, such as a source file of a package that ships its symbols, also one its build named with a Windows path
   - Prints the statement and branch coverage
   - With the `coverage_gate` answer, fails CI below 90% of the statements or 80% of the branches, the OpenSSF Best Practices gold thresholds
   - A report without branch data, as Pester writes, counts its branches as covered ([ADR-0026](../template/docs/decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md))
