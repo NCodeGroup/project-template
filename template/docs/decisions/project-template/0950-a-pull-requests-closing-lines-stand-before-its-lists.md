@@ -20,8 +20,10 @@ description, as a review bot can, then misses the closing lines or reads one cut
 2. The lines that hold for the merge stand together there, in this order: `Hold:`, right before `Release:` or the first
    closing line as [ADR-0943](0943-a-plan-can-hold-its-pull-request-for-a-persons-check.md) decision 2 says, `Release:`,
    `Closes`, `Partly completes` and `Refs`. The other lines follow, and each list has a blank line before and after it.
-3. Every command that writes or refreshes a description keeps this order. One that finds those lines below a list moves
-   them when it writes the description for another reason.
+3. Every command that writes a whole description keeps this order, and one that adds a closing line to a description
+   adds it after the last one of its kind or, when there is none, where this order puts the first. `/ship-plan`, when it
+   writes an open pull request's description for another reason, moves such lines it finds below a list; a command that
+   only adds or corrects a line leaves the others where they are.
 
 ## Options considered
 
