@@ -3165,6 +3165,8 @@ Check 'workflow: best-practices collects a .NET project''s coverage with the com
 $m = @(Get-MissingText (Get-CommandCopies 'best-practices') ('code-scanning/alerts?tool_name=CodeQL&state=dismissed&per_page=100', 'must name each CodeQL alert dismissed as won''t fix'))
 $m += @(foreach ($p in Get-CommandCopies 'best-practices') { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('code-scanning/alerts?state=dismissed')) { "${p}: still reads every tool's dismissed alerts" } })
 Check 'workflow: best-practices counts only CodeQL''s dismissed alerts for static_analysis_fixed, never a Scorecard posture check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'list every kind of run that reaches that stage, trace each through every later stage, values read before the run changed them included, and report every gap in this round')
+Check 'workflow: review-plan-diff traces every kind of run that reaches a stage a diff runs at another time through every later stage' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('Keep only the issues the project''s own people wrote', 'needs a decision, when its fix would change an accepted decision record', 'When that command fails, run `git remote set-head origin --auto` and run it once more.'))
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') ('without its `origin/` prefix', 'git rev-parse --is-shallow-repository', 'FsCheck.Xunit.v3', 'write no prompt, and delete any `best-practices-prompt.txt`'))
 $m += @(Get-MissingText (Get-CommandCopies 'analyze-decision') 'run once more after `git remote set-head origin --auto` when it fails')

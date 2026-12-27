@@ -490,6 +490,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` runs a fix step's Done-when from a new file in the temporary folder, under a name that doesn't exist there yet, such as `done-when-<a new GUID>.ps1`
   - **For:** Always
+- `review-plan-diff` traces every kind of run that reaches a stage whose time to run the diff changes, or that a finding shows mishandling one, through every later stage, and reports every gap in that round
+  - **For:** Always
 - `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
   - **For:** Always
 
