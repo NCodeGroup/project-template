@@ -751,6 +751,8 @@ foreach ($case in $cases) {
     $coverageGated = $case.Stack -in 'dotnet', 'python', 'node', 'powershell' -and $case.Data.coverage_gate -ne 'false'
     $coverageCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Coverage\*\* .*$').Value
     Check "${name}: docs/best-practices-criteria.md's Coverage check says CI doesn't gate on coverage exactly when it doesn't, and names Test-Coverage.ps1 exactly when it does" ($coverageCheck -and $coverageCheck.Contains("even when CI doesn't gate on it") -ne $coverageGated -and $coverageCheck.Contains('Test-Coverage.ps1') -eq $coverageGated) $coverageCheck
+    $collectsCoverage = $coverageCheck.Contains('`dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`')
+    Check "${name}: docs/best-practices-criteria.md's Coverage check collects the coverage on .NET with the command build/dod.ps1's Test stage runs, never with coverlet's collector" ($collectsCoverage -eq ($case.Stack -eq 'dotnet') -and -not $criteriaText.Contains('XPlat Code Coverage')) $coverageCheck
     # A .NET project's map answers dynamic_analysis_unsafe by checking for unsafe code, with an Unsafe code check; another stack's answers N/A.
     $unsafeRows = @([regex]::Matches($criteriaText, '(?m)^\| `dynamic_analysis_unsafe` \|.*$') | ForEach-Object Value)
     $unsafeCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Unsafe code\*\* .*$').Value

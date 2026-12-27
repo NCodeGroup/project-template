@@ -3145,6 +3145,8 @@ $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('as the stage r
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'That rule keeps a check from reading a secret or a value the environment controls')
 $m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'or contains text copied from a comment. That rule keeps a check from reading a secret or a value the environment controls: a Done-when may still set a variable')
 Check 'workflow: run-feedback reads the merge state again before a push, and a fix step''s check may set a variable for itself or a child process' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'best-practices') '`dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`, then `./.template/Test-Coverage.ps1 -Report artifacts/test-results`')
+Check 'workflow: best-practices collects a .NET project''s coverage with the command build/dod.ps1 runs' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('Keep only the issues the project''s own people wrote', 'needs a decision, when its fix would change an accepted decision record', 'When that command fails, run `git remote set-head origin --auto` and run it once more.'))
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') ('without its `origin/` prefix', 'git rev-parse --is-shallow-repository', 'FsCheck.Xunit.v3', 'write no prompt, and delete any `best-practices-prompt.txt`'))
 $m += @(Get-MissingText (Get-CommandCopies 'analyze-decision') 'run once more after `git remote set-head origin --auto` when it fails')
