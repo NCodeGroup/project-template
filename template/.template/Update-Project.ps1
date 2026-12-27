@@ -1189,6 +1189,40 @@ function Test-HunkApplied([string]$File, [string[]]$Hunk, [string]$Folder) {
     -not $LASTEXITCODE
 }
 
+# True when the project's file holds what a hunk of the template's change brings, in another order or place, as after
+# the project made the same change by hand: it has each line the hunk adds at least as often as $Rendered, the
+# template's new file, and each line it removes no more often. A line the hunk both adds and removes doesn't count, nor
+# does an empty one; a hunk with no other line, or a missing file, gives false.
+function Test-HunkHeld([string]$File, [string[]]$Hunk, [string]$Rendered) {
+    $counts = foreach ($path in (Join-Path $project $File), $Rendered) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+        $count = [hashtable]::new([StringComparer]::Ordinal)
+        foreach ($line in [IO.File]::ReadAllLines($path)) { $count[$line.TrimEnd()] = 1 + $count[$line.TrimEnd()] }
+        $count
+    }
+    $net = [hashtable]::new([StringComparer]::Ordinal)
+    foreach ($line in $Hunk | Where-Object { $_ -match '^[+-].*\S' -and $_.Substring(1).Trim() }) {
+        $text = $line.Substring(1).TrimEnd()
+        $net[$text] += $(if ($line[0] -eq '+') { 1 } else { -1 })
+    }
+    $changed = @($net.Keys | Where-Object { $net[$_] })
+    if (-not $changed) { return $false }
+    foreach ($text in $changed) {
+        $has = [int]$counts[0][$text]
+        $template = [int]$counts[1][$text]
+        if ($net[$text] -gt 0 ? $has -lt $template : $has -gt $template) { return $false }
+    }
+    $true
+}
+
+# A hunk of the template's change as the update's notice shows it: nothing when the project's file already has it, the
+# hunk under a line that says so when the file holds its lines in another order or place, and else the hunk alone.
+function Get-UnheldHunk([string]$File, [string[]]$Hunk, [string]$Folder, [string]$Rendered) {
+    if (Test-HunkApplied $File $Hunk $Folder) { return }
+    if (Test-HunkHeld $File $Hunk $Rendered) { '(the file already holds each line this hunk adds, and none it removes, in another order or place: compare it before you copy)' }
+    $Hunk
+}
+
 # The fraction of the project file's distinct, trimmed, non-blank lines that the template's file also has; 1 for a file
 # with none.
 function Get-SharedLineFraction([string]$Project, [string]$Template) {
@@ -2360,12 +2394,13 @@ try {
                 $diff = git -C $TemplateClone diff --no-color --unified=1 $from $to -- $changed.Source
                 $title = "  $($changed.File), from the template source $($changed.Source -join ', '), which Copier couldn't render with this project's answers:"
             }
-            # Leave out a hunk the project's file already has; a file left with none isn't shown.
+            # Leave out a hunk the project's file already has, and mark one whose lines it holds elsewhere; a file left
+            # with none isn't shown.
             $hunk = @(
                 $current = @()
                 foreach ($line in @($diff | Where-Object { $_ -is [string] }) + '@@') {
                     if ($line.StartsWith('@@')) {
-                        if ($current -and -not ($rendered -and (Test-HunkApplied $changed.File $current $scratch))) { $current | ForEach-Object { "    $_" } }
+                        if ($current) { $(if ($rendered) { Get-UnheldHunk $changed.File $current $scratch $new } else { $current }) | ForEach-Object { "    $_" } }
                         $current = @()
                     }
                     if ($current -or $line.StartsWith('@@')) { $current += $line }

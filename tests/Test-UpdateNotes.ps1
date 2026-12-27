@@ -136,6 +136,10 @@
                 -TemplateClone from that folder, as it reads an absolute one, and stops, naming -TemplateClone, for
                 one that names no folder.
 
+      held-hunks Get-UnheldHunk leaves out a hunk of the template's change the project's file already has, marks one
+                whose added lines the file holds in another order or place, without the lines it removes, and gives
+                any other as it is.
+
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-notes-test-<process ID> in the temp
     folder, the run's own: deleted when every check passes, kept when one fails.
@@ -1727,6 +1731,53 @@ $packageManagerNote = & {
     }
 }
 $packageManagerNote
+
+# held-hunks: Get-UnheldHunk, on a hunk of the template's change and a project's file in a Git repository of its own.
+$heldHunks = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template/.template/Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'Test-HunkApplied', 'Test-HunkHeld', 'Get-UnheldHunk') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+        else { function Get-UnheldHunk { 'missing' } }
+    }
+    $project = Join-Path $Work 'held-hunks'
+    $null = New-Item -ItemType Directory -Path $project -Force
+    git -c init.defaultBranch=main init --quiet $project
+    # The template adds c and d after b and drops x; the file it renders now holds e twice.
+    $hunk = '@@ -1,3 +1,4 @@', ' b', '-x', '+c', '+d', ' e'
+    $rendered = Join-Path $Work 'held-hunks-rendered.txt'
+    [IO.File]::WriteAllText($rendered, "b`nc`nd`ne`ne`n")
+    $mark = '(the file already holds each line this hunk adds, and none it removes, in another order or place: compare it before you copy)'
+    $cases = [ordered]@{
+        'taken as the template has it is left out'               = @{ File = "b`nc`nd`ne`ne`n"; Want = @() }
+        'taken in another order is marked'                       = @{ File = "d`nother`nc`nb`n"; Want = @($mark) + $hunk }
+        'taken in another order with CRLF line endings is marked' = @{ File = "d`r`nother`r`nc`r`nb`r`n"; Want = @($mark) + $hunk }
+        'not taken is shown as it is'                            = @{ File = "b`nx`ne`n"; Want = $hunk }
+        'taken in part is shown as it is'                        = @{ File = "d`nother`nb`n"; Want = $hunk }
+        'taken with the old line left is shown as it is'         = @{ File = "d`nx`nc`nb`n"; Want = $hunk }
+        'whose lines differ only in case is shown as it is'      = @{ File = "D`nother`nC`nb`n"; Want = $hunk }
+        'in a file the project deleted is shown as it is'        = @{ File = $null; Want = $hunk }
+    }
+    Push-Location $project
+    try {
+        foreach ($name in $cases.Keys) {
+            $path = Join-Path $project 'file.txt'
+            if ($null -eq $cases[$name].File) { Remove-Item -LiteralPath $path } else { [IO.File]::WriteAllText($path, $cases[$name].File) }
+            $got = @(Get-UnheldHunk 'file.txt' $hunk $Work $rendered)
+            Check "held-hunks: a hunk $name" (($got -join "`n") -ceq (@($cases[$name].Want) -join "`n")) "got [$($got -join '|')]"
+        }
+        # A line the rendered file holds more often than the project's says nothing about the hunk that adds one more.
+        $common = '@@ -4,1 +4,2 @@', ' d', '+e'
+        [IO.File]::WriteAllText((Join-Path $project 'file.txt'), "e`nother`n")
+        $got = @(Get-UnheldHunk 'file.txt' $common $Work $rendered)
+        Check 'held-hunks: a hunk whose added line the file holds less often than the template''s is shown as it is' (($got -join "`n") -ceq ($common -join "`n")) "got [$($got -join '|')]"
+        $blank = '@@ -4,1 +4,2 @@', ' q', '+'
+        $got = @(Get-UnheldHunk 'file.txt' $blank $Work $rendered)
+        Check 'held-hunks: a hunk that only adds an empty line is shown as it is' (($got -join "`n") -ceq ($blank -join "`n")) "got [$($got -join '|')]"
+    }
+    finally { Pop-Location }
+}
+$heldHunks
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update notes tests: FAILED ($($failures.Count))"; exit 1 }
