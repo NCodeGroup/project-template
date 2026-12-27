@@ -33,7 +33,8 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 export const BYPASS = { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'pull_request' };
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 // Set in a session an agent or a workflow runs, where nobody is there to decide.
-const AGENT_VARIABLES = ['CLAUDECODE', 'COPILOT_AGENT_SESSION_ID', 'GITHUB_ACTIONS', 'CI'];
+// VS Code's agent terminals set AI_AGENT and COPILOT_AGENT.
+const AGENT_VARIABLES = ['CLAUDECODE', 'COPILOT_AGENT_SESSION_ID', 'COPILOT_AGENT', 'AI_AGENT', 'GITHUB_ACTIONS', 'CI'];
 
 export class Refusal extends Error {}
 class UsageError extends Error {}
@@ -53,6 +54,11 @@ async function askInTerminal(question) {
   }
 }
 
+// A person is there only when both streams are a terminal and nothing says an agent or a workflow runs the session.
+export function isAttended(env, input, output) {
+  return input.isTTY === true && output.isTTY === true && !AGENT_VARIABLES.some((name) => env[name]);
+}
+
 export function systemIo() {
   return {
     gh: (args, input) => command('gh', args, input),
@@ -60,7 +66,7 @@ export function systemIo() {
     ask: askInTerminal,
     log: (line) => console.log(line),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    attended: process.stdin.isTTY === true && process.stdout.isTTY === true && !AGENT_VARIABLES.some((name) => process.env[name]),
+    attended: isAttended(process.env, process.stdin, process.stdout),
     remote: (repo) => `https://github.com/${repo}.git`,
   };
 }

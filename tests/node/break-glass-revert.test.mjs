@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BYPASS, run } from '../../tools/break-glass-revert.mjs';
+import { BYPASS, isAttended, run } from '../../tools/break-glass-revert.mjs';
 
 const script = fileURLToPath(new URL('../../tools/break-glass-revert.mjs', import.meta.url));
 const env = {
@@ -262,6 +262,16 @@ test('a wrong argument exits 2 and calls nothing', async () => {
     }
     assert.deepEqual(state.calls, []);
   });
+});
+
+test('a terminal an agent or a workflow runs is not a person\'s', () => {
+  const terminal = { isTTY: true };
+  assert.equal(isAttended({}, terminal, terminal), true);
+  for (const name of ['CLAUDECODE', 'COPILOT_AGENT_SESSION_ID', 'COPILOT_AGENT', 'AI_AGENT', 'GITHUB_ACTIONS', 'CI']) {
+    assert.equal(isAttended({ [name]: '1' }, terminal, terminal), false, name);
+  }
+  assert.equal(isAttended({}, {}, terminal), false);
+  assert.equal(isAttended({}, terminal, {}), false);
 });
 
 test('the script itself refuses a session without a terminal', () => {

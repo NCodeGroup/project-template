@@ -9,5 +9,5 @@
   - It counts a check run on the second page and a commit status, and takes the newest run of a check
   - `--dry-run` and an answer that isn't the pull request's name change nothing, `--restore` takes off only the bypass the script adds, and a wrong argument exits 2 before any call
   - It files an issue with the reason, without a type where GitHub refuses the type, and prints it when it can't be filed
-  - It refuses a session without a terminal
+  - It refuses a session without a terminal, and takes a terminal where a variable of Claude Code, Copilot CLI, VS Code's agent or a workflow is set for no person's
   - **For:** Always
