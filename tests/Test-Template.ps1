@@ -42,6 +42,15 @@ function Invoke-Git {
     git -c user.name=template-test -c user.email=template-test@example.invalid @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
+# Returns "<file name>:<line>: <text>" for each if: of the workflow at $Path whose whole condition is a constant, with or
+# without ${{ }} and quotes, such as if: false or if: ${{ true }}.
+function Get-ConstantCondition([string]$Path) {
+    $number = 0
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $number++
+        if ($line -match '^\s*(?:- )?if:\s*["'']?(?:\$\{\{\s*)?(?:true|false|null|\d+)(?:\s*\}\})?["'']?\s*(?:#.*)?$') { "$(Split-Path -Leaf $Path):${number}: $($line.Trim())" }
+    }
+}
 # One message per pwsh run: block in the YAML files that PowerShell can't parse, with ${{ }} expressions swapped for text.
 function Get-PwshParseError([string[]]$Files) {
     $out = node "$repoRoot/tests/node/pwsh-steps.mjs" @Files 2>&1 | Out-String
@@ -742,6 +751,10 @@ foreach ($case in $cases) {
     $coverageGated = $case.Stack -in 'dotnet', 'python', 'node', 'powershell' -and $case.Data.coverage_gate -ne 'false'
     $coverageCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Coverage\*\* .*$').Value
     Check "${name}: docs/best-practices-criteria.md's Coverage check says CI doesn't gate on coverage exactly when it doesn't, and names Test-Coverage.ps1 exactly when it does" ($coverageCheck -and $coverageCheck.Contains("even when CI doesn't gate on it") -ne $coverageGated -and $coverageCheck.Contains('Test-Coverage.ps1') -eq $coverageGated) $coverageCheck
+    $collectsCoverage = $coverageCheck.Contains('`dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`')
+    Check "${name}: docs/best-practices-criteria.md's Coverage check collects the coverage on .NET with the command build/dod.ps1's Test stage runs, never with coverlet's collector" ($collectsCoverage -eq ($case.Stack -eq 'dotnet') -and -not $criteriaText.Contains('XPlat Code Coverage')) $coverageCheck
+    $fixedRow = [regex]::Match($criteriaText, '(?m)^\| `static_analysis_fixed` \|.*$').Value
+    Check "${name}: docs/best-practices-criteria.md's static_analysis_fixed row leaves out Scorecard's dismissed alerts exactly on a stack CodeQL analyzes" ($fixedRow -and $fixedRow.Contains('not code findings, so never name a dismissed one here') -eq ($case.Stack -in 'dotnet', 'node', 'python')) $fixedRow
     # A .NET project's map answers dynamic_analysis_unsafe by checking for unsafe code, with an Unsafe code check; another stack's answers N/A.
     $unsafeRows = @([regex]::Matches($criteriaText, '(?m)^\| `dynamic_analysis_unsafe` \|.*$') | ForEach-Object Value)
     $unsafeCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Unsafe code\*\* .*$').Value
@@ -883,7 +896,7 @@ foreach ($case in $cases) {
         $dodBullet = [regex]::Match($rulesText, '(?m)^- `\./build/dod\.ps1` is the Definition of Done: .*$').Value
         $csharpRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp.instructions.md'))
         $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
-        $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
+        $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and $dodBullet.Contains('`-Serial`') -and $csharpRules.Contains('`-Serial` tests the solution''s projects one after another') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
         Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
         Check "${name}: the .NET rules never say build/dod.ps1 checks the README layout as CI does, since CI checks it only through that gate" (-not $csharpRules.Contains('README layout as CI does') -and -not $rulesText.Contains('README layout as CI does')) 'README layout as CI does'
         Check "${name}: the .NET rules say how to add a project to a .slnx without CRLF" (($rulesText -replace '\s+', ' ').Contains('run `dotnet csharpier format` on the `.slnx` after it, or add the project''s line to the `.slnx` as text')) ''
@@ -1471,6 +1484,9 @@ foreach ($case in $cases) {
         $answers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
         Check "${name}: the answer is recorded" ($answers -match '(?m)^code_review: true?$') $answers
     }
+    # actionlint's if-cond rule fails a condition that is a constant, such as if: false, so no workflow has one.
+    $constantIf = @(foreach ($workflowFile in Get-ChildItem -LiteralPath (Join-Path $dest '.github/workflows') -File -Filter '*.yml') { Get-ConstantCondition $workflowFile.FullName })
+    Check "${name}: no workflow has a condition that is a constant, which actionlint fails" (-not $constantIf) ($constantIf -join '; ')
     # The check that loads the NCode Review release a pull request pins: the runner loads the action of a step that never
     # runs too.
     $pinPath = Join-Path $dest '.github\workflows\code-review-pin.yml'
@@ -1479,7 +1495,7 @@ foreach ($case in $cases) {
         $pinText = (Get-Content -LiteralPath $pinPath -Raw) -replace "`r", ''
         $pinUses = [regex]::Matches($pinText, '(?m)^\s+(?:- )?uses: (.+)$')
         $callerPin = [regex]::Match((Get-Content -LiteralPath $reviewCaller -Raw), '(?m)^\s+uses: (NCodeGroup/code-review@[^\r\n]+)').Groups[1].Value
-        Check "${name}: code-review-pin.yml's one job, Code review pin, names the action at code-review.yml's pin in a step that never runs, on pull_request and merge_group, with no permissions and no secret" ($pinUses.Count -eq 1 -and $callerPin -and $pinUses[0].Groups[1].Value -ceq $callerPin -and $pinText.Contains("        if: false`n        uses: NCodeGroup/code-review@") -and $pinText -match '(?m)^    name: Code review pin$' -and [regex]::Matches($pinText, '(?m)^    runs-on: ').Count -eq 1 -and $pinText -match '(?m)^  pull_request:$' -and $pinText -match '(?m)^  merge_group:$' -and $pinText -match '(?m)^permissions: \{\}$' -and -not $pinText.Contains('secrets.')) $pinText
+        Check "${name}: code-review-pin.yml's one job, Code review pin, names the action at code-review.yml's pin in a step that never runs, on pull_request and merge_group, with no permissions and no secret" ($pinUses.Count -eq 1 -and $callerPin -and $pinUses[0].Groups[1].Value -ceq $callerPin -and $pinText.Contains("        if: github.event_name == 'never'`n        uses: NCodeGroup/code-review@") -and $pinText -match '(?m)^    name: Code review pin$' -and [regex]::Matches($pinText, '(?m)^    runs-on: ').Count -eq 1 -and $pinText -match '(?m)^  pull_request:$' -and $pinText -match '(?m)^  merge_group:$' -and $pinText -match '(?m)^permissions: \{\}$' -and -not $pinText.Contains('secrets.')) $pinText
     }
     $ci = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\ci.yml') -Raw
     Check "${name}: CI sets up Node.js from .node-version exactly when the project uses Node.js" ($ci.Contains('node-version-file: .node-version') -eq $usesNode -and ([regex]::Matches($ci, 'uses: actions/setup-node@').Count -eq [int]$usesNode)) $ci
@@ -2043,8 +2059,10 @@ Check 'repository: .github/workflows/code-review.yml is identical to template/.g
 $reviewPinFiles = '.github\workflows\code-review.yml', '.github\workflows\test-template.yml', 'template\.github\workflows\code-review.yml', 'template\.github\workflows\code-review-pin.yml'
 $reviewPins = @(foreach ($file in $reviewPinFiles) { $found = [regex]::Matches([IO.File]::ReadAllText((Join-Path $repoRoot $file)), '(?m)^\s+(?:- )?uses: (NCodeGroup/code-review@[^\r\n]+)'); if ($found.Count) { $found | ForEach-Object { $_.Groups[1].Value } } else { "none in $file" } })
 Check 'repository: code-review.yml, code-review-pin.yml and test-template.yml pin the same NCode Review release (move the pin in each one together)' (@($reviewPins | Select-Object -Unique).Count -eq 1) (@($reviewPins | Select-Object -Unique) -join ', ')
+$constantIf = @(foreach ($workflowFile in Get-ChildItem -LiteralPath (Join-Path $repoRoot '.github/workflows') -File -Filter '*.yml') { Get-ConstantCondition $workflowFile.FullName })
+Check 'repository: no workflow has a condition that is a constant, which actionlint fails' (-not $constantIf) ($constantIf -join '; ')
 $testWorkflow = [IO.File]::ReadAllText((Join-Path $repoRoot '.github\workflows\test-template.yml'))
-Check 'repository: the required test job passes only when the job that loads the pinned NCode Review did' ($testWorkflow -match '(?m)^    needs: \[suite, workflows, review-pin\]\r?$' -and $testWorkflow.Contains('REVIEW_PIN: ${{ needs.review-pin.result }}') -and $testWorkflow.Contains('&& test "$REVIEW_PIN" = success') -and $testWorkflow -match "(?m)^        if: false\r?\n        uses: NCodeGroup/code-review@") 'test-template.yml'
+Check 'repository: the required test job passes only when the job that loads the pinned NCode Review did' ($testWorkflow -match '(?m)^    needs: \[suite, workflows, review-pin\]\r?$' -and $testWorkflow.Contains('REVIEW_PIN: ${{ needs.review-pin.result }}') -and $testWorkflow.Contains('&& test "$REVIEW_PIN" = success') -and $testWorkflow -match "(?m)^        if: github\.event_name == 'never'\r?\n        uses: NCodeGroup/code-review@") 'test-template.yml'
 # Names of the tests/Test-*.ps1 scripts under $Root that .github/workflows/test-template.yml has no "run: ./tests/<name>" line for.
 function Get-UnlistedTestScript([string]$Root) {
     $yml = [IO.File]::ReadAllText((Join-Path $Root '.github\workflows\test-template.yml'))

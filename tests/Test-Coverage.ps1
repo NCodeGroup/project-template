@@ -9,6 +9,8 @@
                    branch minimum, and passes with -Branches 50.
       excluded     Uncovered lines of test code and of the template's files don't count.
       outside      A file outside the repository's root, such as a package's own source, doesn't count.
+      windows      A source file a package's build named with a Windows path, by its whole name, a share's or a
+                   <source> on a drive this machine doesn't have, doesn't count, whatever system reads the report.
       merge        Two Cobertura reports that each cover one of two lines merge to full coverage.
       lcov         An lcov.info at the root, 9 of 10 lines and 8 of 10 branches, passes the defaults.
       coverage.py  A report with relative file names and a <source> is read, and a failure names the least covered files.
@@ -89,6 +91,19 @@ Write-Fixture (Join-Path $dir 'coverage.xml') (New-Cobertura @(
         (New-Class (Join-Path $Work 'elsewhere/Dep.fs') @((New-Line 1 0), (New-Line 2 0)))))
 $r = Invoke-Coverage $dir
 Check 'outside: a file outside the repository''s root doesn''t count' ($r.ExitCode -eq 0 -and $r.Output.Contains('Statement coverage: 100.0%') -and $r.Output.Contains('2 of 2 lines')) $r.Output
+
+# windows: a package built on Windows names its sources with a drive, as FSharp.Core and FsCheck do, or with a share.
+$dir = New-Folder 'windows'
+Write-Fixture (Join-Path $dir 'coverage.xml') (New-Cobertura @(
+        (New-Class (Join-Path $dir 'src/Calc.cs') @((New-Line 1 1), (New-Line 2 1))),
+        (New-Class 'Q:\workspace\_work\1\s\src\Dep\File.fs' @((New-Line 1 0), (New-Line 2 0))),
+        (New-Class 'q:/a/Dep/File.fs' @((New-Line 1 0), (New-Line 2 0))),
+        (New-Class '\\server\share\Dep\File.fs' @((New-Line 1 0), (New-Line 2 0)))))
+$r = Invoke-Coverage $dir
+Check 'windows: a file a package names with a Windows path doesn''t count' ($r.ExitCode -eq 0 -and $r.Output.Contains('Statement coverage: 100.0%') -and $r.Output.Contains('2 of 2 lines')) $r.Output
+Write-Fixture (Join-Path $dir 'coverage.xml') (New-Cobertura @(New-Class 'src\Dep\File.fs' @((New-Line 1 0), (New-Line 2 0))) 'Q:\a\')
+$r = Invoke-Coverage $dir
+Check 'windows: a relative name under a source on a drive this machine doesn''t have doesn''t count' ($r.ExitCode -eq 0 -and $r.Output.Contains('measure no code')) $r.Output
 
 # merge: two reports that each cover one of two lines.
 $dir = New-Folder 'merge'

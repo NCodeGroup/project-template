@@ -718,7 +718,7 @@ Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot sk
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
-$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim().Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
+$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim().Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs').Replace('{{WATCH_SCRIPT}}', '.template/watch-pull-requests.mjs')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($landText, $lineText, '## Land the Pull Request', '## Stop the Line'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('Never merge it, mark it ready for review, turn on auto-merge, resolve a review thread, force-push, or push with `--no-verify`. Under the `landing` line''s `merge=auto`, Land the Pull Request below makes the only exceptions', 'confirm the entry''s merge commit as Stop the Line item 3 says'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a review thread, dismiss a review or an alert', 'Land the Pull Request below makes the only exceptions, between passes'))
@@ -1360,6 +1360,17 @@ $m = @(foreach ($entry in @(Get-ChildItem -Path (Join-Path $repoRoot '.github\sk
 })
 $m += @(Get-MissingText 'template\.github\skills\plan-issue\SKILL.md' '**Set up the checkout.** A worktree is a fresh checkout')
 Check 'workflow: no split skill leaves the later items of a numbered list behind its part''s pointer line' (-not $m) ($m -join '; ')
+# The new-worktree part ends before the paragraph its items send a run to, which stays in the skill's SKILL.md.
+$m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) {
+    foreach ($tree in 'template\', '') {
+        $skill = Join-Path $repoRoot "$tree.github\skills\$cmd"
+        $part = [IO.File]::ReadAllText((Join-Path $skill 'references\new-worktree.md'))
+        $sent = [regex]::Matches($part, 'go on with the paragraph \*\*Set up the checkout\*\*, which follows this list, in `SKILL\.md` where the list is in a file of its own\.').Count
+        if ($sent -ne 2 -or [regex]::Matches($part, 'Set up the checkout').Count -ne 2) { "$tree.github\skills\${cmd}: its new-worktree part names the paragraph another way" }
+        if (-not [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md')).Contains("`n**Set up the checkout.** ")) { "$tree.github\skills\${cmd}: its SKILL.md lacks the paragraph" }
+    }
+})
+Check 'workflow: the new-worktree part of each Copilot skill says that the paragraph Set up the checkout is in SKILL.md, where it is' (-not $m) ($m -join '; ')
 # The check of the new-worktree part finds no fault in a copy of a skill as it is, and names the one fault of a copy
 # whose new-worktree part has no file and of one whose list doesn't name that part.
 $worktreeSkill = Join-Path $Work 'worktree-skill'
@@ -2819,6 +2830,8 @@ Check 'workflow: the runs wait between checks on the watcher Get-HybridPromptTex
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives a session that waits in model turns, up to 240 seconds')
 $m += @(if ((Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Contains('every five minutes')) { 'workflow\templates\_stop-the-line.md: still checks every five minutes' })
 Check 'workflow: Stop the Line checks a merge commit''s runs on the wait Watch the Pull Request gives' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('`node ".template/watch-pull-requests.mjs" --until <until> --commit <merged>` after the prelude', 'and when item 2 re-runs a failed run, start the watcher again', 'Where the watcher can''t run, as Watch the Pull Request item 1 says, check `<merged>` in model turns instead', 'as after the watcher''s `state=limit`, stop waiting'))
+Check 'workflow: Stop the Line waits for a merge commit''s runs on the watcher, and in model turns only where it can''t run' (-not $m) ($m -join '; ')
 # Each tool's copy waits on the watcher in its tool's way, and no generated command sleeps past 240 seconds
 # between model-turn checks.
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'Between passes, run the watcher that Watch the Pull Request below gives')
@@ -3079,6 +3092,10 @@ Check 'workflow: decompose-issue reads each story''s repository, files only the 
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('A release whose publication failed can be published by a later release', 'until one whose commit holds `<tagged>`', 'says that a re-run on the tag or the next version publishes it'))
 Check 'workflow: run-epic counts a blocker''s release whose publication failed as published once a later release that holds its commit is published' (-not $m) ($m -join '; ')
 
+# analyze-decision names the way of docs/decisions/README.md for work bigger than one plan.
+$m = @(Get-MissingText (Get-CommandCopies 'analyze-decision') ('When the recommendation needs more than one plan, say so in your reply', 'so this record lands with the first plan', 'and `/decompose-issue` files an epic for the plans after the first'))
+$m += @(Get-MissingText 'template\docs\decisions\README.md.jinja' 'Work bigger than one plan starts as a design document in `docs/designs/`')
+Check 'workflow: analyze-decision says what becomes of a recommendation that needs more than one plan, as docs/decisions/README.md does' (-not $m) ($m -join '; ')
 # analyze-decision changes the status line and index row of each record the new one supersedes or amends.
 $m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\prompts\analyze-decision.prompt.md', 'template\.github\skills\analyze-decision\SKILL.md', '.claude\commands\analyze-decision.md') ('the new ADR supersedes it, or amends it when it changes only part of it', 'change that record''s status line to `Superseded by NNNN` or `Accepted (amended by NNNN)`', 'with each status line and index row this changed'))
 $m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', '.claude\commands\analyze-architecture.md') 'with the status line and index row of each record it supersedes or amends, staging only those files')
@@ -3145,6 +3162,13 @@ $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('as the stage r
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'That rule keeps a check from reading a secret or a value the environment controls')
 $m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'or contains text copied from a comment. That rule keeps a check from reading a secret or a value the environment controls: a Done-when may still set a variable')
 Check 'workflow: run-feedback reads the merge state again before a push, and a fix step''s check may set a variable for itself or a child process' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'best-practices') 'after deleting `artifacts/test-results`, `dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`, then `./.template/Test-Coverage.ps1 -Report artifacts/test-results`')
+Check 'workflow: best-practices collects a .NET project''s coverage with the command build/dod.ps1 runs, after deleting the earlier reports' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'best-practices') ('code-scanning/alerts?tool_name=CodeQL&state=dismissed&per_page=100', 'must name each CodeQL alert dismissed as won''t fix'))
+$m += @(foreach ($p in Get-CommandCopies 'best-practices') { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('code-scanning/alerts?state=dismissed')) { "${p}: still reads every tool's dismissed alerts" } })
+Check 'workflow: best-practices counts only CodeQL''s dismissed alerts for static_analysis_fixed, never a Scorecard posture check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'list every kind of run that reaches that stage, trace each through every later stage, values read before the run changed them included, and report every gap in this round')
+Check 'workflow: review-plan-diff traces every kind of run that reaches a stage a diff runs at another time through every later stage' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('Keep only the issues the project''s own people wrote', 'needs a decision, when its fix would change an accepted decision record', 'When that command fails, run `git remote set-head origin --auto` and run it once more.'))
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') ('without its `origin/` prefix', 'git rev-parse --is-shallow-repository', 'FsCheck.Xunit.v3', 'write no prompt, and delete any `best-practices-prompt.txt`'))
 $m += @(Get-MissingText (Get-CommandCopies 'analyze-decision') 'run once more after `git remote set-head origin --auto` when it fails')

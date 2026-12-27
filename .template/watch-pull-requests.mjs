@@ -1,21 +1,28 @@
 // Copyright (c) 2026 Marcin Polewski
 // SPDX-License-Identifier: MIT
 
-// Watches pull requests while a run waits on them, as the template's ADR-0947 decision 5 says: it reads GitHub after 60
-// seconds, then twice as long each time nothing moves, up to 300, back to 60 when anything moves, and exits once
-// something needs the run or the wait limit passes.
+// Watches pull requests, or the Actions runs of a commit, while a run waits on them, as the template's ADR-0947
+// decision 5 says: it reads GitHub after 60 seconds, then twice as long each time nothing moves, up to 300, back to 60
+// when anything moves, and exits once something needs the run or the wait limit passes.
 // Usage: node .template/watch-pull-requests.mjs --until <time> <pull>@<since> [<pull>@<since> ...]
+//        node .template/watch-pull-requests.mjs --until <time> --commit <commit>
 // <pull> is a number or <owner>/<repo>#<number>; times are UTC, yyyy-MM-ddTHH:mm:ssZ. The events are merged, closed,
 // conflict, behind and, at or after <since>, a review, a comment written or edited, or a check run on the head that
 // completed; a review or comment whose body starts with Autopilot: or / is the run's own. It prints state=events,
 // state=limit or state=failed, a pull=<pull><TAB><events> line per pull request, <events> being none, failed or a
 // comma-separated list, and an error=<call><TAB><message> line per failed read, and exits 0, 20 or 21. A failed read
 // answers nothing: it ends the watch as failed. A bad argument exits 2, with the usage on standard error.
+// With --commit it runs the check of check-default-branch.mjs, beside this script, on that commit of 40 hexadecimal
+// digits until two checks in a row give state=runs, since a release starts its publication only once its own run ends,
+// one gives state=stopped, or <time> passes. It prints state=runs, state=stopped or state=limit, then the last check's
+// other lines, and exits 0, 21 or 20. It checks once also when <time> has passed.
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { checkDefaultBranch, formatReport as formatCheck } from './check-default-branch.mjs';
 
-export const USAGE = 'Usage: node .template/watch-pull-requests.mjs --until <time> <pull>@<since> [<pull>@<since> ...]';
-export const EXIT_CODES = Object.freeze({ events: 0, limit: 20, failed: 21 });
+export const USAGE = `Usage: node .template/watch-pull-requests.mjs --until <time> <pull>@<since> [<pull>@<since> ...]
+       node .template/watch-pull-requests.mjs --until <time> --commit <commit>`;
+export const EXIT_CODES = Object.freeze({ events: 0, runs: 0, limit: 20, failed: 21, stopped: 21 });
 export const FIRST_WAIT = 60;
 export const LONGEST_WAIT = 300;
 export const PAGE_SIZE = 100;
@@ -25,6 +32,7 @@ export const CALL_TIMEOUT_MS = 2 * 60 * 1000;
 export const MAX_OUTPUT_BYTES = 1 << 28;
 export const EVENTS = ['review', 'comment', 'check', 'conflict', 'behind', 'merged', 'closed'];
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const COMMIT = /^[0-9a-f]{40}$/;
 const PULL = /^(?:([A-Za-z0-9][A-Za-z0-9-]*)\/(?!\.\.?#)([A-Za-z0-9._][A-Za-z0-9._-]*)#)?([1-9][0-9]{0,9})$/;
 
 // A call that failed: the command line its error= line names, and the first line of its error.
@@ -49,12 +57,17 @@ export function call(args, timeoutMs = CALL_TIMEOUT_MS) {
   return result.stdout;
 }
 
-// The arguments as { until, pulls: [{ name, repo, number, since }] }, times in milliseconds, or null when they don't
-// fit the usage or a time of the right shape names no date, such as month 13, which would never let the limit pass.
+// The arguments as { until, pulls: [{ name, repo, number, since }] } or { until, commit }, times in milliseconds, or
+// null when they don't fit the usage or a time of the right shape names no date, such as month 13, which would never
+// let the limit pass.
 export function parseArgs(argv) {
   if (argv.length < 3 || argv[0] !== '--until' || !TIME.test(argv[1])) return null;
   const until = Date.parse(argv[1]);
   if (Number.isNaN(until)) return null;
+  if (argv[2] === '--commit') {
+    const commit = argv[3]?.toLowerCase() ?? '';
+    return argv.length === 4 && COMMIT.test(commit) ? { until, commit } : null;
+  }
   const pulls = [];
   for (const arg of argv.slice(2)) {
     const at = arg.lastIndexOf('@');
@@ -163,6 +176,28 @@ export async function watch({ until, pulls }, { read = readPull, sleep = sleepSe
   }
 }
 
+// Watches a commit's Actions runs until two checks in a row give runs, one gives stopped or until passes; returns the
+// state and the last check's result. A check with a run that hasn't completed, or whose lines differ from the ones of
+// the check before, counts as something moving. The second of two checks that give runs may come after until.
+export async function watchCommit({ until, commit }, { check = checkDefaultBranch, sleep = sleepSeconds, now = Date.now } = {}) {
+  let last;
+  let wait = FIRST_WAIT;
+  for (;;) {
+    const left = until - now();
+    const confirming = last?.state === 'runs';
+    if (last && left <= 0 && !confirming) return { state: 'limit', check: last };
+    if (confirming) await sleep(FIRST_WAIT);
+    else if (left > 0) await sleep(Math.min(wait, Math.ceil(left / 1000)));
+    const result = check({ commit });
+    if (result.state === 'stopped' || (confirming && result.state === 'runs')) return { state: result.state, check: result };
+    wait = nextWait(wait, (result.running ?? []).length > 0 || (last !== undefined && formatCheck(last) !== formatCheck(result)));
+    last = result;
+  }
+}
+
+// The state line, then the last check's lines after its own state line, which says what that one check gave.
+export const formatCommitReport = ({ state, check }) => `state=${state}\n${formatCheck(check).replace(/^state=.*\n/, '')}`;
+
 // A field as a line prints it: a JSON string when it holds a tab, a carriage return or a line feed, or starts with ".
 export const field = (value) => (/[\t\r\n]/.test(value) || value.startsWith('"') ? JSON.stringify(value) : value);
 
@@ -179,8 +214,8 @@ export async function main(argv, io = {}) {
     process.stderr.write(`${USAGE}\n`);
     return 2;
   }
-  const result = await watch(args, io);
-  process.stdout.write(formatReport(result));
+  const result = args.commit ? await watchCommit(args, io) : await watch(args, io);
+  process.stdout.write(args.commit ? formatCommitReport(result) : formatReport(result));
   return EXIT_CODES[result.state];
 }
 

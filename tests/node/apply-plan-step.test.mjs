@@ -63,7 +63,7 @@ test('a text found no time fails and writes nothing', () => {
   const result = run(plan(step(1, create('new.txt', 'x'), replace('a.txt', 'four', 'FOUR'))), { 'a.txt': 'one\n' });
   try {
     assert.equal(result.status, 1);
-    assert.equal(result.stderr, 'step 1: a.txt: the text to find occurs 0 times, not once\n');
+    assert.equal(result.stderr, 'step 1: a.txt: the text to find occurs 0 times, not once: the file holds none of its lines\n');
     assert.equal(result.stdout, '');
     assert.equal(result.read('a.txt'), 'one\n');
     assert.equal(result.has('new.txt'), false);
@@ -90,9 +90,38 @@ test('replace every replaces each occurrence and fails when there is none', () =
   const none = run(plan(step(1, replace('a.txt', 'z', 'y', 'replace every:'))), { 'a.txt': 'x\n' });
   try {
     assert.equal(none.status, 1);
-    assert.match(none.stderr, /^step 1: a\.txt: the text to find occurs 0 times/);
+    assert.equal(none.stderr, 'step 1: a.txt: the text to find occurs 0 times, not at least once: the file holds none of its lines\n');
     assert.equal(none.read('a.txt'), 'x\n');
   } finally { done(none); }
+});
+
+test('a text found no time names its first line the file does not hold and the longest run of its lines the file holds', () => {
+  const long = 'x'.repeat(90);
+  const cases = [
+    // A line wrapped at another word, with the longest run after it, and the last line matched as the start of a line.
+    ['zero\none\ntwo\nthree\nfour and more\n', 'one\ntwo words\nthree\nfour', 'doesn\'t hold its line 2, "two words"; the longest run of its lines it holds is lines 3 to 4, at line 4 of the file'],
+    // The first line matched as the end of a line, and a run of one line.
+    ['a one\nb\n', 'one\nc', 'doesn\'t hold its line 2, "c"; the longest run of its lines it holds is line 1, at line 1 of the file'],
+    // An empty line is part of a run, never a run of its own.
+    ['one\n\ntwo\n\n', 'one\n\nTWO', 'doesn\'t hold its line 3, "TWO"; the longest run of its lines it holds is lines 1 to 2, at line 1 of the file'],
+    ['b\n\nc\n', 'one\n\ntwo', 'holds none of its lines'],
+    // A long line is cut at 80 characters.
+    ['one\n', `one\n${long}`, `doesn't hold its line 2, "${long.slice(0, 80)}..."; the longest run of its lines it holds is line 1, at line 1 of the file`],
+    ['one\nx\ntwo\n', 'one\ntwo', 'holds each of its lines, but not one after another; the longest run of its lines it holds is line 1, at line 1 of the file'],
+    // CRLF files are compared line by line too, and a file that mixes line endings says so.
+    ['zero\r\none\r\ntwo\r\n', 'one\nTWO', 'doesn\'t hold its line 2, "TWO"; the longest run of its lines it holds is line 1, at line 2 of the file'],
+    ['zero\r\none\ntwo\n', 'one\ntwo', 'holds its lines at line 2, with other line endings between them'],
+  ];
+  for (const [text, find, says] of cases) {
+    for (const [shape, times] of [['replace:', 'once'], ['replace every:', 'at least once']]) {
+      const result = run(plan(step(1, replace('a.txt', find, 'new', shape))), { 'a.txt': text });
+      try {
+        assert.equal(result.status, 1, result.stdout);
+        assert.equal(result.stderr, `step 1: a.txt: the text to find occurs 0 times, not ${times}: the file ${says}\n`);
+        assert.equal(result.read('a.txt'), text);
+      } finally { done(result); }
+    }
+  }
 });
 
 test('the edits of a step apply in order, each to the text the earlier ones left', () => {
@@ -384,6 +413,52 @@ test('a line that opens an edit but names no file fails, names the line and writ
       assert.equal(result.read('a.txt'), 'one\ntwo\n');
     } finally { done(result); }
   }
+});
+
+test('a line that opens an edit by a place in the file fails, names the line and writes nothing', () => {
+  const openers = [
+    'Then, in the same paragraph, replace:',
+    'In the same section, after its first line, add:',
+    'After that line, insert:',
+    'At the end of the file, add this line:',
+    'Below the table, then append:',
+    'In this list replace every:',
+    'Below it, add:',
+  ];
+  for (const opener of openers) {
+    const other = `- Change: ${opener}\n\n${block('two')}\n`;
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\ntwo\n' });
+    try {
+      assert.equal(result.status, 1, `an edit that names a place alone is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\ntwo\n');
+    } finally { done(result); }
+  }
+});
+
+test('a line with: before a fenced block that belongs to no edit fails, whatever words come before it', () => {
+  const other = `- Swap the second line of it:\n\n${block('two')}\n\n  with:\n\n${block('TWO')}\n`;
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\ntwo\n' });
+  try {
+    assert.equal(result.status, 1, 'an edit in words the script does not know is skipped without a word');
+    assert.match(result.stderr, /^step 1: line \d+ gives a replacement for no edit: the line that opens it is in no shape the plan format gives\n$/);
+    assert.equal(result.read('a.txt'), 'one\ntwo\n');
+  } finally { done(result); }
+});
+
+test('a line that names a place in the file but asks for no edit is no edit', () => {
+  const prose = [
+    `- In the same step, the output must not change:\n\n${block('ok')}\n`,
+    `- In the terminal, add the remote:\n\n${block('git remote add')}\n`,
+    `- At the end of the run, the script prints:\n\n${block('ok')}\n`,
+    `- On the command line, add the remote:\n\n${block('git remote add')}\n`,
+    `- In this section, run the add script:\n\n${block('npm run add')}\n`,
+  ];
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose)), { 'a.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'ONE\n');
+  } finally { done(result); }
 });
 
 test('a line that asks for a move or a delete in another form fails, although no fenced block follows it', () => {

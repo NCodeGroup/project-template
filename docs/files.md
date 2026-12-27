@@ -43,6 +43,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Stops at the first failing stage and ends with `Definition of Done: PASSED`
   - `-Fast` (Debug, no pack) is the local gate a new project's Landing section names
   - `-Filter` narrows the tests
+  - `-Serial` runs the tests of the solution's projects one after another, for test projects that can't share the machine
   - CI runs it while the build and test commands are the defaults
 - `NCodeGroup.png` (.NET, `nuget_package`): The NCode Group package icon, the `{N}` mark on a blue tile at 128 by 128 pixels
   - When `package_icon` names it, the default for the author NCode Group: NCodeGroup/brand's blue NuGet tile, from the release `brand.lock.json` pins
@@ -83,7 +84,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - CI runs it for every stack, from a full clone, and `build/dod.ps1` runs it for .NET
 - `.template/Test-Coverage.ps1`: Reads the coverage reports the tests wrote, Cobertura (.NET, Python, PowerShell) or LCOV (Node.js)
   - Merges them line by line
-  - Leaves out test code and the template's files
+  - Leaves out test code, the template's files and every file outside the repository, such as a source file of a package that ships its symbols, also one its build named with a Windows path
   - Prints the statement and branch coverage
   - With the `coverage_gate` answer, fails CI below 90% of the statements or 80% of the branches, the OpenSSF Best Practices gold thresholds
   - A report without branch data, as Pester writes, counts its branches as covered ([ADR-0026](../template/docs/decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md))
@@ -297,7 +298,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced, a text appended, a file moved and a file deleted, in the shapes the plan format gives them
   - `--check` writes nothing and prints what each edit would do, such as `would append to <path>`
   - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return, a path outside the root or a line that opens an edit before a fenced block in a shape the plan format doesn't give, or that names no file, fails it, and a step that fails writes nothing
+  - For a text to find that occurs no time, it names the text's first line the file doesn't hold, and which of its lines the longest run the file holds takes, with that run's line in the file
   - An edit whose verb is in lower case, such as a line that starts with `Then append to`, is in no shape the plan format gives, so it fails the step too
+  - So does an edit that names only a place, such as `Then, in the same paragraph, replace:`, and a line `with:` before a fenced block that belongs to no edit
   - The planning commands' dry run applies each step with it, so every planner applies a step's text the same way
 - `.template/check-default-branch.mjs`: Checks a commit of the default branch for Stop the Line and prints its state, `commit=<id>`, its failed and running runs, and each workflow that watches it with no run, `waiting`, `missing` or `unreadable` ([ADR-0918](../template/docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md))
   - It runs `git fetch origin` first, prints `state=runs`, `state=waits` or `state=stopped` on its first line and exits 0, 20 or 21 to match
@@ -314,6 +317,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It needs Node.js, `git` and `gh`
 - `.template/watch-pull-requests.mjs`: Watches pull requests while a run waits on them, with no model turns, and ends once one needs the run, the wait limit passes or a read fails ([ADR-0947](../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md))
   - `node .template/watch-pull-requests.mjs --until <time> <pull>@<since> ...`; it exits 0, 20 or 21 for `state=events`, `state=limit` or `state=failed`
+  - `node .template/watch-pull-requests.mjs --until <time> --commit <commit>` runs `.template/check-default-branch.mjs`'s check on a commit, such as a pull request's merge commit, until two checks in a row print `state=runs`, one prints `state=stopped` or the time passes, and prints the last check's lines
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, and that no list item is only a link to a decision record, which names its title too, skipping code and links with a scheme; CI's `Markdown checks` job runs it
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later

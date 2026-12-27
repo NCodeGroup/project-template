@@ -136,6 +136,10 @@
                 -TemplateClone from that folder, as it reads an absolute one, and stops, naming -TemplateClone, for
                 one that names no folder.
 
+      held-hunks Get-UnheldHunk leaves out a hunk of the template's change the project's file already has, marks one
+                whose change the file holds, by a count of its lines, in another order or place, and gives any other
+                as it is.
+
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-notes-test-<process ID> in the temp
     folder, the run's own: deleted when every check passes, kept when one fails.
@@ -1194,9 +1198,9 @@ $badgeReminder
 # code-review: Get-CodeReviewNote, run from inside each fixture folder, which is also the project.
 $codeReviewNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    # Invoke-HostApi and Test-RulesetRefused are loaded only when the script has them, so a missing one fails its cases
+    # Invoke-HostApi and Get-RulesetAnswer are loaded only when the script has them, so a missing one fails its cases
     # below instead of stopping the run.
-    foreach ($fnName in 'Invoke-HostApi', 'Test-RulesetRefused', 'Get-CodeReviewNote') {
+    foreach ($fnName in 'Invoke-HostApi', 'Get-RulesetAnswer', 'Get-CodeReviewNote') {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -1249,8 +1253,9 @@ $codeReviewNote = & {
     $wrongSites = @($callSites | Where-Object { $_.CommandElements.Count -ne 2 -or $_.CommandElements[1].Extent.Text -cne '$originRepository' })
     Check 'code-review: each of the update''s calls passes $originRepository' ($callSites.Count -ge 2 -and -not $wrongSites.Count) "calls [$(($callSites | ForEach-Object { $_.Extent.Text }) -join '|')]"
     # Where GitHub refuses the repository's rulesets and asks for an upgrade, as for a private repository on GitHub Free,
-    # no ruleset can require the approval (ADR-0056, ADR-0064), so the note is left out. A stand-in for gh records its
-    # arguments and answers the rulesets read as CODE_REVIEW_TEST_GH says.
+    # no ruleset can require the approval (ADR-0056, ADR-0064), so the note is left out. Where the read gives no answer,
+    # the note says that its fix may not apply. A stand-in for gh records its arguments and answers the rulesets read as
+    # CODE_REVIEW_TEST_GH says.
     $bin = Join-Path $Work 'code-review-bin'
     $empty = Join-Path $Work 'code-review-empty'
     $calls = Join-Path $Work 'code-review-calls.log'
@@ -1275,12 +1280,12 @@ exit 0
         $rulesetCases = [ordered]@{
             'rulesets refused'                    = @{ Gh = 'upgrade'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $false; Call = $true }
             'rulesets refused, setup complete'    = @{ Gh = 'upgrade'; Repository = 'example/demo'; Workflow = $complete; Draft = 'yes'; Note = $false; Call = $false }
-            'rulesets readable'                   = @{ Gh = 'readable'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'rulesets refused for another reason' = @{ Gh = 'forbidden'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'refusal without JSON'                = @{ Gh = 'not-json'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'gh answers nothing'                  = @{ Gh = 'silent'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
-            'no GitHub repository'                = @{ Gh = 'upgrade'; Repository = ''; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $false }
-            'no gh'                               = @{ Gh = 'none'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $false }
+            'rulesets readable'                   = @{ Gh = 'readable'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $false; Call = $true }
+            'rulesets refused for another reason' = @{ Gh = 'forbidden'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $true }
+            'refusal without JSON'                = @{ Gh = 'not-json'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $true }
+            'gh answers nothing'                  = @{ Gh = 'silent'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $true }
+            'no GitHub repository'                = @{ Gh = 'upgrade'; Repository = ''; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $false }
+            'no gh'                               = @{ Gh = 'none'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Maybe = $true; Call = $false }
         }
         foreach ($name in $rulesetCases.Keys) {
             $case = $rulesetCases[$name]
@@ -1304,6 +1309,10 @@ exit 0
             $callOk = if ($case.Call) { ($logged -join '|') -ceq 'api --include repos/example/demo/rulesets' } else { -not $logged.Count }
             $noteOk = if ($case.Note) { $note.Contains('passes no approve: true') -and $note.Contains('Set-RepositoryBaseline.ps1 again') } else { -not $note.Trim() }
             Check "code-review: $name" ($noteOk -and $callOk) "calls [$($logged -join '|')], note [$note]"
+            if ($case.Note) {
+                $maybe = $note.Contains('Where it is a private repository on GitHub Free, no ruleset can require the approval, so change nothing') -and $note.Contains('Otherwise, to fix it, ')
+                Check "code-review: $name, the note $(if ($case.Maybe) { 'says when to change nothing' } else { 'asks for the change without a condition' })" ($maybe -eq $case.Maybe) "note [$note]"
+            }
         }
     }
     finally {
@@ -1722,6 +1731,55 @@ $packageManagerNote = & {
     }
 }
 $packageManagerNote
+
+# held-hunks: Get-UnheldHunk, on a hunk of the template's change and a project's file in a Git repository of its own.
+$heldHunks = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template/.template/Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'Test-HunkApplied', 'Test-HunkHeld', 'Get-UnheldHunk') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+        else { function Get-UnheldHunk { 'missing' } }
+    }
+    $project = Join-Path $Work 'held-hunks'
+    $null = New-Item -ItemType Directory -Path $project -Force
+    git -c init.defaultBranch=main init --quiet $project
+    # The template adds c and d after b and drops x; the file it renders now holds e twice.
+    $hunk = '@@ -1,3 +1,4 @@', ' b', '-x', '+c', '+d', ' e'
+    $rendered = Join-Path $Work 'held-hunks-rendered.txt'
+    [IO.File]::WriteAllText($rendered, "b`nc`nd`ne`ne`n")
+    $mark = '(by a count of its lines, the file already holds this hunk''s change in another order or place: compare it before you copy)'
+    $cases = [ordered]@{
+        'taken as the template has it is left out'               = @{ File = "b`nc`nd`ne`ne`n"; Want = @() }
+        'taken in another order is marked'                       = @{ File = "d`nother`nc`nb`n"; Want = @($mark) + $hunk }
+        'taken in another order with CRLF line endings is marked' = @{ File = "d`r`nother`r`nc`r`nb`r`n"; Want = @($mark) + $hunk }
+        'not taken is shown as it is'                            = @{ File = "b`nx`ne`n"; Want = $hunk }
+        'taken in part is shown as it is'                        = @{ File = "d`nother`nb`n"; Want = $hunk }
+        'taken with the old line left is shown as it is'         = @{ File = "d`nx`nc`nb`n"; Want = $hunk }
+        'whose lines differ only in case is shown as it is'      = @{ File = "D`nother`nC`nb`n"; Want = $hunk }
+        'in a file the project deleted is shown as it is'        = @{ File = $null; Want = $hunk }
+    }
+    Push-Location $project
+    try {
+        foreach ($name in $cases.Keys) {
+            $path = Join-Path $project 'file.txt'
+            if ($null -eq $cases[$name].File) { Remove-Item -LiteralPath $path } else { [IO.File]::WriteAllText($path, $cases[$name].File) }
+            $got = @(Get-UnheldHunk 'file.txt' $hunk $Work $rendered)
+            Check "held-hunks: a hunk $name" (($got -join "`n") -ceq (@($cases[$name].Want) -join "`n")) "got [$($got -join '|')]"
+        }
+        # A line the rendered file holds more often than the project's says nothing about the hunk that adds one more.
+        $common = '@@ -4,1 +4,2 @@', ' d', '+e'
+        [IO.File]::WriteAllText((Join-Path $project 'file.txt'), "e`nother`n")
+        $got = @(Get-UnheldHunk 'file.txt' $common $Work $rendered)
+        Check 'held-hunks: a hunk whose added line the file holds less often than the template''s is shown as it is' (($got -join "`n") -ceq ($common -join "`n")) "got [$($got -join '|')]"
+        $blank = '@@ -4,1 +4,2 @@', ' q', '+'
+        $got = @(Get-UnheldHunk 'file.txt' $blank $Work $rendered)
+        Check 'held-hunks: a hunk that only adds an empty line is shown as it is' (($got -join "`n") -ceq ($blank -join "`n")) "got [$($got -join '|')]"
+        $got = @(Get-UnheldHunk 'file.txt' $hunk $Work (Join-Path $Work 'held-hunks-not-rendered.txt'))
+        Check 'held-hunks: a hunk of a file the template no longer renders is shown as it is' (($got -join "`n") -ceq ($hunk -join "`n")) "got [$($got -join '|')]"
+    }
+    finally { Pop-Location }
+}
+$heldHunks
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update notes tests: FAILED ($($failures.Count))"; exit 1 }

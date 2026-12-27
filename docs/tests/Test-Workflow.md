@@ -57,6 +57,7 @@ Each check is under the first command it names, or under Every Command when it n
 - No split skill leaves the later items of a numbered list behind its part's pointer line
   - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait
+  - It waits between those checks on `.template/watch-pull-requests.mjs --commit`, with no model turns, and in model turns only where the watcher can't run
   - **For:** Always
 - The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
   - **For:** Always
@@ -95,6 +96,7 @@ Each check is under the first command it names, or under Every Command when it n
   - It leaves the rest to other checks: a part file the entry's list doesn't name, or a listed part without a file, stops `Join-HybridPart`, and `tests/Test-Template.ps1`'s check that each split skill's parts, joined, are byte for byte the unsplit text catches a changed word or a dropped part
   - **For:** Always
 - Each Copilot skill that holds the create or analyze worktree section reads the items that make a new worktree from its `references/new-worktree.md`, which its entry's list names with the case `when you set up the worktree` (ADR-0906)
+  - Its items send a run to the paragraph **Set up the checkout** in `SKILL.md`, where the paragraph is
   - In a copy of a skill, it finds no fault in the copy as it is, and names a missing `new-worktree.md` and a list that doesn't name it, one fault to a copy
   - **For:** Always
 - The plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name ten files, sends a request too big for a plan to an epic, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, checks for another snapshot before posting, attaches a private epic's repository and starts its dry run from the plan's commit
@@ -211,6 +213,17 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 
 - `analyze-decision` changes the status line and index row of each of the repository's own records the new one supersedes or amends, and commits them with it
+  - **For:** Always
+
+- `analyze-decision` says, for a recommendation that needs more than one plan, that its record lands with the first plan, a design document holds the later decisions and an epic the later plans, as `docs/decisions/README.md` does
+  - **For:** Always
+
+## `best-practices`
+
+- `best-practices` deletes the earlier reports, collects a .NET project's coverage with the command `build/dod.ps1` runs, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`
+  - **For:** Always
+
+- `best-practices` counts only CodeQL's dismissed alerts for `static_analysis_fixed`, never a Scorecard alert, which is a posture check
   - **For:** Always
 
 ## `continue-plan`
@@ -477,6 +490,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` reads an outside plan's diff in the target's clone, applies no fix step to a clone with uncommitted changes, puts the clone back after a fix step's dry run and records both commits on its `Reviewed:` line
   - **For:** Always
 - `review-plan-diff` runs a fix step's Done-when from a new file in the temporary folder, under a name that doesn't exist there yet, such as `done-when-<a new GUID>.ps1`
+  - **For:** Always
+- `review-plan-diff` traces every kind of run that reaches a stage whose time to run the diff changes, or that a finding shows mishandling one, through every later stage, and reports every gap in that round
   - **For:** Always
 - `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
   - **For:** Always

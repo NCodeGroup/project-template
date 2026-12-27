@@ -61,6 +61,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
   - It fails a line that opens an edit in a shape the plan format doesn't give, such as one whose verb is in lower case after `Then`, or that names no file, also a move or a delete that no fenced block follows, and leaves alone a line whose lowercase verb follows other words
+  - It fails a line that opens an edit by a place in the file alone, such as `Then, in the same paragraph, replace:`, and a line `with:` that belongs to no edit, whatever words opened it
+  - A text to find that occurs no time fails with its first line the file doesn't hold and the longest run of its lines the file holds, also in a CRLF file and one that mixes line endings
   - The worked example of an edit in `workflow/templates/_plan-format.md` applies as written
   - A moved file keeps its bytes and its executable bit, and a move or a delete that can't apply changes nothing
   - **For:** Always
@@ -73,6 +75,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
   - **For:** Always
 - Every `node --test` case of `tests/node/watch-pull-requests.test.mjs` passes, which drive `workflow/watch-pull-requests.mjs` with stand-ins for `gh`, the clock and the sleep: each event, the run's own comments, paging, CRLF, a non-JSON answer, a failed read, a `gh` that can't start, fails or times out, an impossible time, the schedule, the limit, two pull requests and the script's exit codes
+  - With `--commit` and a stand-in for the check of `check-default-branch.mjs`, they drive the watch of a commit's runs: two checks in a row that give `runs`, a `stopped` one, a failed call, the schedule and the limit, passed or not
   - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, or is named in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, so CI runs it
   - **For:** Always
@@ -82,6 +85,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Generated workflow files, under `template/` and at the repository root, `.github/copilot/settings.json` among them, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
+- No workflow of this repository has a condition that is a constant, such as `if: false`, which actionlint fails
+  - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
   - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
@@ -216,6 +221,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every rendered Markdown file
 - No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
   - **For:** Every render
+- No workflow has a condition that is a constant, such as `if: false`, which actionlint fails
+  - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
   - the Dockerfile names its base image's own Ubuntu release, Ubuntu 24.04 for the `noble` tag, in the comment just above its `FROM` where the stack has no image of its own, and no runner's label, such as `ubuntu-latest` or the Copilot setup workflow's `runs-on`, whose release only a job's log gives (ADR-0924)
@@ -234,6 +241,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - The badge page and the criteria map citing what `CONTRIBUTING.md` says, which it says, never a heading or a list item by number
   - `GOVERNANCE.md` and `docs/architecture.md` never saying the project starts with `release: none`
   - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
+  - Its Coverage check collects the coverage on .NET with the command `build/dod.ps1`'s Test stage runs, never with coverlet's collector, whose reports `.template/Test-Coverage.ps1` doesn't find
+  - Its `static_analysis_fixed` row leaves out Scorecard's dismissed alerts, which are posture checks, exactly on a stack CodeQL analyzes: .NET, Node.js or Python
   - With `best_practices_project`, the answer recorded and the badge in `README.md`, `docs/best-practices-badge.md` and the criteria page; and Copier refusing a project number that isn't digits
   - The `contributions` answer recorded, for `open`, `curated`, a library's default `curated` and the `maintainers` default:
     - `CONTRIBUTING.md` opening with its policy's words and no other's, and `README.md` stating it
@@ -364,7 +373,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET; the decision index for every stack
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
   - **For:** .NET
-- The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` switch, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
+- The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` and `-Serial` switches, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
   - **For:** .NET
 - The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
   - **For:** A .NET library; every other .NET render, which doesn't say it

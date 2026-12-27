@@ -7,7 +7,7 @@ import { copyFileSync, linkSync, mkdtempSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { call, CALL_TIMEOUT_MS, CallError, EXIT_CODES, formatReport, parseArgs, readPull, USAGE, watch } from '../../workflow/watch-pull-requests.mjs';
+import { call, CALL_TIMEOUT_MS, CallError, EXIT_CODES, formatCommitReport, formatReport, parseArgs, readPull, USAGE, watch, watchCommit } from '../../workflow/watch-pull-requests.mjs';
 
 const script = fileURLToPath(new URL('../../workflow/watch-pull-requests.mjs', import.meta.url));
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -66,6 +66,15 @@ test('parseArgs refuses a time of the right shape that names no date, which woul
     assert.equal(parseArgs(['--until', time, `7@${SINCE}`]), null, `--until ${time}`);
     assert.equal(parseArgs(['--until', AFTER, `7@${time}`]), null, `7@${time}`);
   }
+});
+
+test('parseArgs takes --until and one --commit of 40 hexadecimal digits, in either case, and refuses anything else', () => {
+  assert.deepEqual(parseArgs(['--until', AFTER, '--commit', SHA.toUpperCase()]), { until: Date.parse(AFTER), commit: SHA });
+  for (const rest of [['--commit'], ['--commit', SHA.slice(1)], ['--commit', `${SHA}0`], ['--commit', 'main'], ['--commit', SHA, SHA],
+    ['--commit', SHA, `7@${SINCE}`], [`7@${SINCE}`, '--commit', SHA]]) {
+    assert.equal(parseArgs(['--until', AFTER, ...rest]), null, rest.join(' '));
+  }
+  assert.equal(parseArgs(['--until', '2026-13-45T99:99:99Z', '--commit', SHA]), null);
 });
 
 test('a read with nothing at or after the time it was checked has no event, and reads every list once', () => {
@@ -226,6 +235,73 @@ test('the watch of two pull requests ends as failed when either read fails, and 
   assert.equal(formatReport(first.result), 'state=failed\npull=7\tfailed\npull=8\tcomment\nerror=gh api repos/{owner}/{repo}/pulls/7\tHTTP 502\n');
   const second = await watchBoth([quiet('a')], [failed(8)]);
   assert.equal(formatReport(second.result), 'state=failed\npull=7\tnone\npull=8\tfailed\nerror=gh api repos/{owner}/{repo}/pulls/8\tHTTP 502\n');
+});
+
+// Watches a commit with a clock the sleep moves on; each check takes the next of checks, the last one again after them,
+// and returns the result, each sleep in seconds and how many checks ran.
+async function watchCommitWith(checks, until = 7200) {
+  let clock = 0;
+  let count = 0;
+  const sleeps = [];
+  const check = ({ commit }) => {
+    assert.equal(commit, SHA);
+    count += 1;
+    return { commit, ...checks[Math.min(count, checks.length) - 1] };
+  };
+  const sleep = async (seconds) => { sleeps.push(seconds); clock += seconds * 1000; };
+  return { result: await watchCommit({ until: until * 1000, commit: SHA }, { check, sleep, now: () => clock }), sleeps, count };
+}
+const running = { state: 'waits', running: [['https://github.com/o/r/actions/runs/1', 'in_progress']] };
+const waiting = { state: 'waits', waiting: [['.github/workflows/ci.yml']] };
+const passed = { state: 'runs' };
+
+test('the watch of a commit ends once two checks in a row give runs, and a check between them starts the count again', async () => {
+  const two = await watchCommitWith([running, passed, passed]);
+  assert.deepEqual(two.sleeps, [60, 60, 60]);
+  assert.equal(formatCommitReport(two.result), `state=runs\ncommit=${SHA}\n`);
+  const broken = await watchCommitWith([passed, running, passed, passed]);
+  assert.deepEqual([broken.result.state, broken.count], ['runs', 4]);
+});
+
+test('the watch of a commit checks every 60 seconds while a run is running or a line changes, and else doubles its wait up to 300', async () => {
+  assert.deepEqual((await watchCommitWith([running, running, running], 200)).sleeps, [60, 60, 60, 20]);
+  assert.deepEqual((await watchCommitWith([waiting], 1500)).sleeps, [60, 120, 240, 300, 300, 300, 180]);
+  assert.deepEqual((await watchCommitWith([waiting, waiting, { state: 'waits' }, { state: 'waits' }], 600)).sleeps, [60, 120, 240, 60, 120]);
+});
+
+test('the watch of a commit ends at the first check that gives stopped, with its lines, a failed call\'s included', async () => {
+  const failed = await watchCommitWith([running, { state: 'stopped', failed: [['https://github.com/o/r/actions/runs/1', 'ci.yml', '1']], running: [['u', 'queued']] }]);
+  assert.equal(formatCommitReport(failed.result), `state=stopped\ncommit=${SHA}\nfailed=https://github.com/o/r/actions/runs/1\tci.yml\t1\nrunning=u\tqueued\n`);
+  const error = await watchCommitWith([passed, { state: 'stopped', error: [['git fetch origin', 'no route']] }]);
+  assert.equal(formatCommitReport(error.result), `state=stopped\ncommit=${SHA}\nerror=git fetch origin\tno route\n`);
+  assert.equal(EXIT_CODES[error.result.state], 21);
+});
+
+test('the watch of a commit makes its last check at the limit, prints what still holds it, and ends as limit', async () => {
+  const { result, sleeps, count } = await watchCommitWith([waiting, waiting, running], 200);
+  assert.deepEqual([sleeps, count], [[60, 120, 20], 3]);
+  assert.equal(formatCommitReport(result), `state=limit\ncommit=${SHA}\nrunning=https://github.com/o/r/actions/runs/1\tin_progress\n`);
+  assert.equal(EXIT_CODES[result.state], 20);
+});
+
+test('the watch of a commit whose limit has passed checks once, and confirms a check that gives runs with a second', async () => {
+  const held = await watchCommitWith([running], 0);
+  assert.deepEqual([held.result.state, held.sleeps, held.count], ['limit', [], 1]);
+  const green = await watchCommitWith([passed], 0);
+  assert.deepEqual([green.result.state, green.sleeps, green.count], ['runs', [60], 2]);
+  const late = await watchCommitWith([passed, running], 0);
+  assert.deepEqual([late.result.state, late.count], ['limit', 2]);
+});
+
+test('the script checks a commit through the check beside it, and exits 21 with state=stopped when a call fails', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'watch-commit-'));
+  try {
+    const result = spawnSync(process.execPath, [script, '--until', BEFORE, '--commit', SHA], { cwd: folder, encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 21, result.stderr);
+    assert.match(result.stdout, new RegExp(`^state=stopped\\ncommit=${SHA}\\nerror=git fetch origin\\t.+\\n$`));
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
 
 test('the script exits 20 with state=limit once the wait limit has passed, and 2 with the usage on a bad argument', () => {
