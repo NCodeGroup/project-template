@@ -72,13 +72,15 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
   - **For:** Always
+- Every `node --test` case of `tests/node/watch-pull-requests.test.mjs` passes, which drive `workflow/watch-pull-requests.mjs` with stand-ins for `gh`, the clock and the sleep: each event, the run's own comments, paging, CRLF, a non-JSON answer, a failed read, a `gh` that can't start, fails or times out, an impossible time, the schedule, the limit, two pull requests and the script's exit codes
+  - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, or is named in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, so CI runs it
   - **For:** Always
 - Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown and gives security updates a group of its own
   - **For:** Always
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
-- Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
+- Generated workflow files, under `template/` and at the repository root, `.github/copilot/settings.json` among them, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
 - The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
   - **For:** Always
@@ -89,9 +91,13 @@ Each section's checks are in name order: add a check at its place in that order,
 
 ## Every Render
 
+- `.claude/settings.json` sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` to the string `4` in its `env`, and `.claude/agents/plan-executor.md` names the `sonnet` alias
+  - **For:** Every render with `claude` in `workflow_tools`, and, for the setting, this repository
 - `.claude/settings.json` turns Claude Code's auto memory off, with `autoMemoryEnabled` set to the Boolean `false`
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `.copier-answers.yml` and `.template-version` record the version
+  - **For:** Every render
+- `.github/copilot/settings.json` names the model `workflow/Install-HybridWorkflow.ps1`'s `-CliStageModel` defaults to, and sets `includeCoAuthoredBy` to the Boolean `false`
   - **For:** Every render
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:

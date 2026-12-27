@@ -11,6 +11,7 @@ Every project made from the template is one of NCodeGroup's repositories on GitH
 - [Set Up Git and GitHub](#set-up-git-and-github)
 - [Set Up Claude Code](#set-up-claude-code)
 - [Set Up GitHub Copilot](#set-up-github-copilot)
+- [Agent Settings](#agent-settings)
 - [Check the Setup](#check-the-setup)
 - [Work on a Project](#work-on-a-project)
 - [Switch Between Claude and Copilot](#switch-between-claude-and-copilot)
@@ -137,6 +138,21 @@ Inside `copilot`, `/user` shows the account it uses, and `/user switch` changes 
 
 An organization's Copilot policy can turn off Copilot CLI, or individual models. When a model an agent names is off, VS Code runs the agent on the model selected in the picker.
 
+## Agent Settings
+
+A project made from the template ships the agent settings its commands rely on, and your PC keeps the rest ([ADR-0947](template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md) decision 8):
+
+| Setting | Where | Set by |
+|---|---|---|
+| `model`: the Sonnet model the installer's `-CliStageModel` names, so Copilot CLI starts on Sonnet without a `/model` step | `.github/copilot/settings.json` | The project |
+| `includeCoAuthoredBy`: `false`, so Copilot CLI adds no `Co-authored-by: Copilot` trailer | `.github/copilot/settings.json` | The project |
+| `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`: `4` in `env`, so the deepest stage, three levels below the session, starts its own subagents | `.claude/settings.json` | The project |
+| `subagents.maxDepth`: `4`, the same depth for Copilot CLI, which a repository's settings can't set | Copilot CLI's own user settings | Your PC |
+| `subagents.maxConcurrency`: as many subagents at once as your PC's memory holds | Copilot CLI's own user settings | Your PC |
+| `AGENT_HEAVY_WRAPPER`: the memory-capping wrapper ADR-0947 decision 7 puts before each build and test command, which exits 75 when your PC lacks the memory to start it | An environment variable | Your PC |
+| The model a session runs on outside a template project | VS Code's model picker, or `/model` in Copilot CLI | You |
+| `chat.agentHost.copilot.includeCoAuthoredBy`: `false`, so VS Code's agent host adds no Copilot trailer | Your VS Code user settings: an application setting, which no repository reaches | You |
+
 ## Check the Setup
 
 | Check | Expect |
@@ -171,11 +187,11 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 | Finish, once it has landed | `/finish-plan` | `/finish-plan` | `/finish-plan` |
 | Lost track of where a plan stands | `/continue-plan` | `/continue-plan` | `/continue-plan` |
 | Report the OpenSSF Scorecard gaps, verify the Best Practices answers and write the prompt that registers the project or updates them | `/best-practices` | `/best-practices` | `/best-practices` |
-| Take issues from plan to landing in one session | `/run-issues #42 #43`, or `/run-issues label:bug` | `/run-issues #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues #42 #43` |
-| Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues-all-in #42 #43` |
-| Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/address-feedback #42` |
-| Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-feedback #42` |
-| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-epic #12` |
+| Take issues from plan to landing in one session | `/run-issues #42 #43`, or `/run-issues label:bug` | `/run-issues #42 #43`, in a Local session | `copilot --allow-all`, then `/run-issues #42 #43` |
+| Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --allow-all`, then `/run-issues-all-in #42 #43` |
+| Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --allow-all`, then `/address-feedback #42` |
+| Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --allow-all`, then `/run-feedback #42` |
+| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --allow-all`, then `/run-epic #12` |
 
 - **Claude Code:** the planning commands run on Opus with high effort, whatever the session's model, and `/orchestrate-plan` hands each step to the Sonnet `plan-executor` subagent, checks it, and re-plans what comes back.
   - Each planning command creates a worktree for its plan, keeps `PLAN.md` there, untracked, and names the worktree in its reply.
@@ -190,7 +206,8 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
   - The Copilot agents execute on Claude Sonnet 5.5.
   - The Hybrid agents execute on the shack PC's local model.
   - Each command also appears as a Copilot CLI skill, so it's listed twice; either runs it.
-- **Copilot CLI:** `/orchestrate-plan` hands each step to the `plan-executor` agent and each re-plan to the `planning-stage` agent on Opus, so select Sonnet with `/model` before you run it. A planning command creates the worktree the same way and names it; continue with `/orchestrate-plan <name>` from the main checkout, or start `copilot` in the worktree's folder and run `/orchestrate-plan`.
+- **Copilot CLI:** `/orchestrate-plan` hands each step to the `plan-executor` agent and each re-plan to the `planning-stage` agent on Opus. A planning command creates the worktree the same way and names it; continue with `/orchestrate-plan <name>` from the main checkout, or start `copilot` in the worktree's folder and run `/orchestrate-plan`.
+  - A template project's `.github/copilot/settings.json` starts `copilot` on Sonnet. Elsewhere, select Sonnet with `/model` before you run `/orchestrate-plan`.
 
 ### Plan an Issue
 
@@ -290,7 +307,8 @@ Add `wait:<hours>` to the request to change the limit, such as `/run-issues #42 
 
 While it waits, it watches each draft pull request until it merges or closes:
 
-- It checks about every minute while a check run or a review is pending, and backs off to every five minutes while nothing moves.
+- Between checks it runs `.template/watch-pull-requests.mjs` in the background, which reads the pull request about every minute while a check run is pending and backs off to every five minutes while nothing moves, with no model turns.
+- The watcher wakes the run only for a review, a comment, a finished check run, a conflict, an out-of-date branch, a merge or a close; a session that can't run it in the background checks in model turns, at most four minutes apart.
 - In a Claude Code cloud session it also subscribes to the pull request's events, so an event starts the next check at once.
 - Each check fixes what holds the pull request back, in this order: a conflict, or a branch the default branch's rules require to be up to date, by merging the default branch in; failing checks; review feedback; and code scanning alerts on its changes.
 - A secret scanning alert on one of its commits holds the merge recommendation back for you, since only you can revoke the secret; Dependabot alerts describe the default branch, so the run reads none.
@@ -406,7 +424,7 @@ In Copilot Chat and Copilot CLI, `/run-issues` takes the same requests and runs 
 - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
 - It executes through `/orchestrate-plan` in its own session.
 - A stop after an entry's `PLAN.md` is written leaves that worktree for `/continue-plan issue-<number>`, and the run goes on with the next entry.
-- It checks a waiting draft pull request about every minute, backing off to every five minutes while nothing moves, with a foreground sleep while no other entry has a stage to run, and each check bills the Copilot plan.
+- It waits on a draft pull request through the watcher, run in the shell tool's asynchronous mode; where it can't, it checks about every minute, backing off to every four minutes while nothing moves, with a foreground sleep while no other entry has a stage to run, and each check bills the Copilot plan.
 - Run it without approval prompts:
   - Bypass Approvals or Autopilot in Copilot Chat.
   - `/allow-all` or `--allow-all` in Copilot CLI.
@@ -433,7 +451,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
   - On an epic with no stories yet, it asks nothing, posts nothing and names `/decompose-issue #12` as the one thing to run first.
   - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
-  - Between passes, autopilot sleeps about a minute while a story's pull request has a check run or a review pending, and up to five minutes while nothing moves ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
+  - Between passes, autopilot waits for up to an hour on the watcher over its stories' open pull requests, and sleeps up to four minutes where the watcher can't run or no story has an open pull request ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
   - Autopilot keeps the session busy for as long as the epic runs, possibly days, and every pass costs what one pass costs; under `merge: person` it still stops at each merge recommendation until you merge.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
@@ -518,7 +536,7 @@ In Claude Code each pass works in a worktree of its own, `.claude/worktrees/feed
   - It plans on Opus, in the Copilot Planner or Hybrid Planner in Copilot Chat or the `planning-stage` agent in Copilot CLI.
   - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
   - It executes through `/orchestrate-plan` in its own session.
-  - `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan.
+  - `/run-feedback` waits between passes on the watcher, run in the shell tool's asynchronous mode, or with a foreground sleep where it can't, and each check bills the Copilot plan.
   - Run them without approval prompts:
     - Bypass Approvals or Autopilot in Copilot Chat.
     - `/allow-all` or `--allow-all` in Copilot CLI.

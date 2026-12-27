@@ -312,6 +312,8 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - A call that fails, `git fetch` included, answers nothing: it prints `state=stopped` and an `error=` line that names the call
   - It exports `judgePush`, which says whether a workflow's `push` trigger takes a push to a branch, `takes`, `skips` or `unreadable`, reading the trigger and its branch and path filters as GitHub does, with a reader of its own ([ADR-0917](../template/docs/decisions/project-template/0917-the-default-branch-check-reads-workflow-triggers-without-a-package.md))
   - It needs Node.js, `git` and `gh`
+- `.template/watch-pull-requests.mjs`: Watches pull requests while a run waits on them, with no model turns, and ends once one needs the run, the wait limit passes or a read fails ([ADR-0947](../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md))
+  - `node .template/watch-pull-requests.mjs --until <time> <pull>@<since> ...`; it exits 0, 20 or 21 for `state=events`, `state=limit` or `state=failed`
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, and that no list item is only a link to a decision record, which names its title too, skipping code and links with a scheme; CI's `Markdown checks` job runs it
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
@@ -341,6 +343,10 @@ The project edits them freely, and later template changes merge in: an update ke
     - In auto mode, Claude Code's safety check runs after this allow rule and can still refuse the call, such as for a repository the session picked itself. A message of your own that asks for it, such as `attach <owner/repo> with push access`, or a session started with the repositories selected, lets it through. `/run-epic` names each repository it couldn't attach and the line to send
   - A `SessionStart` hook that runs `.claude/hooks/session-start.sh`
   - Auto memory off (`"autoMemoryEnabled": false`), so Claude Code keeps no notes on a project outside its repository, and a lesson lands in an instruction file, a decision record or an issue ([ADR-0090](../template/docs/decisions/project-template/0090-claude-codes-auto-memory-is-off-and-a-lesson-no-change-holds-is-an-issue.md))
+  - `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` set to `4` in its `env`, so the deepest stage, three levels below the session, starts its own subagents, with a fourth level as a margin ([ADR-0947](../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md))
+- `.github/copilot/settings.json`: Copilot CLI's settings for the project ([ADR-0947](../template/docs/decisions/project-template/0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md)):
+  - `model` set to the Sonnet model the installer's `-CliStageModel` names, so Copilot CLI starts on Sonnet without a `/model` step
+  - `includeCoAuthoredBy` set to `false`, so it adds no `Co-authored-by: Copilot` trailer
 - `.vscode/settings.json`, `.vscode/extensions.json`: LF and final newlines, `git.addAICoAuthor` off, the Ollama timeout (only with the local model); recommended extensions (Claude Code, GitHub Copilot Chat, Ollama, EditorConfig, and the stack's language extension; the Ollama extension only with the local model)
 - `.editorconfig`, `.gitattributes`, `.gitignore`: UTF-8 and LF everywhere, binary types, and ignores for Claude Code's local files and worktrees, the plan in progress (`PLAN.md`), secrets and build output.
   - For .NET:

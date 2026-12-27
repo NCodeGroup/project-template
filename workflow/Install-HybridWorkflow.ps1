@@ -16,7 +16,8 @@
                   -User: ~\.copilot\agents (Copilot harness)
       Claude      -Repo: .claude\commands\<template>.md, .claude\agents\plan-executor.md
                   -User: ~\.claude\commands, ~\.claude\agents
-      CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md, planning-stage.agent.md, workflow-stage.agent.md
+      CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md, planning-stage.agent.md, workflow-stage.agent.md,
+                         .github\copilot\settings.json (model: -CliStageModel; includeCoAuthoredBy: false; its other settings kept)
                   -User: ~\.copilot\skills, ~\.copilot\agents
 
     Version file: records the template version it installed in .template-version, one line: git describe of this
@@ -26,6 +27,7 @@
     from the template renders its own .template-version from .copier-answers.yml.
 
     The installer also writes Get-PlanState.ps1, which /ship-plan, /continue-plan and /finish-plan run, and check-default-branch.mjs, which Stop the Line runs, to .template\ (-Repo), or to ~\.claude\ and ~\.copilot\ (-User).
+    It writes watch-pull-requests.mjs, which Watch the Pull Request runs, beside each check-default-branch.mjs.
 
     Claude Code commands, VS Code prompts and Copilot CLI skills of templates with a "worktree" field all start with that tool's section that puts the plan in a git worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session into it (join), or removes it once the work is pushed (finish): templates\_claude-worktree-*.md for Claude Code, templates\_copilot-worktree-*.md for Copilot.
 
@@ -57,7 +59,7 @@ param(
     [string]$FastLocalModel = 'ornith:9b (ollama-models)',
     [string]$CopilotExecutorModel = 'Claude Sonnet 5.5 (copilot)',
     [string]$CopilotFastModel = 'Claude Haiku 5.5 (copilot)',
-    [string]$ClaudeExecutorModel = 'claude-sonnet-5-5',
+    [string]$ClaudeExecutorModel = 'sonnet',
     [string]$CliExecutorModel = 'claude-sonnet-5.5',
     [string]$CliPlanningModel = 'claude-opus-5.5',
     [string]$CliStageModel = 'claude-sonnet-5.5',
@@ -219,6 +221,21 @@ foreach ($d in $dest) {
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
         Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })
         Write-Generated (Join-Path $d.Agents 'workflow-stage.agent.md') (Get-RenderedFile "$templateDir/workflow-stage.cli.md" @{ CLI_STAGE_MODEL = $CliStageModel })
+        if ($d.Scope -eq 'repo') {
+            # Copilot CLI starts a session in the repository on -CliStageModel and adds no co-author trailer (the
+            # template's ADR-0947 decision 8); every other setting the file holds stays as it is.
+            $copilotSettingsPath = Join-Path $root '.github/copilot/settings.json'
+            $copilotSettings = [ordered]@{}
+            if (Test-Path -LiteralPath $copilotSettingsPath) {
+                try { $copilotSettings = Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json -AsHashtable }
+                catch { throw "$copilotSettingsPath isn't valid JSON, so the installer can't set its model and includeCoAuthoredBy: fix or delete it, then run the installer again. $($_.Exception.Message)" }
+                if ($copilotSettings -isnot [Collections.IDictionary]) { throw "$copilotSettingsPath holds no JSON object, so the installer can't set its model and includeCoAuthoredBy: fix or delete it, then run the installer again." }
+            }
+            $copilotSettings['model'] = $CliStageModel
+            $copilotSettings['includeCoAuthoredBy'] = $false
+            # ConvertTo-Json ends its lines with CRLF on Windows; every generated file is LF.
+            Write-Generated $copilotSettingsPath (($copilotSettings | ConvertTo-Json -Depth 20).Replace("`r`n", "`n"))
+        }
     }
     $stateFiles = @(
         if ('VSCode' -in $Target -or 'CopilotCli' -in $Target) { $d.CopilotStateFile }
@@ -227,6 +244,8 @@ foreach ($d in $dest) {
     foreach ($file in $stateFiles) { Write-Generated $file ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Get-PlanState.ps1'))) }
     # Stop the Line runs check-default-branch.mjs from the folder that holds Get-PlanState.ps1.
     foreach ($file in $stateFiles) { Write-Generated (Join-Path (Split-Path -Parent $file) 'check-default-branch.mjs') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check-default-branch.mjs'))) }
+    # Watch the Pull Request runs watch-pull-requests.mjs from the same folder.
+    foreach ($file in $stateFiles) { Write-Generated (Join-Path (Split-Path -Parent $file) 'watch-pull-requests.mjs') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'watch-pull-requests.mjs'))) }
     if ($version) {
         $versionFiles = @(
             if ('VSCode' -in $Target -or 'CopilotCli' -in $Target) { $d.CopilotVersionFile }
