@@ -3503,6 +3503,8 @@ $m = @(Get-MissingText $planFormatFiles ('gives its edits first and the command 
 $m += @(Get-MissingText (Get-CommandCopies 'replan-step') ('An edit whose text to find is there only once the step''s own command has run', 'and then the rest of it by hand, its command last'))
 $m += @(Get-MissingText $doneWhenExecutors 'Make every edit the step gives with a text to find before you run a command its Change gives')
 Check 'workflow: a step gives its edits before the command it runs, in the plan format, `replan-step` and every executor' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'plan-tests') + (Get-CommandCopies 'plan-issue')) ('A new fuzz target is the exception', 'with the failing input kept as a regression test that fails without the fix', 'leave the target out, and list under `## Follow-ups` the defect with its failing input'))
+Check 'workflow: `plan-tests` plans the fix for a defect a new fuzz target finds, or leaves the target out' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $doneWhenExecutors 'and keep its number and its whole title as they are, never shortened')
 Check 'workflow: every executor keeps a done step''s title whole' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') ('the changelog step''s Done-when also packs each package whose public API or suppression file the plan changes', 'the plan adds the scan''s own exception for that value in that step', 'so the script answers it with exit 3 by design'))
