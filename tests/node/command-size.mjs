@@ -3,8 +3,9 @@
 // tests/command-size-budgets.json, and check fails on a file past its budget, one with no budget, a budget for a file
 // that isn't rendered, a root with no rendered file and a budget file whose comment isn't the one write writes, and
 // reports the ten largest files. It also fails on any file in a skill's folder under .github/skills, its SKILL.md and
-// each part, past the read limit of 16,000 bytes of UTF-8, with no exemption, as ADR-0907 decision 3 says once every
-// skill is split; every other rendered file keeps its budget alone.
+// each part, and on any Claude Code command under .claude/commands or part of one under .claude/command-parts, past the
+// read limit of 16,000 bytes of UTF-8, with no exemption, as ADR-0907 decision 3 and ADR-0953 decision 5 say; every
+// other rendered file keeps its budget alone.
 //   node tests/node/command-size.mjs check [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs write [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs raise [--root <folder>] [--budgets <file>]
@@ -27,14 +28,18 @@ const COMMENT =
 
 export const RENDERED_FOLDERS = [
   '.claude/commands',
+  '.claude/command-parts',
   '.claude/agents',
   '.github/agents',
   '.github/prompts',
   '.github/skills',
 ];
 
-/** The most UTF-8 bytes each file in a skill's folder holds, its SKILL.md and each part (ADR-0907). */
+/** The most UTF-8 bytes each file of a skill or a Claude Code command holds, its entry and each part (ADR-0907). */
 export const READ_LIMIT = 16000;
+
+/** The folders whose every file the read limit holds, but for a file beside the skills' own folders. */
+const READ_LIMIT_FOLDERS = ['.claude/commands', '.claude/command-parts', '.github/skills'];
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
@@ -61,19 +66,16 @@ export function measure(root) {
   return sizes.sort(byPath);
 }
 
-/** Returns `{ path, bytes }` for each file in a skill's folder past the read limit in UTF-8 bytes, sorted by path. */
+/** Returns `{ path, bytes }` for each file of a skill or a Claude Code command past the read limit in UTF-8 bytes. */
 export function pastReadLimit(root, limit = READ_LIMIT) {
-  const skills = join(root, '.github/skills');
-  if (!existsSync(skills)) return [];
   const past = [];
-  for (const entry of readdirSync(skills, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    for (const file of walk(join(skills, entry.name))) {
-      const bytes = readFileSync(file).length;
-      if (bytes > limit) past.push({ path: relative(root, file).split(sep).join('/'), bytes });
-    }
+  for (const { path } of measure(root)) {
+    const folder = READ_LIMIT_FOLDERS.find((name) => path.startsWith(`${name}/`));
+    if (!folder || (folder === '.github/skills' && path.split('/').length < 4)) continue;
+    const bytes = readFileSync(join(root, path)).length;
+    if (bytes > limit) past.push({ path, bytes });
   }
-  return past.sort(byPath);
+  return past;
 }
 
 /** Returns the files past their budget, the files with none and the budgets whose file isn't rendered. */
@@ -151,7 +153,7 @@ function check(root, file, shown, log) {
   for (const { path, size } of missing) log(`FAIL ${path}: ${size} characters, and no budget`);
   for (const path of stale) log(`FAIL ${path}: has a budget, but no such rendered file`);
   for (const { path, bytes } of past) {
-    log(`FAIL ${path}: ${bytes} bytes, past the read limit of ${READ_LIMIT} bytes for a skill's files`);
+    log(`FAIL ${path}: ${bytes} bytes, past the read limit of ${READ_LIMIT} bytes for a skill's or a command's files`);
   }
   const commentOk = comment === COMMENT;
   if (!commentOk) {
