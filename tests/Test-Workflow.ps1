@@ -44,7 +44,7 @@ Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 $executorChecks = @(
     @{ Path = 'template\.github\agents\copilot-implementer.agent.md'; Text = "model: 'Claude Sonnet 5.5 (copilot)'" }
     @{ Path = 'template\.github\agents\plan-executor.agent.md'; Text = 'model: claude-sonnet-5.5' }
-    @{ Path = 'template\.claude\agents\plan-executor.md'; Text = 'model: claude-sonnet-5-5' }
+    @{ Path = 'template\.claude\agents\plan-executor.md'; Text = 'model: sonnet' }
     @{ Path = 'template\.github\prompts\execute-step.prompt.md'; Text = 'Claude Sonnet 5.5 (copilot)' }
 )
 $executorMissing = @($executorChecks | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot $_.Path)).Contains($_.Text) } | ForEach-Object Path)
@@ -1155,6 +1155,27 @@ New-Item -ItemType Directory -Force $cliModels | Out-Null
 & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $cliModels -CliPlanningModel 'test-planning-model' -CliStageModel 'test-stage-model' | Out-Null
 $cliAgentFaults = @(foreach ($a in @{ 'planning-stage' = 'test-planning-model'; 'workflow-stage' = 'test-stage-model' }.GetEnumerator()) { $p = Join-Path $cliModels ".github\agents\$($a.Key).agent.md"; if (-not (Test-Path -LiteralPath $p)) { "$($a.Key): missing" } else { $t = Get-Content -Raw -LiteralPath $p; if (-not [regex]::IsMatch($t, "(?m)^model: $($a.Value)\r?$")) { "$($a.Key): lacks model: $($a.Value)" }; if ($t.Contains('{{')) { "$($a.Key): holds a placeholder" } } })
 Check 'workflow: the installer writes -CliPlanningModel and -CliStageModel into the planning-stage and workflow-stage agents' (-not $cliAgentFaults) ($cliAgentFaults -join '; ')
+# The installer writes -CliStageModel and includeCoAuthoredBy false into .github/copilot/settings.json, in LF line
+# endings, keeps every other setting an existing file holds, and stops, naming the file, on one that isn't valid JSON.
+$copilotSettingsPath = Join-Path $cliModels '.github/copilot/settings.json'
+$copilotSettings = if (Test-Path -LiteralPath $copilotSettingsPath) { Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json -AsHashtable }
+$keptSettings = Join-Path $Work 'installed-copilot-settings'
+New-Item -ItemType Directory -Force (Join-Path $keptSettings '.github/copilot') | Out-Null
+Set-Content -LiteralPath (Join-Path $keptSettings '.github/copilot/settings.json') -Value '{ "effortLevel": "high", "model": "other-model", "includeCoAuthoredBy": true }' -NoNewline
+& (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $keptSettings -Target CopilotCli -CliStageModel 'test-stage-model' | Out-Null
+$kept = Get-Content -Raw -LiteralPath (Join-Path $keptSettings '.github/copilot/settings.json') | ConvertFrom-Json -AsHashtable
+$copilotSettingsFaults = @(
+    if ($null -eq $copilotSettings) { 'a fresh install wrote no .github/copilot/settings.json' }
+    elseif ($copilotSettings['model'] -cne 'test-stage-model' -or $copilotSettings['includeCoAuthoredBy'] -isnot [bool] -or $copilotSettings['includeCoAuthoredBy'] -or $copilotSettings.Count -ne 2) { "a fresh install wrote $($copilotSettings | ConvertTo-Json -Compress)" }
+    if ((Test-Path -LiteralPath $copilotSettingsPath) -and (Get-Content -Raw -LiteralPath $copilotSettingsPath).Contains("`r")) { 'a fresh install wrote a carriage return' }
+    if ($kept['model'] -cne 'test-stage-model' -or $kept['includeCoAuthoredBy'] -ne $false -or $kept['effortLevel'] -cne 'high') { "an existing file became $($kept | ConvertTo-Json -Compress)" }
+)
+Check 'workflow: the installer writes .github/copilot/settings.json with -CliStageModel as its model and includeCoAuthoredBy false, keeping the file''s other settings' (-not $copilotSettingsFaults) ($copilotSettingsFaults -join '; ')
+$badSettings = Join-Path $Work 'installed-copilot-settings-bad'
+New-Item -ItemType Directory -Force (Join-Path $badSettings '.github/copilot') | Out-Null
+Set-Content -LiteralPath (Join-Path $badSettings '.github/copilot/settings.json') -Value '{ "model": ' -NoNewline
+$badSettingsMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $badSettings -Target CopilotCli | Out-Null; '(no error)' } catch { $_.Exception.Message }
+Check 'workflow: the installer stops, naming the file, when .github/copilot/settings.json isn''t valid JSON' ($badSettingsMessage.Contains('settings.json isn''t valid JSON')) $badSettingsMessage
 $templateVersion = git -C $repoRoot describe --tags --always --dirty --match 'v[0-9]*'
 $installedVersion = Join-Path $both '.template-version'
 Check 'workflow: installer records the template version in .template-version' ((Test-Path -LiteralPath $installedVersion) -and ([IO.File]::ReadAllText($installedVersion) -eq "$templateVersion`n")) $templateVersion
