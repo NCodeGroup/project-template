@@ -102,8 +102,6 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives an outside plan no `Release:` line and no changelog step, posts its snapshot only on an issue in a repository of the plan's repository's owner, and has its pull request close only the target's issues
   - **For:** Always
-- The plan format names no issue of the `Issue:` line under `## Out of scope`, which would leave it open
-  - **For:** Always
 - The plan format gives an outside plan's landing a `## Pull request to the target` section of its own, never a line of its Review checklist
   - **For:** Always
 - The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
@@ -127,6 +125,8 @@ Each check is under the first command it names, or under Every Command when it n
 - The plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a `.ps1` file, and its dry run does the same
   - **For:** Always
 - The plan format marks only a check that needs the physical device as a person's, never one an emulator can answer
+  - **For:** Always
+- The plan format names no issue of the `Issue:` line under `## Out of scope`, which would leave it open
   - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
@@ -437,9 +437,9 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `review-plan-diff` and the feature and docs kinds sweep once for the decision records, documents and license statements a change makes stale
   - **For:** Always
-- `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
-  - **For:** Always
 - `review-plan-diff` gives no `Closes` line to an issue the plan leaves out
+  - **For:** Always
+- `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
   - **For:** Always
 - `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
   - **For:** Always
@@ -692,6 +692,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
+- `ship-plan` files an outside plan's follow-ups before it closes issues, and names the merged pull request and the issue state it read again
+  - **For:** Always
 - `ship-plan` files the follow-ups only once the plan has landed, so the line that ends each one's body names where it landed
   - **For:** Always
 - `ship-plan` lets a partly completed issue's comment wait for the same landing as the filing, and reports epic placement only for a plan with an epic
@@ -700,11 +702,17 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` links no follow-up under an epic when its line is not ready to plan by the Definition of Ready, since `run-epic` would start it as a story only to stop it
   - **For:** Always
+- `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
+  - **For:** Always
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
   - **For:** Always
 - `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)
   - **For:** Always
+- `ship-plan` never closes an issue the plan leaves out or plans only in part, and names it in its report
+  - **For:** Always
 - `ship-plan` pushes past a `behind` that grew while the gate ran under `integrate: pull-request`, as item 3 says, and stops on it after the gate only under `integrate: direct`
+  - **For:** Always
+- `ship-plan` reads the state again after a direct push, and stops for want of a merged pull request only when it has a tag to make
   - **For:** Always
 - `ship-plan` reads the tag of the version a renumber moved the plan to, and `run-issues` and `run-issues-all-in` act on the state script's `next` after a merge, `ship-plan` or `finish-plan`
   - **For:** Always
@@ -716,19 +724,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` tags, publishes and closes issues only once the plan has landed, and goes on with its follow-ups, report and watch once it has opened the pull request
   - **For:** Always
-- `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
-  - **For:** Always
-- `ship-plan` never closes an issue the plan leaves out or plans only in part, and names it in its report
+- `ship-plan` watches the release workflow, and one that follows it, on the pushed commit after a direct push
   - **For:** Always
 - `ship-plan` writes a version's notes with `Publish-Release.ps1 -Notes` where the project keeps entry files
-  - **For:** Always
-- `ship-plan` files an outside plan's follow-ups before it closes issues, and names the merged pull request and the issue state it read again
-  - **For:** Always
-- `ship-plan`'s landing summary says follow-ups are filed when item 9 says
-  - **For:** Always
-- `ship-plan` reads the state again after a direct push, and stops for want of a merged pull request only when it has a tag to make
-  - **For:** Always
-- `ship-plan` watches the release workflow, and one that follows it, on the pushed commit after a direct push
   - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
@@ -737,6 +735,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
   - **For:** Always
 - `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
+  - **For:** Always
+- `ship-plan`'s landing summary says follow-ups are filed when item 9 says
   - **For:** Always
 - `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
   - **For:** Always
