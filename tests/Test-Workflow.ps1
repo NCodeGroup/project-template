@@ -718,7 +718,7 @@ Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot sk
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
-$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim().Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
+$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim().Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs').Replace('{{WATCH_SCRIPT}}', '.template/watch-pull-requests.mjs')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($landText, $lineText, '## Land the Pull Request', '## Stop the Line'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('Never merge it, mark it ready for review, turn on auto-merge, resolve a review thread, force-push, or push with `--no-verify`. Under the `landing` line''s `merge=auto`, Land the Pull Request below makes the only exceptions', 'confirm the entry''s merge commit as Stop the Line item 3 says'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a review thread, dismiss a review or an alert', 'Land the Pull Request below makes the only exceptions, between passes'))
@@ -2830,6 +2830,8 @@ Check 'workflow: the runs wait between checks on the watcher Get-HybridPromptTex
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives a session that waits in model turns, up to 240 seconds')
 $m += @(if ((Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Contains('every five minutes')) { 'workflow\templates\_stop-the-line.md: still checks every five minutes' })
 Check 'workflow: Stop the Line checks a merge commit''s runs on the wait Watch the Pull Request gives' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('`node ".template/watch-pull-requests.mjs" --until <until> --commit <merged>` after the prelude', 'and when item 2 re-runs a failed run, start the watcher again', 'Where the watcher can''t run, as Watch the Pull Request item 1 says, check `<merged>` in model turns instead', 'as after the watcher''s `state=limit`, stop waiting'))
+Check 'workflow: Stop the Line waits for a merge commit''s runs on the watcher, and in model turns only where it can''t run' (-not $m) ($m -join '; ')
 # Each tool's copy waits on the watcher in its tool's way, and no generated command sleeps past 240 seconds
 # between model-turn checks.
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'Between passes, run the watcher that Watch the Pull Request below gives')

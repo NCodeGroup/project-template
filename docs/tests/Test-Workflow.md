@@ -57,6 +57,7 @@ Each check is under the first command it names, or under Every Command when it n
 - No split skill leaves the later items of a numbered list behind its part's pointer line
   - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait
+  - It waits between those checks on `.template/watch-pull-requests.mjs --commit`, with no model turns, and in model turns only where the watcher can't run
   - **For:** Always
 - The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
   - **For:** Always
