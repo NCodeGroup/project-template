@@ -73,6 +73,7 @@ The script needs no template clone, and it updates itself.
 - **Project-owned:** Including each file, merged or template-owned, that the `project_owned_files` answer names.
   - Never touched, even if the project deleted it.
   - When the template changed one since the project's version, the script shows the template's change, rendered with the project's answers, leaving out what the project's file already has; copy over what you want.
+  - A change whose lines the project's file already holds in another order or place, such as one the project made by hand, stays in the list under a line that says so.
   - A hunk that grants a job a permission that the workflow it calls asks for isn't optional: the update names each such job, as [What It Warns About](#what-it-warns-about) says.
   - The rendering has `pre-release: untracked` only when `AGENTS.md`'s Landing section says so, and has that section's `release` line.
 - **`.copier-answers.yml`, `.template-version`:** Record the new version.
@@ -138,6 +139,7 @@ No license: the license answer is blank and the repository has no LICENSE or COP
   - The default branch then requires one approval, of the last push, once NCode Review's approver is set up or a second person has write access ([ADR-0022](../template/docs/decisions/project-template/0022-ncode-reviews-approval-gates-the-merge.md.jinja), [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md)).
   - It requires none with one writer otherwise, since GitHub counts no approval from NCode Review's own app ([ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
   - It says nothing where GitHub refuses the repository's rulesets with HTTP 403 and asks for an upgrade, as for a private repository on GitHub Free ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+  - Where it can't read the rulesets, such as without `gh`, a login or a network, it says that a private repository on GitHub Free changes nothing.
   - No ruleset can require the approval there, and a person merges every pull request ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)). The update reads the rulesets only when the setup lacks something.
   - Both files are the project's, so the update changes neither.
 - **Baseline:** Every update of a GitHub project ends with the command that brings its GitHub settings up to this template version: `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, run from the template's clone ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
