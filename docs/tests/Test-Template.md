@@ -196,11 +196,12 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `project-template.instructions.md` has a change amend a decision record it contradicts with a new one, never edit it
   - **For:** Every render
+- `project-template.instructions.md` names a split command's parts among the files the template owns exactly where the project takes Claude Code
+  - **For:** Every render
 - `project-template.instructions.md` retires a plan at a push by hand only once its `Reviewed:` line names the pushed commit
   - **For:** Every render
 - `project-template.instructions.md` says a list of decision records gives each one's title, a citation in a sentence says its decision, and the links that end a changelog entry are references
   - **For:** Every render
-- `project-template.instructions.md` names a split command's parts among the files the template owns exactly where the project takes Claude Code
 - `project-template.instructions.md` says a project's check reads a split skill or Claude Code command through `.template/read-skill.mjs`
   - **For:** Every render
 - `project-template.instructions.md` says a rule a review must read goes in a project instruction file whose `applyTo` covers its files
