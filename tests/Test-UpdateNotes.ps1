@@ -137,8 +137,8 @@
                 one that names no folder.
 
       held-hunks Get-UnheldHunk leaves out a hunk of the template's change the project's file already has, marks one
-                whose added lines the file holds in another order or place, without the lines it removes, and gives
-                any other as it is.
+                whose change the file holds, by a count of its lines, in another order or place, and gives any other
+                as it is.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-notes-test-<process ID> in the temp
