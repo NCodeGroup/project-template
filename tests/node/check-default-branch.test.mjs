@@ -148,6 +148,28 @@ test('a failed run is superseded only by a run of the same path with a higher ru
     + `failed=${url(9)}\t.github/workflows/e.yml\t1\nrunning=${url(8)}\t.github/workflows/d.yml\tin_progress\n`);
 });
 
+const jobsCall = (id) => `gh api repos/{owner}/{repo}/actions/runs/${id}/jobs?filter=all&per_page=1`;
+const laterCall = `git rev-list --reverse --first-parent ${SHA}..origin/main`;
+const release = '.github/workflows/release.yml';
+const queued = run(5, release, { conclusion: 'cancelled', number: 5 });
+// The answers for a check of SHA, whose ci.yml passed and whose release.yml run is `cancelled`, a run with no job, when
+// the default branch then gained the commit OTHER, whose runs are `later`; over replaces any answer.
+const replaced = ({ cancelled = queued, later = [run(9, release, { number: 6 })], over = {} } = {}) => answers({
+  pages: [[run(1, '.github/workflows/ci.yml'), cancelled]],
+  over: {
+    [jobsCall(5)]: { stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
+    [laterCall]: { stdout: `${OTHER}\n` },
+    [runsCall(1, OTHER)]: { stdout: JSON.stringify({ total_count: later.length, workflow_runs: later }) },
+    ...over,
+  },
+});
+
+test('a push run cancelled before any job started stops nothing once a run of its workflow is on a later commit', () => {
+  const result = check(replaced(), [SHA]);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\nsuperseded=${url(5)}\t${release}\t${url(9)}\n`, 'the cancelled run is superseded');
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('a run that has not completed holds the line: state=waits, a running= line with its status, and exit 20', () => {
   const pages = [[run(1, '.github/workflows/ci.yml'), run(3, '.github/workflows/b.yml', { status: 'queued', conclusion: null }),
     run(2, '.github/workflows/a.yml', { status: 'in_progress', conclusion: null })]];
