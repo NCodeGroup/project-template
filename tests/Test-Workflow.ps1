@@ -2912,6 +2912,9 @@ Check 'workflow: execute-step and review-plan-diff read a plan longer than one r
 # Git merges two identical notes without a conflict, and the pull request's description is written from the plan.
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('for a bare number in a note, `git grep -n -w ''<old>'' -- <file>`', 'keep `<old>` and add `<number>` beside it, in ascending order', 'or when it names this plan''s decision record by the number a Decision Number Step of the plan replaced', 'wherever its Goal, Decisions, Facts, Review checklist or Follow-ups name this plan''s record'))
 Check 'workflow: ship-plan''s Decision Number Step finds a bare number in a note, keeps both numbers where two records amend one, and writes the new number into the plan and an open pull request''s description' (-not $m) ($m -join '; ')
+# An executor that commits the merge leaves the coordinator nothing to check.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('A file that merges clean but that the merged tree needs changed', 'and stage each file with `git add` once it is resolved, before the check runs', 'The coordinator makes that commit, as for any step, once its own checks have passed'))
+Check 'workflow: ship-plan''s Merge Step lists a file that merges clean but breaks, stages each resolved file before its check, and leaves the commit of a merge to the coordinator, as its Catch-Up Step does' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
