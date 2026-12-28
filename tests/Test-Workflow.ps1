@@ -2903,6 +2903,9 @@ Check 'workflow: decompose-issue tests only a reuses name as a sub-issue of the 
 # `PLAN.md` is untracked, so no clone holds it, and a merge that's clean in text can still break the plan's files.
 $m = @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('make the merged tree yourself, since a merge that is clean in text can still break the plan''s files', 'never in the plan''s checkout, and run item 5''s suites there', '--plan <the full path of the plan''s own PLAN.md> --root <folder>`'))
 Check 'workflow: review-plan-diff makes the merged tree its suites run on in a scratch clone when the default branch moved, and its dry run reads the plan from the plan''s own folder' (-not $m) ($m -join '; ')
+# A review can't make a design the project reserves for a model it doesn't run on.
+$m = @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('meets by another means, or leaves out with its reason, isn''t dropped', '; reserved for <the command>`, never a design of your own', 'so the review writes no `Reviewed:` line, and your reply names the command that plans it'))
+Check 'workflow: review-plan-diff counts no ask a Decisions line replaces as dropped, and hands a fix reserved for another planning model over as an escalated step' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
