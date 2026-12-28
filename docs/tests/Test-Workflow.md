@@ -130,6 +130,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format and review-plan-diff's dry run give the whole call that dot-sources the prelude before a Done-when's file, and the plan format asks a Done-when with several checks to name each that failed, names only files with a matching test for a `node:test` name pattern, and uses a detached worktree of a sibling that CI pins to a commit
   - **For:** Always
+- The plan format asks for a matched test's `ok` line where the count of existing tests a `node:test` name pattern picks can change
+  - **For:** Always
 - The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
   - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
