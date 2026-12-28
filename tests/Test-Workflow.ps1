@@ -2921,6 +2921,9 @@ Check 'workflow: ship-plan widens a title the plan has outgrown, names only a st
 # A pull request that merges in between is released under the version its old description names.
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('but only once this bullet has saved the description it changes below', 'turn auto-merge off before both, with `gh pr merge <number> --disable-auto`'))
 Check 'workflow: ship-plan saves an open pull request''s description before it pushes, and turns auto-merge off before a push that moves the release' (-not $m) ($m -join '; ')
+# NCode Review titles such a review's check run `No findings`.
+$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\skills\run-issues\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('before you count a head as reviewed, read NCode Review''s own summary of it', 'post one more `/review` comment for that head and await it as after a push, unless this run already did so for that head', 'recommend no merge of it, and name the failure, with the summary''s URL'))
+Check 'workflow: a run that watches a pull request counts no head as reviewed whose review summary says that a reviewer failed, asks once more for its review, and then recommends no merge of it (ADR-0957)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
