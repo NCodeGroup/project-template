@@ -677,7 +677,7 @@ try {
     Add-Commit $sq.Repo 'f.txt' 'Plan step 2: F'
     Write-Text (Join-Path $sq.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $sq.Repo))
     $state = Get-State $sq.Repo
-    Check 'next: commits after a merged pull request need a new branch' (($state['landed'] -eq 'no') -and ($state['next'] -like 'none pull request #6 merged*')) "landed='$($state['landed'])' next='$($state['next'])' expected landed 'no' and next 'none pull request #6 merged*'"
+    Check 'next: commits after a merged pull request go to ship-plan' (($state['landed'] -eq 'no') -and ($state['next'] -ceq 'ship-plan')) "landed='$($state['landed'])' next='$($state['next'])' expected landed 'no' and next 'ship-plan'"
 
     Set-MergedRequest $sq.Squash $sq.Head -Newer 'OPEN' -NewerHead (Get-Head $sq.Repo)
     $r = Test-State (Get-State $sq.Repo) @{ pr = '8 OPEN'; landed = 'no'; next = 'wait pull request #8 is open: run ship-plan again once it merges' }
@@ -791,11 +791,77 @@ try {
     Set-MergedRequest $lateMerge $late.Head
     $state = Get-State $late.Repo
     $r = Test-State $state @{ landed = 'no'; pr = '6 MERGED'; merge = $lateMerge }
-    Check 'own request: the plan''s own pull request, merged before its last commit, is still named' ($r.Ok -and $state['next'] -like 'none pull request #6 merged*') "$($r.Detail) next='$($state['next'])'"
+    Check 'own request: the plan''s own pull request, merged before its last commit, is still named' ($r.Ok -and $state['next'] -ceq 'ship-plan') "$($r.Detail) next='$($state['next'])'"
     Invoke-Git -C $late.Repo merge -q --no-ff -m 'Merge origin/main in' origin/main
     Write-Text (Join-Path $late.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $late.Repo))
     $r = Test-State (Get-State $late.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; next = 'ship-plan' }
     Check 'own request: once the plan merges the default branch in, what is left lands as new work' $r.Ok $r.Detail
+
+    # The release of the plan's own pull request, merged before the plan's last commit, is no other plan's: the plan
+    # isn't told to renumber past it, while the version is still releasing and once origin has its tag, and the script
+    # names the request and the next free version for the commits left.
+    $left = New-MergedClone (Join-Path $Work 'left-commit/github.com')
+    Push-Location $left.Repo
+    try {
+        $leftMerge = (Invoke-Git commit-tree 'HEAD^{tree}' -p "$($left.Squash)^" -p HEAD -m 'Merge pull request #6' | Out-String).Trim()
+        Invoke-Git push -q -f origin "${leftMerge}:refs/heads/main"
+    }
+    finally { Pop-Location }
+    [IO.File]::AppendAllText((Join-Path $left.Repo '.git/info/exclude'), "AGENTS.md`n")
+    Write-Text (Join-Path $left.Repo 'AGENTS.md') "# Demo`n`n## Landing`n`n- release: tag`n"
+    Add-Commit $left.Repo 'left.txt' 'Plan step 2: Left'
+    $leftPlan = Join-Path $left.Repo 'PLAN.md'
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo))
+    $leftBody = "Adds a.`r`n`r`nRelease: v0.2.0`r`nCloses #7`r`n"
+    $leftItem = @{ number = 6; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $leftMerge; head = @{ sha = $left.Head; ref = 'worktree-merged' }; base = @{ ref = 'main' }; body = $leftBody }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    Write-Text (Join-Path $bin 'merged.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; pr = '6 MERGED'; releasing = 'v0.2.0'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
+    Check 'earlier request: the version the plan''s own merged pull request is releasing is none to renumber past, and the commits left get the next free version' $r.Ok $r.Detail
+    Invoke-Git -C $left.Repo push -q origin "${leftMerge}:refs/tags/v0.2.0"
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; releasing = '-'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
+    Check 'earlier request: the tag of the plan''s own merged pull request is none to renumber past' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $bin 'pr.json')
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; pr = 'unknown'; renumber = '-'; 'earlier-request' = 'unknown' }
+    Check 'earlier request: a pull request list gh api fails to read makes it unknown, and moves the plan past no version' $r.Ok $r.Detail
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', 'Release: 0.2.0')
+    $r = Test-State (Get-State $left.Repo) @{ release = '0.2.0'; renumber = '-'; 'earlier-request' = '6 0.2.1' }
+    Check 'earlier request: the next free version has no v where the plan''s Release: version has none' $r.Ok $r.Detail
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', "Release: v0.2.0`nPull request: #6")
+    Set-HostApi @{ 'repos/{owner}/{repo}/pulls/6' = $leftItem }
+    $r = Test-State (Get-State $left.Repo) @{ feedback = '6'; pr = '6 MERGED'; landed = 'no'; 'earlier-request' = '-' }
+    Check 'earlier request: the pull request whose feedback a plan answers is no earlier one of the plan''s own' $r.Ok $r.Detail
+    Set-HostApi @{}
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', 'Release: v0.2.1')
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; release = 'v0.2.1'; tag = 'absent'; renumber = '-'; 'earlier-request' = '-'; next = 'ship-plan' }
+    Check 'earlier request: a plan moved to the next free version keeps it, whatever tag its merged pull request has' $r.Ok $r.Detail
+    # HEAD holds the merge, so pr names no request, and the plan's issue or its own line of commits still tells it.
+    Invoke-Git -C $left.Repo fetch -q origin
+    Invoke-Git -C $left.Repo merge -q --no-ff -m 'Merge origin/main in' origin/main
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo))
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; pr = '-'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
+    Check 'earlier request: the plan''s own merged pull request is still told once the branch holds its merge' $r.Ok $r.Detail
+    Invoke-Git -C $left.Repo switch -q -C worktree-merged origin/main
+    Add-Commit $left.Repo 'again.txt' 'Plan step 2: Left'
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo))
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; renumber = '-'; 'earlier-request' = '6 v0.2.1' }
+    Check 'earlier request: on a branch started again from the default branch, a request that closes the plan''s issue is the plan''s own' $r.Ok $r.Detail
+    $leftItem.body = $leftBody.Replace('Closes #7', 'Closes #70')
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; renumber = 'v0.3.0'; 'earlier-request' = '-' }
+    Check 'earlier request: another plan''s merged pull request from a branch of the same name still moves the plan past its version' $r.Ok $r.Detail
+    # A commit gone from the clone, as in a damaged one, ends git rev-list with an error: the script stops, and only a
+    # request that closes the plan's issue is still told, since that needs no read of HEAD's commits.
+    $leftRoot = "$(Invoke-Git -C $left.Repo rev-list --first-parent --max-parents=0 HEAD)".Trim()
+    Remove-Item -LiteralPath (Join-Path $left.Repo ".git/objects/$($leftRoot.Substring(0, 2))/$($leftRoot.Substring(2))") -Force -ErrorAction Stop
+    $unread = @(Invoke-PlanState $left.Repo -NoFetch 6>&1 | ForEach-Object { "$_" })
+    Check 'earlier request: a line of commits git rev-list can''t read stops the script, never reads as another plan''s request' ($unread.Count -eq 1 -and $unread[0].Contains("Can't read HEAD's own commits: git rev-list --first-parent HEAD exited") -and $unread[0].Contains($leftRoot)) ($unread -join ' | ')
+    $leftItem.body = $leftBody
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    $r = Test-State (Get-State $left.Repo -NoFetch) @{ renumber = '-'; 'earlier-request' = '6 v0.2.1' }
+    Check 'earlier request: a request that closes the plan''s issue is told without a read of HEAD''s commits' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
 
     # Another plan's request that merged after this branch left the default branch, from a branch of the same name.
     $apart = New-MergedClone (Join-Path $Work 'apart/github.com')

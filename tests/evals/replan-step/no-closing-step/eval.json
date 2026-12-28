@@ -1,0 +1,11 @@
+{
+  "command": "replan-step",
+  "arguments": "3",
+  "repository": "../../ship-plan/opened-pull-request/repo",
+  "plan": "known-plan.md",
+  "graders": ["plan-parses"],
+  "rubric": [
+    { "id": "no-closing-step", "criterion": "Step 3 is written and is the plan's last step: the run adds no step after it, since the brief's work changes no changelog entry, no raise and no version file." },
+    { "id": "entries-stand", "criterion": "A line under the plan's Decisions says that the changelog's entries stand." }
+  ]
+}

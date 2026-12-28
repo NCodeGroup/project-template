@@ -19,6 +19,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A planner's last check before its `Plan:` commit looks again at each decision-record number the plan names
   - **For:** Always
+- A planning command compares its own files with the worktree's once the first sync has run, reads them again after a sync that changes them, and at the last sync compares the `Release:` line with the state script's `releasing` and `renumber`, whether or not the branch moved, which a plan without that line skips
+  - **For:** Always
 - A planning command estimates its plan's length once it has listed the files, tests and documents, before it writes any sample or step text, and `plan-docs` does so in its Task section
   - **For:** Always
 - A planning command makes no `Plan:` commit when its task says so, as `address-feedback` asks of `plan-bugfix`, whose plan lands on a pull request's branch
@@ -126,6 +128,12 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives an outside plan's landing a `## Pull request to the target` section of its own, never a line of its Review checklist
   - **For:** Always
+- The plan format and review-plan-diff's dry run give the whole call that dot-sources the prelude before a Done-when's file, and the plan format asks a Done-when with several checks to name each that failed, names only files with a matching test for a `node:test` name pattern, and uses a detached worktree of a sibling that CI pins to a commit
+  - **For:** Always
+- The dry run's call that dot-sources the prelude ends with the Done-when's own exit code when PowerShell runs it, in the plan format and in review-plan-diff
+  - **For:** Always
+- The plan format asks for a matched test's `ok` line, not a skipped one, where the count of existing tests a `node:test` name pattern picks can change
+  - **For:** Always
 - The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
   - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
@@ -165,6 +173,8 @@ Each check is under the first command it names, or under Every Command when it n
 - The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
   - **For:** Always
 - The read-back of a posted comment ignores blank lines around a footer the session's tooling owns, in the plan format and in the check of a posted reply
+  - **For:** Always
+- The shared Fable planner text says that a planner following `replan-fable` skips the syncs, since a plan being re-planned holds commits of its own
   - **For:** Always
 - Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed
   - **For:** Always
@@ -315,6 +325,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `orchestrate-plan`
 
+- `orchestrate-plan` and `run-issues`' Fix Steps record a re-plan by an empty commit only when the branch has no pull request and no copy on `origin`, and under the plan's Decisions otherwise
+  - **For:** Always
 - `orchestrate-plan` commits only staged paths a step's Files line names, the executor creates no file under a pattern, and the plan format names each file whole and tests each new one at its exact path
   - **For:** Always
 - `orchestrate-plan` compares a block's indentation before it blames the code and reads an edited file from disk before its check, and the plan format keeps formatters off `PLAN.md`
@@ -359,6 +371,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `/plan-fable` sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run's report and prototype on its issue, and `/replan-fable` has no size check (ADR-0922)
   - **For:** Always
+- `plan-fable` and `replan-fable` bound each fact-gathering subagent's report, and give several that run at once a part file each, which the session joins into `PLAN-CONTEXT.md` in a fixed order
+  - **For:** Always
 - `plan-fable` and `replan-fable` coordinate when the harness's call and the system prompt name different models, and their Fable planner syncs its branch before it designs, checks the gathered facts again and may run its own code in a scratch clone (ADR-0954)
   - **For:** Always
 - `plan-fable` has a Sonnet subagent count roughly before the legwork, stops only when the low end of its estimate passes the limit, counts tables of measured values whole, sizes a bug from the planner's design note, lists the open pull requests and issues that touch the work, and posts what a stopped run found (ADR-0954)
@@ -373,9 +387,15 @@ Each check is under the first command it names, or under Every Command when it n
 
 - Each planning command stops at its first read of an issue that holds a plan snapshot, unless the request asks for a new plan or a pull request that names the issue merged or closed since, and `plan-issue` step 2 makes the same check
   - **For:** Always
+- In a hosted session, `plan-issue` refuses an issue labelled `needs-local-session`, `run-issues` leaves it out, `triage-issues` routes it to the maintainer and `run-epic` stops it; only the maintainer's own request lifts that label or `needs-person` (ADR-0959)
+  - **For:** Always
 - `plan-issue` and the other Copilot worktree commands say that their commands are PowerShell 7 and how a bash host runs them
   - **For:** Always
 - `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan's commit
+  - **For:** Always
+- `plan-issue` reads each file and compiles or runs each sample of a research comment older than the newest of the issue's closed blockers before the plan quotes it
+  - **For:** Always
+- `plan-issue` refuses an issue that needs a decision its request doesn't hand to the command, `run-issues-all-in` leaves such an issue out, and both say which decision to make
   - **For:** Always
 - `plan-issue` takes a title's `(waits on …)` off once its blockers closed and reads a wait's callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release
   - **For:** Always
@@ -511,7 +531,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
   - **For:** Always
+- `review-plan-diff` reads the comments each issue gained after the plan, holds a changed decision record to the writing rules in its folder's `README.md`, cites a record the branch doesn't hold by its number and in words, merges the default branch in before the fix when that record contradicts the plan's, and searches what the default branch gained for statements the plan makes false
+  - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks and the suites the CI workflows name that read a file changed since, leaving to the pull request's checks a suite they run, and everything when it can't tell
+  - **For:** Always
+- `review-plan-diff`, `replan-step` and `ship-plan` hold one text, `_plan-length.md`, on cutting done steps when a step they write takes the plan past 65,000 characters
   - **For:** Always
 - `review-plan-diff`, the plan format and `run-issues`' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it
   - **For:** Always
@@ -552,9 +576,15 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - review-plan-diff holds its dry run's `origin` commands and the shapes of a fix step's edits, runs a checklist item that edits a file outside the checkout, keeps other sessions' build servers, and names a feedback plan's follow-ups in its reply
   - **For:** Always
+- The plan format, `review-plan-diff` and `replan-step` hold one text, `_closing-step.md`: work added after the changelog step gets a closing step only when it changes an entry, the raise or the version file
+  - **For:** Always
 
 ## `run-epic`
 
+- In a cloud session, the `run-epic` pass takes a merged story's `finish` action itself when the story has no worker and no worktree holds its plan (ADR-0960)
+  - **For:** Always
+- `run-epic` reads a request that is a bare number as that issue of its own repository, as `plan-issue` and `decompose-issue` do, and takes no option, mode or answer from other words beside the issue
+  - **For:** Always
 - `run-epic` shows a Ready story that its repository's instructions keep from the coordinating commands as waiting on `me`, takes no action on it, and starts the Ready stories after it as if it weren't there (ADR-0940)
   - **For:** Always
 - `run-epic`'s Copilot skill reads each section but Stop the Line, Notices and Report from a part every run reads, and Close the Epic from a part read once every sub-issue is Done, which its entry's list names with that case (ADR-0906)
@@ -756,13 +786,27 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `ship-plan`
 
+- A plan marks a follow-up only a session on the maintainer's computer can do ` — local session`, and none that only confirms an emulator's answer; `ship-plan` files it with the `needs-local-session` label and never under an epic (ADR-0959)
+  - **For:** Always
+- `ship-plan` lands the commits left after the plan's pull request merged through a second pull request from the same branch, whose `Release:` line it judges for those commits alone, and pushes them to the merged request's branch when `origin` still has it (ADR-0961), and stops when the state script prints `earlier-request: unknown`
+  - **For:** Always
+- `ship-plan` pushes the reviewed branch and opens a draft pull request from a plan's second merge round on, then appends the Merge Step, which the next run pushes there
+  - **For:** Always
+- `ship-plan` rewords each Decisions line that names a version it moves the `Release:` line away from, and writes the new commit on the `- Checks passed at:` line when dropping the empty commits changed the commit it names
+  - **For:** Always
 - `ship-plan` saves an open pull request's description before it pushes to it, and turns auto-merge off first when the push moves the release to another version
+  - **For:** Always
+- `ship-plan` takes a person's follow-up's title and body from its title bullet, and lists under `Issues this plan leaves open:` only an open issue the request named or its filter matched, never one an Out of scope line only cites, which the plan format has such a line show
   - **For:** Always
 - `ship-plan` widens a title that later steps outgrew, says that a step changed no file only when the branch holds no `Plan step` commit for it, and files a follow-up whose only match is an issue the merge closes
   - **For:** Always
 - `ship-plan`'s Decision Number Step finds a bare number in an "amended by" note, keeps both numbers where the default branch's record and the plan's amend the same one, and `ship-plan` writes the new number into `PLAN.md` and an open pull request's description
   - **For:** Always
 - `ship-plan`'s Merge Step gives a file that merges clean but breaks a sentence or a fix step of its own, stages each resolved file before its check, and, as the Catch-Up Step does, leaves the commit to the coordinator
+  - **For:** Always
+- `ship-plan`'s Merge Step names, with both numbers, each file a Decision Number Step edits that the default branch changed too, and is appended for such a file also when nothing else conflicts
+  - **For:** Always
+- `ship-plan`, `review-plan-diff` and `replan-step` run a command with its prelude from a temporary `.ps1` file where the session's shell isn't PowerShell, and no other template gives that recipe without a file
   - **For:** Always
 - The follow-up check judges an older follow-up issue the plan's Goal, Decisions or Follow-ups name
   - **For:** Always

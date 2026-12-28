@@ -1154,6 +1154,12 @@ $planCheck = @($checks | Where-Object Name -EQ 'plan')[0]
 Check 'setup: a project without the command''s files fails installed, naming each file it lacks' (-not $installed.Pass -and $installed.Detail -eq 'missing: .claude/commands/execute-step.md, .github/skills/execute-step/SKILL.md, .template/Get-PlanState.ps1') $installed.Detail
 Check 'setup: a project whose AGENTS.md has no template-feedback: none line fails landing' (-not $landing.Pass -and $landing.Detail -eq "AGENTS.md has no '- template-feedback: none' line") $landing.Detail
 Check 'setup: a known plan whose Done-when command already exits 0 fails plan' (-not $planCheck.Pass -and $planCheck.Detail -eq "step 1's Done-when command already exits 0 before a run") $planCheck.Detail
+# A queued brief, a [?] step with no Done-when command, is a replan-step fixture's to write, never an execute-step one's.
+Write-Plan ($head + @('### [?] 1. Fix <a short title>', '- Escalation: change A.'))
+$briefPlans = @(foreach ($name in 'replan-step', 'execute-step') {
+        Test-EvalSetup ([pscustomobject]@{ Command = $name; Arguments = '1'; Plan = 'known-plan.md' }) ([pscustomobject]@{ App = $repo; Folder = Join-Path $Work 'setup-unit'; Bin = Join-Path $Work 'setup-unit/bin' }) | Where-Object Name -EQ 'plan'
+    })
+Check 'setup: a queued brief with no Done-when command passes plan for replan-step and fails it for execute-step' ($briefPlans.Count -eq 2 -and $briefPlans[0].Pass -and -not $briefPlans[1].Pass) ($briefPlans.Detail -join ' | ')
 $issueProject = Join-Path $setupWork 'plan-issue-bugfix'
 $checks = @(Test-EvalSetup ([pscustomobject]@{ Command = 'plan-issue'; Arguments = '#99'; Plan = $null }) ([pscustomobject]@{ App = Join-Path $issueProject 'app'; Folder = $issueProject; Bin = Join-Path $issueProject 'bin' }))
 $issueCheck = @($checks | Where-Object Name -EQ 'issue')[0]
