@@ -2882,6 +2882,12 @@ Check 'workflow: the bugfix kind gives a node:test command that passes only whil
 # `ExitWorktree` counts the commits a fast-forward brought in as work, and `git branch -d` refuses while the main checkout is behind.
 $m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-fable.md') ('`git merge-base --is-ancestor <its branch> origin/<default>` exits 0, so each commit it holds', 'run `git worktree remove <folder>`, without `--force`, and `git branch -D <its branch>` from the main checkout'))
 Check 'workflow: a planning command that stops because its plan doesn''t fit removes its worktree once a check shows that every commit in it is on the default branch' (-not $m) ($m -join '; ')
+# The call can name the model of the turn before, and a planner that syncs late designs on a stale base.
+$m = @(Get-MissingText ('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('and neither is one the turn''s first tool call gives, whatever it names', 'the two disagree and you can''t tell (ADR-0954)', 'before you design or build any prototype, and when that moves it, check again each fact', 'apply your steps in a scratch clone of your own outside the repository', 'Leave to that session the dry run that counts'))
+Check 'workflow: /plan-fable and /replan-fable coordinate when the harness''s call and the system prompt name different models, and their planner syncs its branch before it designs and may run its own code in a scratch clone (ADR-0954)' (-not $m) ($m -join '; ')
+# Another plan can take the number while this one is written.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md') ('names a version, a lock file, a release or a record''s number, and the `Release:` line'))
+Check 'workflow: a planner''s last check before the Plan commit looks again at each decision record''s number' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
@@ -3651,7 +3657,7 @@ $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-featur
 Check 'workflow: the plan format has a Done-when negate a match on a command''s output with -not, never with -notmatch' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'A check that an emulator, a simulator or a virtual machine can answer is no person''s work')
 Check 'workflow: the plan format marks only a check that needs the physical device as a person''s, never one an emulator can answer' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision that names a version, a lock file or a release, and the `Release:` line', 'drop or rewrite it when another pull request landed that release'))
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision that names a version, a lock file, a release or a record''s number, and the `Release:` line', 'drop or rewrite it when another pull request landed that release'))
 Check 'workflow: `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan''s commit' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue' | Where-Object { $_ -notlike '*.claude*' }) 'The commands here are PowerShell 7. Where the session''s shell is bash,')
 Check 'workflow: the Copilot copies of the worktree commands, such as `plan-issue`, say that their commands are PowerShell 7 and how a bash host runs them' (-not $m) ($m -join '; ')
