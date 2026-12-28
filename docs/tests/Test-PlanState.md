@@ -45,6 +45,8 @@
     - It counts in `releasing` the `Release:` line of a pull request merged into the default branch, read through the stand-in for `gh`, in a body with CRLF line endings too, and leaves out one merged into another branch, one closed unmerged and a line with a prerelease label
     - It leaves out of `releasing` the version of a merged pull request whose merge a later commit on the default branch reverted, and prints `releasing` as `unknown`, with no other line changed, for one whose merge commit is missing or isn't 40 lowercase hex digits, the form a revert's message names
     - It prints `releasing` as `-` once `origin` has the tag of the version a merged pull request names, the version without a `v` where `origin`'s tags have none, and `unknown`, with no other line changed, for a list of merged pull requests `gh api` fails to read or that isn't JSON, or for a merged pull request whose merge commit the clone lacks, which `git rev-list` then can't read
+    - It prints `earlier-request`, the plan's own merged pull request and the next free version, with `renumber` as `-`, for commits left after it merged with the plan's `Release:` version: while that version is releasing, once `origin` has its tag, once the branch holds the merge and on a branch started again from the default branch
+    - It prints `earlier-request` as `-` for another plan's merged pull request from a branch of the same name, which still moves the plan's version, and for a plan whose `Release:` line has moved to the next version
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
     - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD`, its tree or the patch of each of its own commits, white space included, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
@@ -56,6 +58,7 @@
     - It reads GitHub pull requests, issues and releases through `gh api` with a `gh` that refuses GitHub's GraphQL API, as a Claude Code cloud session's does
   - Next command:
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
+    - It names `ship-plan` as the next command for commits left after the plan's pull request merged into the default branch
     - It names `ship-plan` as the next command for an open pull request that conflicts
     - It names a run of `ship-plan`, which asks for its review and watches it, in what it says of an open draft pull request
     - It names `ship-plan` as the next command for an open pull request whose head lacks commits the branch holds, and neither `ship-plan` nor `wait` when the clone lacks that head

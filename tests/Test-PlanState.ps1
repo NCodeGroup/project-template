@@ -677,7 +677,7 @@ try {
     Add-Commit $sq.Repo 'f.txt' 'Plan step 2: F'
     Write-Text (Join-Path $sq.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $sq.Repo))
     $state = Get-State $sq.Repo
-    Check 'next: commits after a merged pull request need a new branch' (($state['landed'] -eq 'no') -and ($state['next'] -like 'none pull request #6 merged*')) "landed='$($state['landed'])' next='$($state['next'])' expected landed 'no' and next 'none pull request #6 merged*'"
+    Check 'next: commits after a merged pull request go to ship-plan' (($state['landed'] -eq 'no') -and ($state['next'] -ceq 'ship-plan')) "landed='$($state['landed'])' next='$($state['next'])' expected landed 'no' and next 'ship-plan'"
 
     Set-MergedRequest $sq.Squash $sq.Head -Newer 'OPEN' -NewerHead (Get-Head $sq.Repo)
     $r = Test-State (Get-State $sq.Repo) @{ pr = '8 OPEN'; landed = 'no'; next = 'wait pull request #8 is open: run ship-plan again once it merges' }
@@ -791,7 +791,7 @@ try {
     Set-MergedRequest $lateMerge $late.Head
     $state = Get-State $late.Repo
     $r = Test-State $state @{ landed = 'no'; pr = '6 MERGED'; merge = $lateMerge }
-    Check 'own request: the plan''s own pull request, merged before its last commit, is still named' ($r.Ok -and $state['next'] -like 'none pull request #6 merged*') "$($r.Detail) next='$($state['next'])'"
+    Check 'own request: the plan''s own pull request, merged before its last commit, is still named' ($r.Ok -and $state['next'] -ceq 'ship-plan') "$($r.Detail) next='$($state['next'])'"
     Invoke-Git -C $late.Repo merge -q --no-ff -m 'Merge origin/main in' origin/main
     Write-Text (Join-Path $late.Repo 'PLAN.md') (New-PlanText 'x' (Get-Head $late.Repo))
     $r = Test-State (Get-State $late.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; next = 'ship-plan' }

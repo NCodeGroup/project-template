@@ -9,7 +9,8 @@
     Reads the Git repository that contains the folder and prints one "key: value" line per fact, in a fixed order:
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, target, feedback, release,
     steps, reviewed, landing, in-pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state,
-    merge, tag, renumber, releasing, conflicts, decision-renumber, rerender, changelog-format, changelog-version,
+    merge, tag, renumber, earlier-request, releasing, conflicts,
+    decision-renumber, rerender, changelog-format, changelog-version,
     changelog-backfill, changelog-duplicates, changelog-entries, version-file, unshipped-api, published, issue-state,
     issue-states, unfiled, dirty, plans, analyses and next. A fact that does not apply prints "-". With an origin
     remote, the script fetches it, ignoring a failure, unless -NoFetch is given. The calls that wait on the network
@@ -107,9 +108,15 @@
     renumber is the version the plan moves to when another plan has landed its Release: version, or a later one, first:
     the newest version tag on origin (the clone's tags when origin's can't be read) or newest release heading of the
     changelog, ## [<version>] - <date> or ## <version>, on origin's default branch, raised as the plan's version was
-    raised (patch, else minor, else major). It is - when that version is older, release is none, or the plan has landed.
+    raised (patch, else minor, else major). It is - when that version is older, release is none, or the plan has landed,
+    and when earlier-request names a request, since that release is the plan's own.
     It is invalid when the plan's Release: line names no version shaped like v1.2.3 or 1.2.3, such as v0.3.0-alpha,
     since a release's version carries no prerelease label (the template's ADR-0075).
+    earlier-request is <number> <version> while HEAD holds work the plan's own pull request merged without: the number
+    of that merged request and the next free version, one patch above the newest version tag or releasing version. The
+    request is a merged one from pr-branch into the default branch whose Release: line names the plan's Release:
+    version, and whose head is on HEAD's own line of commits or whose body closes an issue of the plan's Issue: line. It
+    is - otherwise, so it is - again once /ship-plan has moved the plan's Release: line or taken it out.
     releasing is the version origin's default branch is releasing while origin has no tag for it yet, such as while
     its release workflow still runs: the newest of the versions its default branch names for a release, which are
     its changelog's newest release heading and, on GitHub when release is tag or tag+release, each version a
@@ -127,6 +134,8 @@
     raises a new plan's version from it, and renumber counts it with origin's tags, or, where it is unknown, the newest
     version the script could read.
     next is none, saying to write that line, when PLAN.md is there but has no "# Plan: <title>" line; plan is then -.
+    next is ship-plan when the plan's pull request merged into the default branch without HEAD, so /ship-plan lands the
+    commits after it through a second pull request.
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
     next is ship-plan rather than wait while the head of an open pull request lacks commits HEAD holds, such as a step
@@ -352,6 +361,28 @@ function Get-ReleasingVersion([string]$Default, [string]$Changelog, [string[]]$T
     $newest
 }
 
+# The version a pull request's body names on its Release: line, or nothing.
+function Get-RequestRelease([string]$Body) {
+    if ($Body -match '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { $Matches.version }
+}
+
+# The plan's own request, of $Requests, the ones from its branch on origin, that merged into $Default with the plan's
+# Release: version: its head is on HEAD's own line of commits, or its body closes an issue of $Refs, the plan's Issue:
+# line, as on a branch started again from the default branch. Another plan's, from a branch of the same name, is
+# neither.
+function Get-EarlierRequest([object[]]$Requests, [string]$Release, [string[]]$Refs, [string]$Default) {
+    $version = ConvertTo-PlanVersion $Release
+    if ($null -eq $version) { return }
+    $line = @(& git rev-list --first-parent HEAD 2>$null)
+    foreach ($request in $Requests) {
+        if ($request.State -ne 'MERGED' -or $request.Base -cne $Default) { continue }
+        $named = ConvertTo-PlanVersion "$(Get-RequestRelease $request.Body)"
+        if ($null -eq $named -or $named -ne $version) { continue }
+        $closes = @($Refs | Where-Object { $request.Body -cmatch "(?m)^Closes $([regex]::Escape($_))[ \t]*\r?$" })
+        if ($closes.Count -or $request.Head -cin $line) { return $request }
+    }
+}
+
 # The versions the Release: lines name in the pull requests of $Json, a pull request list gh api read, that merged into
 # $Default, read as .template/Publish-Release.ps1's Get-PlannedRelease reads the line: a line with a prerelease label
 # names none, since a release's version carries none (the template's ADR-0075). Throws when $Json isn't JSON.
@@ -359,8 +390,8 @@ function Get-PlannedVersion([string]$Json, [string]$Default) {
     $items = @($Json | ConvertFrom-Json -ErrorAction Stop)
     @(foreach ($item in $items) {
             if (-not $item.merged_at -or "$($item.base.ref)" -cne $Default) { continue }
-            if ("$($item.body)" -notmatch '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { continue }
-            $version = $Matches.version
+            $version = Get-RequestRelease "$($item.body)"
+            if (-not $version) { continue }
             # A merge that a later commit on the default branch reverted releases nothing, as
             # .template/Publish-Release.ps1 skips it: a commit whose message says This reverts commit <merge>.
             # GitHub names a merged pull request's merge commit in 40 lowercase hex digits, the form that message
@@ -1118,7 +1149,7 @@ try {
                             Number = "$($item.number)"; Draft = [bool]$item.draft
                             State = if ($item.merged_at) { 'MERGED' } else { "$($item.state)".ToUpperInvariant() }
                             Merge = if ($item.merged_at) { "$($item.merge_commit_sha)" } else { '' }
-                            Head = "$($item.head.sha)"; Base = "$($item.base.ref)"
+                            Head = "$($item.head.sha)"; Base = "$($item.base.ref)"; Body = "$($item.body)"
                         }
                     })
                     $requestsRead = $true
@@ -1155,8 +1186,9 @@ try {
     $merge = if ($prState -eq 'MERGED' -and $prMerge) { $prMerge } else { '-' }
 
     # A merge can release as a higher version than the plan's Release: line, which the release takes past a version
-    # another plan tagged first (the template's ADR-0081): report the tag on the merge commit as the release.
-    if ($merge -ne '-' -and $release -ne '-' -and $hostName -ne 'none' -and $null -ne $originTags) {
+    # another plan tagged first (the template's ADR-0081): report the tag on the merge commit as the release. While HEAD
+    # holds commits that merge didn't take, the plan's Release: line is theirs.
+    if ($landed -eq 'yes' -and $merge -ne '-' -and $release -ne '-' -and $hostName -ne 'none' -and $null -ne $originTags) {
         $mergeTag = Get-MergeTag $merge $originTagLines
         if ($null -ne $mergeTag -and $mergeTag -cne $release) {
             $release = $mergeTag; $tag = 'present'
@@ -1267,14 +1299,21 @@ try {
     $renumber = '-'
     $planVersion = ConvertTo-PlanVersion $release
     if ($releasePolicy -ne 'none' -and $default -ne '-' -and $landed -ne 'yes' -and $release -ne '-' -and $null -eq $planVersion) { $renumber = 'invalid' }
+    $earlierRequest = '-'
     if ($releasePolicy -ne 'none' -and $default -ne '-' -and $landed -ne 'yes' -and $null -ne $planVersion) {
+        $earlier = if ($feedback -eq '-') { Get-EarlierRequest $requests $release $issueRefs $default } else { $null }
         $found = @()
         foreach ($tagName in $tagNames) {
             $v = ConvertTo-PlanVersion "$tagName"
             if ($null -ne $v) { $found += $v }
         }
         if ($null -ne $releasingVersion) { $found += $releasingVersion }
-        if ($found.Count -gt 0) {
+        if ($earlier) {
+            $newest = @($found) + $planVersion | Sort-Object | Select-Object -Last 1
+            $prefix = if ($release.StartsWith('v')) { 'v' } else { '' }
+            $earlierRequest = "$($earlier.Number) $prefix$($newest.Major).$($newest.Minor).$($newest.Build + 1)"
+        }
+        elseif ($found.Count -gt 0) {
             $newest = $found | Sort-Object | Select-Object -Last 1
             if ($newest -ge $planVersion) {
                 $raised = if ($planVersion.Build -gt 0) { [version]::new($newest.Major, $newest.Minor, $newest.Build + 1) }
@@ -1396,7 +1435,6 @@ try {
             }
             elseif ($prState -eq 'MERGED' -and $integrate -eq 'direct') { $next = 'ship-plan' }
             elseif ($prState -eq 'MERGED' -and $prBase -and $prBase -ne $default) { $next = "none pull request #$prNumber merged into $prBase, not ${default}: this branch lands once $prBase reaches $default; run ship-plan again then" }
-            elseif ($prState -eq 'MERGED') { $next = "none pull request #$prNumber merged without this branch's HEAD: land the commits after it from a new branch" }
             else { $next = 'ship-plan' }
         }
         elseif ($tag -eq 'taken') { $next = "none $release names a commit that holds neither this plan's merge $merge nor its HEAD: another plan landed that version first, so this merge's release was never tagged; a person releases it under the next free version" }
@@ -1453,6 +1491,7 @@ try {
     Write-Output "merge: $merge"
     Write-Output "tag: $tag"
     Write-Output "renumber: $renumber"
+    Write-Output "earlier-request: $earlierRequest"
     Write-Output "releasing: $releasing"
     Write-Output "conflicts: $conflicts"
     Write-Output "decision-renumber: $decisionRenumber"
