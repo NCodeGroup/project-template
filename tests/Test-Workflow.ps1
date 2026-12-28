@@ -2909,6 +2909,9 @@ Check 'workflow: review-plan-diff counts no ask a Decisions line replaces as dro
 # A plan whose length limit was lifted is many times longer than one read.
 $m = @(Get-MissingText ('template\.claude\commands\execute-step.md', 'template\.github\skills\execute-step\SKILL.md', 'template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('find its `## ` and `### ` headings with their line numbers first'))
 Check 'workflow: execute-step and review-plan-diff read a plan longer than one read by its sections and steps, and execute-step applies a step''s edits with the step script' (-not $m) ($m -join '; ')
+# Git merges two identical notes without a conflict, and the pull request's description is written from the plan.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('for a bare number in a note, `git grep -n -w ''<old>'' -- <file>`', 'keep `<old>` and add `<number>` beside it, in ascending order', 'or when it names this plan''s decision record by the number a Decision Number Step of the plan replaced', 'wherever its Goal, Decisions, Facts, Review checklist or Follow-ups name this plan''s record'))
+Check 'workflow: ship-plan''s Decision Number Step finds a bare number in a note, keeps both numbers where two records amend one, and writes the new number into the plan and an open pull request''s description' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
