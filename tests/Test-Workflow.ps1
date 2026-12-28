@@ -676,6 +676,7 @@ $shipPartCases = [ordered]@{
     'push-branch' = 'every run'
     'protected-paths' = 'when the extra instructions say `protected-paths`'
     'outside-plan' = 'when item 1 finds an outside plan'
+    'second-pull-request' = 'when item 1 finds that the plan''s pull request merged without the plan''s last commits'
     'renumber-step' = 'when item 2 appends this section''s step to the plan'
     'version-file-step' = 'when item 2 appends this section''s step to the plan'
     'decision-number-step' = 'when item 2 appends this section''s step to the plan'
@@ -3794,6 +3795,10 @@ Check 'workflow: `ship-plan` reads the state again after a direct push, and stop
 # A direct push starts the project's release workflow too, on the pushed commit, which no merge line names.
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('or, when `merge` is `-`, as after a direct push, the one `git rev-parse HEAD` prints', '`pr` is `unknown` and this run didn''t push the commits, stop', 'first wait for the release workflow''s run on `<landed commit>`', 'When `release` isn''t `none` and `<version>` isn''t `-`, whatever `tag` says, look for one', 'when none starts within five minutes, item 12 names this stage as not done', 'When `release` isn''t `none`, `<version>` isn''t `-`, the tag workflow''s run on `<landed commit>` failed', 'When item 7 read the release workflow''s runs on the commit the plan landed as'))
 Check 'workflow: `ship-plan` watches the release workflow, and one that follows it, on the pushed commit after a direct push' (-not $m) ($m -join '; ')
+# The plan's own merged release is no other plan's, and what is left after it is judged on its own (ADR-0958).
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('or `earlier-request` isn''t `-`, the plan''s pull request merged without the plan''s last commits: follow A Second Pull Request below before item 2.', '## A Second Pull Request', 'In every item, read `pr` as `-`: its being merged is no reason to stop, and no new branch is needed.', 'delete the `Release:` line: the commits land with no tag and no release. Otherwise write `Release: <next>`', 'the summary names `#<earlier>` as the pull request they follow'))
+$m += @(foreach ($p in Get-CommandCopies 'ship-plan') { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('say to land those commits from a new branch')) { "${p}: still sends the commits left to a new branch" } })
+Check 'workflow: ship-plan lands the commits left after the plan''s pull request merged through a second one, which releases only for what they ship (ADR-0958)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

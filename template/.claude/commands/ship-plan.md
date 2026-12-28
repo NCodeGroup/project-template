@@ -19,6 +19,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `.claude/command-parts/ship-plan/push-branch.md`: every run
 - `.claude/command-parts/ship-plan/protected-paths.md`: when the extra instructions say `protected-paths`
 - `.claude/command-parts/ship-plan/outside-plan.md`: when item 1 finds an outside plan
+- `.claude/command-parts/ship-plan/second-pull-request.md`: when item 1 finds that the plan's pull request merged without the plan's last commits
 - `.claude/command-parts/ship-plan/renumber-step.md`: when item 2 appends this section's step to the plan
 - `.claude/command-parts/ship-plan/version-file-step.md`: when item 2 appends this section's step to the plan
 - `.claude/command-parts/ship-plan/decision-number-step.md`: when item 2 appends this section's step to the plan
@@ -69,6 +70,10 @@ The text of this section is in `.claude/command-parts/ship-plan/protected-paths.
 ## An Outside Plan
 
 The text of this section is in `.claude/command-parts/ship-plan/outside-plan.md`: read that part when item 1 finds an outside plan.
+
+## A Second Pull Request
+
+The text of this section is in `.claude/command-parts/ship-plan/second-pull-request.md`: read that part when item 1 finds that the plan's pull request merged without the plan's last commits.
 
 ## The Renumber Step
 
