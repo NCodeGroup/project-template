@@ -2699,7 +2699,7 @@ Check 'workflow: triage-issues names how to find the release or pull request tha
 $m = @(Get-MissingText ($followUpShipFiles + $issuePlanFiles) ('first check whether a later template release already changed the text it quotes', 'file nothing for the item: say in the report that a template update to that tag handles it'))
 Check 'workflow: Problems and Lessons files no problem a later template release already fixed' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line is `none`')
+$m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line starts with `none` and for which `git log')
 Check 'workflow: ship-plan names in the description each plan step that made no commit' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
@@ -2915,6 +2915,9 @@ Check 'workflow: ship-plan''s Decision Number Step finds a bare number in a note
 # An executor that commits the merge leaves the coordinator nothing to check.
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('A file that merges clean but that the merged tree needs changed', 'and stage each file with `git add` once it is resolved, before the check runs', 'The coordinator makes that commit, as for any step, once its own checks have passed'))
 Check 'workflow: ship-plan''s Merge Step lists a file that merges clean but breaks, stages each resolved file before its check, and leaves the commit of a merge to the coordinator, as its Catch-Up Step does' (-not $m) ($m -join '; ')
+# A description that says a merge step has no commit is false, and a follow-up tracked by an issue the merge closes is lost.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('widened to name the whole change when steps added after the plan was written', 'but never a step that merged `<default>` in, whose commit is that merge', 'never covers a follow-up, although the search lists it while the pull request is open'))
+Check 'workflow: ship-plan widens a title the plan has outgrown, names only a step without a commit as one that changed no file, and never counts an issue the merge closes as covering a follow-up' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
