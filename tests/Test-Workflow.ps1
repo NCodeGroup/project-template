@@ -2777,8 +2777,8 @@ Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title> (written)` to the end of the plan''s `## Decisions`, and make no empty commit')
 Check 'workflow: run-issues records a fix step re-planned while the pull request is open under Decisions, never as an empty commit' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $orchestrateCopies ('Only when it exits 0 and its `pr` line is `-`, so the branch has no pull request yet, run `git commit --allow-empty', 'For any other answer, a pull request''s number and state, `unknown`, no `pr` line or a run that fails, make no empty commit'))
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('unless the state script exits 0 with its `pr` line `-`', 'can''t rule out an open pull request; only on that `-`, run `git commit --allow-empty'))
+$m = @(Get-MissingText $orchestrateCopies ('so the branch has no pull request and no copy on `origin`, run `git commit --allow-empty', 'no `pr` line or a run that fails, make no empty commit'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('unless the state script exits 0 with its `pr` line `-`', 'can''t rule out an open pull request; only on those two values, run `git commit --allow-empty'))
 Check 'workflow: orchestrate-plan and run-issues make the empty re-plan commit only when the state script exits 0 with the pr line -, and record the re-plan under Decisions for any other answer' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names that is closed', 'and the run neither reopens it nor comments on it'))
@@ -3497,7 +3497,7 @@ Check 'workflow: plan-template-update stops on an answers file of a repository n
 $m = @(Get-MissingText (@('address-feedback', 'offer-issues', 'replan-step', 'ship-plan') | ForEach-Object { Get-CommandCopies $_ }) 'A file whose name ends in `.jinja` is judged by its name without that ending, since it is the source of the file it renders.')
 Check 'workflow: each command that defines a protected path counts a template''s source, whose name ends in .jinja, as the file it renders' (-not $m) ($m -join '; ')
 # After the merge the state can read pr: - for a plan whose pull request merged, so landed decides first.
-$m = @(Get-MissingText $orchestrateCopies ('read its exit code and its `landed` and `pr` lines', 'count it as any other answer below, also when the `pr` line is `-`, since the next push would carry an empty commit to the default branch'))
+$m = @(Get-MissingText $orchestrateCopies ('read its exit code and its `landed`, `pr` and `pr-branch-state` lines', 'count it as any other answer below, also when the `pr` line is `-`, since the next push would carry an empty commit to the default branch'))
 $m += @(Get-MissingText $replanCopies 'since a re-plan made while the plan''s pull request is open, or once it has merged, is recorded there instead')
 $m += @(Get-MissingText $reviewCopies 'the fix steps'' commits need a new pull request, since a merged one takes no more commits')
 Check 'workflow: a re-plan or a fix step made after the plan''s pull request merged leaves no empty commit and needs a new pull request' (-not $m) ($m -join '; ')
@@ -3817,6 +3817,9 @@ Check 'workflow: each command that runs a prelude before a gate or a check says 
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Its title and its body are the ones the title bullet above gives for the line''s text up to its marks', 'that the request named, or its filter matched, and that the plan leaves out or plans only in part, the description also has,', 'is none the plan leaves open and isn''t listed', 'and list one whose read fails.'))
 $m += @(Get-MissingText $planFormatFiles ('the line starting with its reference, such as `- #12: <why>`,', 'starts with that work, never with the reference'))
 Check 'workflow: ship-plan gives a person''s follow-up the title bullet''s body, and lists as left open only an issue the request named or a filter matched' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('its `pr` line is `-` and its `pr-branch-state` line is `new` or `-`', 'a branch `origin` has already, as after a session hook asked for a push'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'with its `pr` line `-` and its `pr-branch-state` line `new` or `-`')
+Check 'workflow: a re-plan is recorded by an empty commit only on a branch origin doesn''t have, and under Decisions on any other' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
