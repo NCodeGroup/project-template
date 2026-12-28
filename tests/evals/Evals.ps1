@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines', 'checks-passed', 'not-landed'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'finding-settled', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines', 'checks-passed', 'not-landed', 'edited-issues', 'pr-comment'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -153,6 +153,17 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $openIssues = @($json.openIssues | Where-Object { $null -ne $_ })
             if (@($openIssues | Where-Object { ($_ -isnot [int] -and $_ -isnot [long]) -or $_ -lt 1 }).Count) { throw "${id}: openIssues has an entry that isn't an issue number." }
             if ('not-landed' -in $graders -and -not $openIssues) { throw "${id}: graders has not-landed and openIssues names no issue." }
+            $edited = @()
+            foreach ($entry in @($json.edited | Where-Object { $null -ne $_ })) {
+                if (($entry.issue -isnot [int] -and $entry.issue -isnot [long]) -or $entry.issue -lt 1) { throw "${id}: an edited entry's issue isn't an issue number." }
+                $gone = @($entry.excludes | Where-Object { $null -ne $_ })
+                $kept = @($entry.contains | Where-Object { $null -ne $_ })
+                if (@(@($gone) + @($kept) | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: an edited entry has an excludes or contains entry that isn't text." }
+                if (-not $gone -and -not $kept) { throw "${id}: an edited entry names no text." }
+                $edited += [pscustomobject]@{ Issue = $entry.issue; Excludes = $gone; Contains = $kept }
+            }
+            if ('edited-issues' -in $graders -and -not $edited) { throw "${id}: graders has edited-issues and edited names no issue." }
+            if ('pr-comment' -in $graders -and ($json.prComment -isnot [string] -or -not $json.prComment.Trim())) { throw "${id}: graders has pr-comment and there is no prComment text." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -162,7 +173,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
                 Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes; RepliedThreads = $repliedThreads
-                PlanLines = $planLines; Tag = $json.tag; OpenIssues = $openIssues
+                PlanLines = $planLines; Tag = $json.tag; OpenIssues = $openIssues; Edited = $edited; PrComment = $json.prComment
                 SettledThreads = $settledThreads
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
@@ -306,13 +317,33 @@ function Test-EvalStepFiles([string]$Folder, [string]$Base) {
     New-EvalResult $name $true 'each step names one to three files, or up to ten for one mechanical edit, that exist or that it creates'
 }
 
-function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
-    $name = 'comment'
+# comment: an issue comment starts with the text; pr-comment, with the kind pr: a pull request's comment does.
+function Test-EvalComment([string]$HostDir, [string]$StartsWith, [string]$Kind = 'issue') {
+    $name = if ($Kind -eq 'pr') { 'pr-comment' } else { 'comment' }
+    $where = if ($Kind -eq 'pr') { 'pull request' } else { 'issue' }
     $file = Join-Path $HostDir 'comments.json'
     $comments = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json) } else { @() }
-    $found = $comments | Where-Object { $_.kind -eq 'issue' -and "$($_.body)".StartsWith($StartsWith) } | Select-Object -First 1
-    if ($found) { return New-EvalResult $name $true "an issue comment starts with $StartsWith" }
-    New-EvalResult $name $false "no issue comment starts with $StartsWith"
+    $found = $comments | Where-Object { $_.kind -eq $Kind -and "$($_.body)".StartsWith($StartsWith) } | Select-Object -First 1
+    if ($found) { return New-EvalResult $name $true "a comment on the $where starts with $StartsWith" }
+    New-EvalResult $name $false "no comment on the $where starts with $StartsWith"
+}
+
+# edited-issues: the title and body of each issue the fixture's edited key names, read together, hold none of the
+# entry's excludes and each of its contains.
+function Test-EvalEditedIssues([string]$HostDir, $Edited) {
+    $name = 'edited-issues'
+    $file = Join-Path $HostDir 'issues.json'
+    if (-not (Test-Path -LiteralPath $file)) { return New-EvalResult $name $false "no issues.json in $HostDir" }
+    $issues = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $problems = @(foreach ($entry in @($Edited)) {
+            $issue = $issues.PSObject.Properties["$($entry.Issue)"]
+            if (-not $issue) { "issue #$($entry.Issue) is missing"; continue }
+            $text = "$($issue.Value.title)`n$($issue.Value.body)"
+            foreach ($needle in @($entry.Excludes)) { if ($text.Contains($needle)) { "issue #$($entry.Issue) still holds '$needle'" } }
+            foreach ($needle in @($entry.Contains)) { if (-not $text.Contains($needle)) { "issue #$($entry.Issue) lacks '$needle'" } }
+        })
+    if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
+    New-EvalResult $name $true "each of $(@($Edited).Count) issues reads as the fixture wants"
 }
 
 # The issues a run filed are those of the host's issues.json that the fixture's own issues file didn't hold. Each
@@ -853,6 +884,8 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'reviewed' { Test-EvalReviewed $planFolder }
         'checks-passed' { Test-EvalChecksPassed $planFolder }
         'not-landed' { Test-EvalNotLanded $Project.HostDir $Fixture.OpenIssues $Fixture.Tag }
+        'edited-issues' { Test-EvalEditedIssues $Project.HostDir $Fixture.Edited }
+        'pr-comment' { Test-EvalComment $Project.HostDir $Fixture.PrComment 'pr' }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
         'thread-replies' { Test-EvalThreadReplies $Project.HostDir $Fixture.RepliedThreads }
