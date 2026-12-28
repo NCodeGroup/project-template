@@ -2891,6 +2891,9 @@ Check 'workflow: a planner''s last check before the Plan commit looks again at e
 # A single number stopped plans that would have fitted, and a stop dropped facts and decisions a split's stories need.
 $m = @(Get-MissingText ('template\.claude\commands\plan-fable.md') ('Before the legwork, have one Sonnet subagent make a rough count', 'When the low end of the range passes the limit the plan format', 'each table or list of measured values the change can move', 'the section says `cause unknown` and stops nothing', 'A run that has neither, as after the rough count, posts nothing.', 'the open pull requests that change a file the work touches'))
 Check 'workflow: /plan-fable counts roughly before the legwork, stops only when the low end of its range passes the limit, sizes a bug from its design note, and posts what a stopped run found (ADR-0954)' (-not $m) ($m -join '; ')
+# A plan found too long only once it is written costs the whole run.
+$m = @(Get-MissingText ('template\.claude\commands\plan-docs.md', 'template\.github\skills\plan-docs\SKILL.md', 'template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('Estimate the length as soon as you have listed the files, tests and documents the plan would hold'))
+Check 'workflow: a planning command estimates its plan''s length once its files and documents are listed, before it writes any sample' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
