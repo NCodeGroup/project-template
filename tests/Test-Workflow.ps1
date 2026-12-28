@@ -2856,6 +2856,11 @@ Check 'workflow: a failed check whose fix lies only in another repository stops 
 $m = @(Get-MissingText $stopFiles ('`failed=<url><TAB><path><TAB><attempt>` for each run on the commit', 'that no later run of the same workflow on the commit superseded by passing'))
 Check 'workflow: Stop the Line leaves out a failed run that a later run of the same workflow passed on the same commit' (-not $m) ($m -join '; ')
 
+# A push run cancelled before it started is no failed run once a later one took its place (ADR-0955), and the notice of a
+# held recommendation goes on no pull request that is landing already.
+$m = @(Get-MissingText $stopFiles ('`superseded=<url><TAB><path><TAB><later url>` for each push run that GitHub cancelled before any of its jobs started', 'nothing below re-runs it, reverts a merge for it or names it in a notice (ADR-0955)', 'It posts none either on a pull request that is landing already by a change this run didn''t make'))
+Check 'workflow: Stop the Line leaves out a push run cancelled before it started that a later run replaced, and posts no held-recommendation notice on a pull request that is landing already' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
