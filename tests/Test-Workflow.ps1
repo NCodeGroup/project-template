@@ -2888,6 +2888,9 @@ Check 'workflow: /plan-fable and /replan-fable coordinate when the harness''s ca
 # Another plan can take the number while this one is written.
 $m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md') ('names a version, a lock file, a release or a record''s number, and the `Release:` line'))
 Check 'workflow: a planner''s last check before the Plan commit looks again at each decision record''s number' (-not $m) ($m -join '; ')
+# A single number stopped plans that would have fitted, and a stop dropped facts and decisions a split's stories need.
+$m = @(Get-MissingText ('template\.claude\commands\plan-fable.md') ('Before the legwork, have one Sonnet subagent make a rough count', 'When the low end of the range passes the limit the plan format', 'each table or list of measured values the change can move', 'the section says `cause unknown` and stops nothing', 'A run that has neither, as after the rough count, posts nothing.', 'the open pull requests that change a file the work touches'))
+Check 'workflow: /plan-fable counts roughly before the legwork, stops only when the low end of its range passes the limit, sizes a bug from its design note, and posts what a stopped run found (ADR-0954)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
@@ -3488,7 +3491,7 @@ $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\comm
 $m += @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) 'although your system prompt names one, take the third case')
 Check 'workflow: /plan-fable and /replan-fable read the serving model again before they design and before they write PLAN.md, and hand the planning to the Fable planner when it changed' (-not $m) ($m -join '; ')
 # The planner runs the code it plans, so the plan holds that code whole.
-$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'An estimate above two thirds of that limit is uncertain: it stops nothing'))
+$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'A range that reaches above two thirds of that limit, or straddles it, is uncertain: it stops nothing'))
 Check 'workflow: /plan-fable counts new code, the indentation of blocks and the text to find in its size estimate, and marks one above two thirds of the limit uncertain' (-not $m) ($m -join '; ')
 # A rule two commands share reads the same in both, so a review never flags what the executor may do.
 $m = @(Get-MissingText ($reviewCopies + (Get-CommandCopies 'orchestrate-plan')) 'A rewrap of the paragraph a step edits that keeps the words of the step''s replacement text and only moves line breaks, which `execute-step` has the executor make when that text would pass the file''s wrap width, is no deviation: check that its words match the replacement''s and go on.')
