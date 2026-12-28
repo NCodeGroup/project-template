@@ -3847,6 +3847,8 @@ Check 'workflow: a hosted session leaves an issue labelled needs-local-session a
 $m = @(Get-MissingText $issuePlanFiles ('it needs a decision, as the Definition of Ready says', 'End your reply with the decision to make, its options and what each would change.'))
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'one that needs a decision this request doesn''t leave to the run, whose entry in the report ends with the decision to make')
 Check 'workflow: plan-issue refuses an issue that needs a decision, run-issues-all-in leaves it out, and both name the decision to make' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles 'A bare number, one or more ASCII digits and nothing else with no `#`, such as `12`, names `#12` in this repository')
+Check 'workflow: run-epic reads a bare number as an issue of this repository' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
