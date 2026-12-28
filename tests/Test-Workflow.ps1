@@ -3829,6 +3829,8 @@ $m = @(Get-MissingText $issuePlanFiles ('Once the worktree exists and the first 
 Check 'workflow: a planning command compares its own files after the first sync and after each one that changes them, and checks the release at the last sync whether or not the branch moved' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') 'When you follow `replan-fable`, skip each sync this paragraph names')
 Check 'workflow: replan-fable''s planner skips the syncs, which only plan-fable''s worktree section has' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('to quote only the lines a design rests on, to cite the rest by file and line, and to keep what it writes under 8,000 characters', 'name for each a part file of its own in a temporary folder outside the repository', 'join the parts into `PLAN-CONTEXT.md` yourself, in the order you numbered them'))
+Check 'workflow: the Fable legwork bounds what each subagent writes and gives several at once a part file each, which the session joins in a fixed order' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
