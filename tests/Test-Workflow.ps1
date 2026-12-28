@@ -2894,6 +2894,9 @@ Check 'workflow: /plan-fable counts roughly before the legwork, stops only when 
 # A plan found too long only once it is written costs the whole run.
 $m = @(Get-MissingText ('template\.claude\commands\plan-docs.md', 'template\.github\skills\plan-docs\SKILL.md', 'template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('Estimate the length as soon as you have listed the files, tests and documents the plan would hold'))
 Check 'workflow: a planning command estimates its plan''s length once its files and documents are listed, before it writes any sample' (-not $m) ($m -join '; ')
+# Two sessions in different clones otherwise take the same number.
+$m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\skills\analyze-decision\SKILL.md') ('and every open pull request, a fork''s included', 'so go up by one more for each that moves', 'stop and name the call: never take a number from a part of the list'))
+Check 'workflow: analyze-decision counts the record numbers of every remote branch, open pull request and worktree, and leaves room for records that share a number (ADR-0956)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
