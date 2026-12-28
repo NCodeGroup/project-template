@@ -680,7 +680,7 @@ $shipPartCases = [ordered]@{
     'renumber-step' = 'when item 2 appends this section''s step to the plan'
     'version-file-step' = 'when item 2 appends this section''s step to the plan'
     'decision-number-step' = 'when item 2 appends this section''s step to the plan'
-    'merge-step' = 'when item 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
+    'merge-step' = 'when item 2 or 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
     'catch-up-step' = 'when item 3 appends this section''s step to the plan'
     'answers-step' = 'when `rerender` names a version'
     'changelog-1' = 'whenever the text you follow refers you to The Changelog'
@@ -3801,6 +3801,8 @@ $m += @(foreach ($p in Get-CommandCopies 'ship-plan') { if ((Read-GeneratedText 
 Check 'workflow: ship-plan lands the commits left after the plan''s pull request merged through a second one, which releases only for what they ship (ADR-0958)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('Wherever this item changes the `Release:` line, bring the Decisions in step in the same edit', 'add `- Release moved: another plan landed <version> first.` when no line was left to reword', 'When the `- Checks passed at:` line under Decisions named the commit the `Reviewed:` line named before, write that new commit on it too'))
 Check 'workflow: ship-plan brings the Decisions in step with a Release: line it moves, and the passed-checks line with the commit it rewrites' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('They also make conflicts the `conflicts` line, read before them, doesn''t name', 'So `<files>` and `<list>` also name each file those steps edit that `git diff --name-only (git merge-base HEAD origin/<default>) origin/<default>` lists', 'the renumber makes their notes conflict, also when the `conflicts` line is `none`'))
+Check 'workflow: ship-plan''s Merge Step names each file a Decision Number Step makes conflict, and is appended for one when nothing else calls for it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
