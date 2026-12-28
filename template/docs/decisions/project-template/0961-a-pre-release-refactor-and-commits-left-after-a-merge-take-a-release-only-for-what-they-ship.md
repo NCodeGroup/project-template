@@ -1,4 +1,4 @@
-# 0958. A pre-release refactor, and commits left after a merge, take a release only for what they ship
+# 0961. A pre-release refactor, and commits left after a merge, take a release only for what they ship
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
