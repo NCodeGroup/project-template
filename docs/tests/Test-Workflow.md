@@ -579,7 +579,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 - In a cloud session, the `run-epic` pass takes a merged story's `finish` action itself when the story has no worker and no worktree holds its plan (ADR-0960)
   - **For:** Always
-- `run-epic` reads a request that is a bare number as that issue of its own repository, as `plan-issue` and `decompose-issue` do
+- `run-epic` reads a request that is a bare number as that issue of its own repository, as `plan-issue` and `decompose-issue` do, and takes no option, mode or answer from other words beside the issue
   - **For:** Always
 - `run-epic` shows a Ready story that its repository's instructions keep from the coordinating commands as waiting on `me`, takes no action on it, and starts the Ready stories after it as if it weren't there (ADR-0940)
   - **For:** Always

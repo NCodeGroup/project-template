@@ -3848,7 +3848,7 @@ Check 'workflow: a hosted session leaves an issue labelled needs-local-session a
 $m = @(Get-MissingText $issuePlanFiles ('it needs a decision, as the Definition of Ready says', 'End your reply with the decision to make, its options and what each would change.'))
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'one that needs a decision this request doesn''t leave to the run, whose entry in the report ends with the decision to make')
 Check 'workflow: plan-issue refuses an issue that needs a decision, run-issues-all-in leaves it out, and both name the decision to make' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $epicRunnerFiles 'A bare number, one or more ASCII digits and nothing else with no `#`, such as `12`, names `#12` in this repository')
+$m = @(Get-MissingText $epicRunnerFiles ('A bare number, one or more ASCII digits and nothing else with no `#`, such as `12`, names `#12` in this repository', 'Words beside the issue that neither this item nor Mode gives a meaning change nothing'))
 Check 'workflow: run-epic reads a bare number as an issue of this repository' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunFiles ('The `finish` action of a story that has no worker starts none when no worktree of the story''s repository''s clone holds the story''s plan', 'When that listing or a read of a `PLAN.md` fails, the action goes to a worker.'))
 Check 'workflow: in a cloud session, the run-epic pass finishes a merged story itself when it has no worker and no worktree holds its plan' (-not $m) ($m -join '; ')
