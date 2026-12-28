@@ -752,15 +752,16 @@ function Set-Baseline([string]$Name) {
     if ($soleWriter) { Invoke-ScorecardDismissal $Name $info }
 }
 
-# Every setting that comes after the rulesets, for a repository with rulesets or without.
 # "Always suggest updating pull request branches" is off everywhere: it shows Update branch on every pull request that
-# is behind, though neither the merge queue nor the ruleset needs the branch current, and each press costs a CI run and,
-# with approval of the last push required, a new approval.
+# is behind, though a merge queue that tests the merged result needs no current branch, and each press costs a CI run
+# and, with approval of the last push required, a new approval. A ruleset that requires an up-to-date branch still
+# decides whether one is needed.
 function Set-UpdateBranchSuggestion([string]$Name, $Info) {
     $state = if ($null -eq $Info.allow_update_branch) { "couldn't read it: the repository's answer doesn't include it" } else { -not [bool]$Info.allow_update_branch }
     Set-SecuritySetting $Name 'no suggested pull request branch updates' $state PATCH "repos/$Owner/$Name" @{ allow_update_branch = $false }
 }
 
+# Every setting that comes after the rulesets, for a repository with rulesets or without.
 function Set-RepositorySettings([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $contribution = Read-ContributionPolicy $Name $Info
     Set-SecuritySettings $Name $Info $contribution.Policy

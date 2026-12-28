@@ -10,8 +10,8 @@ every pull request that is behind its base. Beside a merge queue that tests each
 rule needs the branch current, so the button invites a press that costs a CI run and, with approval of the last push
 required, a new approval
 ([ADR-0921](0921-the-baseline-gives-a-ruleset-of-the-owners-the-merge-gates-queue-merging-as-that-ruleset-allows.md)).
-The baseline manages the neighbouring settings, such as delete-branch-on-merge, but not this one, so a repository where
-a person turned it on keeps it on through every run.
+The setting is a repository-level choice that no ruleset or merge queue needs, so the baseline sets it the same way in
+every repository.
 
 ## Decision
 
