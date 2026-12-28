@@ -2906,6 +2906,9 @@ Check 'workflow: review-plan-diff makes the merged tree its suites run on in a s
 # A review can't make a design the project reserves for a model it doesn't run on.
 $m = @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('meets by another means, or leaves out with its reason, isn''t dropped', '; reserved for <the command>`, never a design of your own', 'so the review writes no `Reviewed:` line, and your reply names the command that plans it'))
 Check 'workflow: review-plan-diff counts no ask a Decisions line replaces as dropped, and hands a fix reserved for another planning model over as an escalated step' (-not $m) ($m -join '; ')
+# A plan whose length limit was lifted is many times longer than one read.
+$m = @(Get-MissingText ('template\.claude\commands\execute-step.md', 'template\.github\skills\execute-step\SKILL.md', 'template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('find its `## ` and `### ` headings with their line numbers first'))
+Check 'workflow: execute-step and review-plan-diff read a plan longer than one read by its sections and steps, and execute-step applies a step''s edits with the step script' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
