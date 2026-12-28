@@ -3808,6 +3808,8 @@ $planLengthText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_plan
 $m = @(foreach ($command in 'review-plan-diff', 'replan-step', 'ship-plan') { foreach ($p in Get-CommandCopies $command) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($planLengthText)) { "${p}: doesn't hold _plan-length.md" } } })
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'Whenever an item appends a step to `PLAN.md`, keep the plan within its limit, as The Plan''s Length below says.')
 Check 'workflow: one text says how a command that adds steps keeps a plan within its length, in review-plan-diff, replan-step and ship-plan' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('From the second round on, don''t stop there first', 'the plan already holds a done step whose title starts with `Merge origin/<default> in`', 'always as a draft and with its conflict, so in this run no `conflicts` value stops the push', 'or item 3 opens it with a conflict, or `PLAN.md`''s `## Decisions` has a line'))
+Check 'workflow: ship-plan opens a draft pull request before a plan''s second merge round, so a busy default branch never keeps reviewed work in one clone' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
