@@ -160,6 +160,7 @@ In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer a
 | [_follow-up-update.md](_follow-up-update.md) | How an issue filed for a follow-up before the plan merged is brought up to date once it has: where it landed, and its `Blocked by` callout and title once each blocker is closed; included in `ship-plan` item 9 and `finish-plan` item 3 |
 | [_words-unchanged.md](_words-unchanged.md) | The Done-when a plan that changes how pages present their text, not what they say, gives each step: its pages compared with the plan's base commit after removing labels, emphasis, list markers, whitespace and case, with component tags compared as sorted lists; included in `plan-docs` and `plan-refactor` |
 | [_worktree-sync.md](_worktree-sync.md) | How a planning command brings the plan's branch up to the default branch before it reads any code, right before it writes `PLAN.md` and once more before the `Plan:` commit; included in `_claude-worktree-create` and `_copilot-worktree-create`, as the `worktree-base` part of each command and skill that has parts |
+| [_plan-length.md](_plan-length.md) | How a command that appends steps to a plan keeps `PLAN.md` within its 65,000 characters by cutting done steps, unless the plan's Decisions say the limit was lifted; included in `review-plan-diff`, `replan-step` and `ship-plan` |
 
 ## Template Syntax
 

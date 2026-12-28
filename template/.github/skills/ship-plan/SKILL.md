@@ -22,6 +22,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `references/decision-number-step.md`: when item 2 appends this section's step to the plan
 - `references/merge-step.md`: when item 2 or 3 appends this section's step to the plan, and when you fill in The Renumber Step's `<resolutions>`
 - `references/catch-up-step.md`: when item 3 appends this section's step to the plan
+- `references/plan-length.md`: whenever an item appends a step to the plan
 - `references/answers-step.md`: when `rerender` names a version
 - `references/changelog-1.md`: whenever the text you follow refers you to The Changelog
 - `references/changelog-2.md`: whenever the text you follow refers you to The Changelog
@@ -92,6 +93,10 @@ The text of this section is in `references/merge-step.md`: read that part when i
 ## The Catch-Up Step
 
 The text of this section is in `references/catch-up-step.md`: read that part when item 3 appends this section's step to the plan.
+
+## The Plan's Length
+
+The text of this section is in `references/plan-length.md`: read that part whenever an item appends a step to the plan.
 
 ## The Answers Step
 

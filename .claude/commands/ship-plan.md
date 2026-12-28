@@ -25,6 +25,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `.claude/command-parts/ship-plan/decision-number-step.md`: when item 2 appends this section's step to the plan
 - `.claude/command-parts/ship-plan/merge-step.md`: when item 2 or 3 appends this section's step to the plan, and when you fill in The Renumber Step's `<resolutions>`
 - `.claude/command-parts/ship-plan/catch-up-step.md`: when item 3 appends this section's step to the plan
+- `.claude/command-parts/ship-plan/plan-length.md`: whenever an item appends a step to the plan
 - `.claude/command-parts/ship-plan/answers-step.md`: when `rerender` names a version
 - `.claude/command-parts/ship-plan/changelog-1.md`: whenever the text you follow refers you to The Changelog
 - `.claude/command-parts/ship-plan/changelog-2.md`: whenever the text you follow refers you to The Changelog
@@ -94,6 +95,10 @@ The text of this section is in `.claude/command-parts/ship-plan/merge-step.md`: 
 ## The Catch-Up Step
 
 The text of this section is in `.claude/command-parts/ship-plan/catch-up-step.md`: read that part when item 3 appends this section's step to the plan.
+
+## The Plan's Length
+
+The text of this section is in `.claude/command-parts/ship-plan/plan-length.md`: read that part whenever an item appends a step to the plan.
 
 ## The Answers Step
 
