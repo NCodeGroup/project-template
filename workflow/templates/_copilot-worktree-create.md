@@ -4,7 +4,7 @@ Each plan lives in its own git worktree, so several Copilot sessions, or Copilot
 
 {{PROMPT:_copilot-new-worktree}}
 
-Once the worktree exists, compare this command's own files in it, the command file and each part its list of parts names, at the same paths under the worktree, with the copies you read so far, such as with `git diff --no-index --quiet -- <copy you read> <worktree copy>`. When any differ, read the worktree's copies again, whole, follow them from then on, and say in your reply that the session's copy differed.
+Once the worktree exists and the first sync below has run, compare this command's own files in it, the command file and each part its list of parts names, at the same paths under the worktree, with the copies you read so far, such as with `git diff --no-index --quiet -- <copy you read> <worktree copy>`. When any differ, read the worktree's copies again, whole, follow them from then on, and say in your reply that the session's copy differed.
 
 {{PART:worktree-base|before you read any code, and again right before you write `PLAN.md`}}
 {{PROMPT:_worktree-sync}}
