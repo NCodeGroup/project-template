@@ -2897,6 +2897,9 @@ Check 'workflow: a planning command estimates its plan''s length once its files 
 # Two sessions in different clones otherwise take the same number.
 $m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\skills\analyze-decision\SKILL.md') ('and every open pull request, a fork''s included', 'so go up by one more for each that moves', 'stop and name the call: never take a number from a part of the list'))
 Check 'workflow: analyze-decision counts the record numbers of every remote branch, open pull request and worktree, and leaves room for records that share a number (ADR-0956)' (-not $m) ($m -join '; ')
+# A run otherwise stops the whole filing on a follow-up, or leaves an issue waiting for the wrong story.
+$m = @(Get-MissingText ('template\.claude\commands\decompose-issue.md', 'template\.github\skills\decompose-issue\SKILL.md') ('either a sub-issue of the epic or a follow-up, which needs no parent and no place under the epic', 'Where its wait moved wholly to other rows, step 5, once it has added the new links, deletes the old one'))
+Check 'workflow: decompose-issue tests only a reuses name as a sub-issue of the epic, and settles a narrowed issue''s old blocking link' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
