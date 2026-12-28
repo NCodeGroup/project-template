@@ -155,6 +155,7 @@ In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer a
 | [_copilot-find-plan.md](_copilot-find-plan.md) | The items that find a plan's folder, `<plan folder>`, in Copilot; included in `_copilot-worktree-join` and in the planner agent, which follows them with one sentence instead of a second copy of the plan-folder rules |
 | [_analysis-worktree.md](_analysis-worktree.md) | How an analysis keeps `ANALYSIS.md` untracked in its worktree and commits a decision record there; included in both analyze sections and the planner agent |
 | [_stale-sweep.md](_stale-sweep.md) | The search for decision records, documents and license statements a change makes stale; included in the feature and docs kinds and in `review-plan-diff` |
+| [_snapshot-check.md](_snapshot-check.md) | The check a planning command makes at its first read of an issue: it stops when the issue holds a plan snapshot that no merged or closed pull request accounts for; included in `_plan-format`, and `plan-issue` step 2 names it |
 | [_words-unchanged.md](_words-unchanged.md) | The Done-when a plan that changes how pages present their text, not what they say, gives each step: its pages compared with the plan's base commit after removing labels, emphasis, list markers, whitespace and case, with component tags compared as sorted lists; included in `plan-docs` and `plan-refactor` |
 
 ## Template Syntax
