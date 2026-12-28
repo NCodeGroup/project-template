@@ -162,6 +162,7 @@ In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer a
 | [_worktree-sync.md](_worktree-sync.md) | How a planning command brings the plan's branch up to the default branch before it reads any code, right before it writes `PLAN.md` and once more before the `Plan:` commit; included in `_claude-worktree-create` and `_copilot-worktree-create`, as the `worktree-base` part of each command and skill that has parts |
 | [_plan-length.md](_plan-length.md) | How a command that appends steps to a plan keeps `PLAN.md` within its 65,000 characters by cutting done steps, unless the plan's Decisions say the limit was lifted; included in `review-plan-diff`, `replan-step` and `ship-plan` |
 | [_shell-command-file.md](_shell-command-file.md) | How a session whose shell tool isn't PowerShell runs a gate or a check with its prelude: from a temporary `.ps1` file, never through `pwsh -Command`; included in `ship-plan`, `review-plan-diff` and `replan-step`, while `execute-step` and `orchestrate-plan` always run a Done-when from a file |
+| [_closing-step.md](_closing-step.md) | When a step added after the changelog step needs no closing step of its own; included in the plan format, `review-plan-diff` and `replan-step` |
 
 ## Template Syntax
 

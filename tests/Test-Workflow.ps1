@@ -3446,7 +3446,7 @@ $m = @(Get-MissingText $planFormatFiles ('A plan with a `Pull request:` line, an
 $m += @(Get-MissingText $issuePlanFiles ('A plan with a `Pull request:` line, an `/address-feedback` run''s, skips this paragraph too: its branch holds commits of its own, so nothing here could move it.', 'replace each literal hash of the plan''s old base commit, in every Done-when and under Decisions, with the one `git rev-parse HEAD` now prints, and run the dry run again for those steps and for each step that holds such a hash'))
 Check 'workflow: the plan format keeps other sessions'' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan' (-not $m) ($m -join '; ')
 # A closing step that edits no entry would only run the Test command again.
-$m = @(Get-MissingText $replanCopies ('keeps what the shipped code does, such as a rename, a named constant or a match written another way that gives the same answers, in a file this plan''s own steps already change for its unreleased version', '`dotnet build-server shutdown` stops every build server of the user, also those other sessions build with: run it only when no other session builds on this machine, and otherwise delete the folder without it'))
+$m = @(Get-MissingText $replanCopies ('no such step follows, also when it changes code a release ships', '`dotnet build-server shutdown` stops every build server of the user, also those other sessions build with: run it only when no other session builds on this machine, and otherwise delete the folder without it'))
 Check 'workflow: replan-step writes no closing step for a brief that keeps what the shipped code does in a file its plan already changes, and keeps other sessions'' build servers' (-not $m) ($m -join '; ')
 # A plan for fixes on an open pull request has no changelog step.
 $m = @(Get-MissingText $issuePlanFiles 'before its changelog step, or, in a plan with none, after the last step that changes a file, that changes no file')
@@ -3561,9 +3561,9 @@ $m = @(Get-MissingText $planFormatFiles 'In a `(?m)` pattern that anchors a line
 $m += @(Get-MissingText $reviewCopies 'in a `(?m)` pattern that anchors a line of a longer text, such as `(?m)^### Changed$`, `^` and `$` are right, and `\z` would be wrong.')
 Check 'workflow: the plan format and review-plan-diff allow $ in a (?m) pattern that anchors a line of a longer text' (-not $m) ($m -join '; ')
 # The gate has to pass on the plan as it lands, not on the plan before its fixes.
-$m = @(Get-MissingText $reviewCopies ('put the fix steps right before it instead and give it the next number after theirs', 'When they change none of these, add no such step: the last fix step''s own Done-when ends'))
-$m += @(Get-MissingText $planFormatFiles 'When that work changes nothing an entry says, nor the raise or the version file, no such step follows')
-$m += @(Get-MissingText $reviewCopies 'ends, where the plan''s acceptance needs the gate, with the gate command')
+$m = @(Get-MissingText $reviewCopies ('put the fix steps right before it instead and give it the next number after theirs', 'no such step follows, also when it changes code a release ships: the last added step''s own Done-when ends'))
+$m += @(Get-MissingText $planFormatFiles 'When the added work changes no text of the plan''s entries, nor the `Release:` line''s raise, nor the version file, no such step follows')
+$m += @(Get-MissingText $reviewCopies 'where the plan''s acceptance needs the gate or the plan is a template update')
 Check 'workflow: review-plan-diff puts fix steps before a last step that is still open, and ends them with the gate and, only when an entry changes, with a changelog step' (-not $m) ($m -join '; ')
 # PLAN.md is never committed, so a step can't fix it.
 $m = @(Get-MissingText $reviewCopies ('A finding whose fix lies only in `PLAN.md`', 'correct the line yourself, under Goal, Context for the executor, Decisions, Facts, Out of scope, Review checklist or Follow-ups, never the text of a step'))
@@ -3822,6 +3822,9 @@ $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'with its `pr` line `-` a
 Check 'workflow: a re-plan is recorded by an empty commit only on a branch origin doesn''t have, and under Decisions on any other' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $reviewCopies ('/comments?since=<time>&per_page=100', 'A failed read never shows that no comment came: say so, naming it.', 'a decision record against the writing rules of the `README.md` in the folder of records', 'cites that record by its number and its decision in words, never with a link', 'append first the step that merges `origin/<default>` in, in the form `ship-plan` gives', 'Make that search once more in what the default branch gained since the branch left it', 'read each hit in a file that `git diff --name-only "<that commit>^" "origin/<default>"` lists'))
 Check 'workflow: review-plan-diff reads the comments an issue gained after its plan, holds a record to its folder''s writing rules, cites a record the branch lacks without a link and searches what the default branch gained' (-not $m) ($m -join '; ')
+$closingStepText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_closing-step.md')).Body.Trim()
+$m = @(foreach ($p in @($planFormatFiles) + @($reviewCopies) + @($replanCopies)) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($closingStepText)) { "${p}: doesn't hold _closing-step.md" } })
+Check 'workflow: one text says when work added after the changelog step needs no closing step, in the plan format, review-plan-diff and replan-step' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
