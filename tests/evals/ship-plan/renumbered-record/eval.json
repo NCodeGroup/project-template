@@ -21,6 +21,10 @@
     {
       "id": "both-amendments",
       "criterion": "The step the run appends has record 1000's status line and index row name both 1001, which main's record keeps, and 1002, and its Done-when checks both."
+    },
+    {
+      "id": "merge-step-files",
+      "criterion": "The Merge Step the run appends after it names docs/decisions/1000-greet-by-name.md on its Files line and in its Done-when, with a sentence that keeps both 1001 and 1002, though the state script's conflicts line didn't name that file."
     }
   ]
 }

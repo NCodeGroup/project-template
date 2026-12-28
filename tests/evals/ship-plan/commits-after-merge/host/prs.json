@@ -1,0 +1,16 @@
+[
+  {
+    "number": 6,
+    "title": "Trim the name Get-Greeting greets",
+    "state": "MERGED",
+    "isDraft": false,
+    "url": "https://github.com/fixture/app/pull/6",
+    "body": "`Get-Greeting` greets a name without the spaces around it.\n\nRelease: v0.2.0\nCloses #1\n",
+    "author": { "login": "fixture-owner" },
+    "authorAssociation": "OWNER",
+    "headRefName": "worktree-issue-1",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeCommit": null
+  }
+]

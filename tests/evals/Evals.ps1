@@ -832,7 +832,10 @@ function Test-EvalSetup($Fixture, $Project) {
 
     if ($Fixture.Plan -and $command -in 'execute-step', 'replan-step', 'replan-fable') {
         $s = Get-EvalStep $app (Get-EvalStepNumber $Fixture)
-        if (-not $s -or -not $s.DoneWhen) {
+        if ($s -and $s.Marker -eq '?' -and -not $s.DoneWhen -and $command -ne 'execute-step') {
+            # A queued brief has no Done-when command until the run that the fixture tests writes one.
+            New-EvalResult 'plan' $true "step $($s.Number) is a queued brief with no Done-when command"
+        } elseif (-not $s -or -not $s.DoneWhen) {
             New-EvalResult 'plan' $false 'the known plan has no such step with a Done-when command'
         } else {
             Push-Location -LiteralPath $app

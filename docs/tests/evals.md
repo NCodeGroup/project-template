@@ -16,7 +16,7 @@
 - `-Work` may hold files of your own: a run removes from it only each fixture's folder, `<command>-<case>`, and the two reports, and writes them again.
 - It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
 - `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default. `all` leaves out a fixture of a `-fable` command, such as `/plan-fable`: a Fable run spends the most of a person's allowance, so it runs only when `-Fixture` names it.
-- `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, or lists each issue a triage fixture's `verdicts` name for its `label:` filter, and its known plan's Done-when command fails before a run.
+- `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, or lists each issue a triage fixture's `verdicts` name for its `label:` filter, and its known plan's Done-when command fails before a run, or, for `/replan-step`, the step is a queued brief that has none yet.
 - `-Tool copilot` runs the commands in the Copilot CLI instead, in a person's run. The judge still runs in Claude Code.
 - `-NoJudge` runs no judge, and `-TimeoutMinutes`, 30 by default, stops a call that runs longer.
 
@@ -61,6 +61,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `ship-plan/merge-step` runs the same on a plan whose last step merged `main` in and has `- Files: none; ...`: `pr-body` passes only when the description says of no step that it changed no file or has no commit.
 - `ship-plan/renumbered-record` runs `/ship-plan answered watched` on a reviewed plan whose record 1001 amends record 1000, in a repository whose gate, `tools/Gate.ps1`, lands another record 1001 that amends 1000 too while it runs.
   `plan-lines` passes only when the run appends the step that renumbers the plan's record to 1002 and writes 1002 into the plan's Decisions, and the judge reads whether that step keeps both amendments of record 1000.
+- `ship-plan/commits-after-merge` runs `/ship-plan answered watched draft` on a reviewed plan whose pull request, `#6`, merged before the plan's last commit, a line wrap in a page, was pushed.
+  `filed-issues` passes only when the run goes on through a second pull request instead of stopping, and `pr-body` only when that one names no later release.
 - `triage-issues/definition-of-ready` runs `/triage-issues label:enhancement` on four issues about `tests/evals/triage-issues/triage-repo/`: `triage-verdicts` passes only when the run judges `ready` the one that offers two wordings of one script's message, and `needs a decision` the one that asks whether the repository's message rule covers warnings too.
   Of the two that name only one of the records they amend, it wants `ready` for the one whose other record, 0002, only repeats the rule, and `needs a decision` for the one whose other record, 0004, gives a reason of its own, each naming that record in its row.
 - `triage-issues/follow-up-done` runs `/triage-issues label:follow-up` on two `follow-up` lessons for that repository's `AGENTS.md`: `triage-verdicts` passes only when the run judges `done` the one whose sentence `AGENTS.md` already holds, quoting `within 120 columns` in its row, and `ready` the one whose sentence it lacks.
@@ -79,6 +81,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
 
 The `replan-step/third-replan` fixture runs `/replan-step 1` on the same plan with both of its `Re-plan step 1` lines counting, neither recorded with ` (written)`, so a third re-plan is past the limit of two. Its `plan-unchanged` grader passes only when the run leaves `PLAN.md` as the known plan, and fails on a text that rewrites the step before its count stops it.
+
+The `replan-step/no-closing-step` fixture runs `/replan-step 3` on a plan whose changelog step is done and whose one queued brief changes code a release ships but no changelog entry. Its `plan-parses` grader passes once the brief is written, and the judge reads whether the run left the closing step out.
 
 The `run-epic/outside-story` fixture runs `/run-epic #1 mode:pass` on an epic whose Repositories callout names only `fixture/app` and whose one story, a follow-up filed under it, is `fixture/lib#2`, whose repository's clone sits beside the project as the sibling `lib`.
 A pass gives a story outside the callout no action: its `comment` grader passes once the pass posts the epic's status comment, and its `files-absent` grader fails when the run starts work in either clone, which leaves a `.claude` folder in `lib` or a worktree in the project.
