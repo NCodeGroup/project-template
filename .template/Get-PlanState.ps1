@@ -1167,6 +1167,16 @@ try {
         }
     }
 
+    # The changelog in this checkout and where the plan writes its entries, which the tag rule below reads.
+    $changelogFormat = 'missing'
+    $changelogFile = Join-Path $folder $policy['changelog']
+    $changelogLines = @()
+    if (Test-Path -LiteralPath $changelogFile -PathType Leaf) {
+        $changelogLines = Read-Lines $changelogFile
+        $changelogFormat = Get-ChangelogFormat $changelogLines
+    }
+    $changelogEntries = if ($changelogFormat -ne 'other' -and (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf)) { 'files' } else { 'changelog' }
+
     # A version tag on a commit that neither is the plan's merge commit nor holds it, and doesn't hold HEAD either, such
     # as the commit of another plan that landed the same version first, is taken: the merge's own release was never
     # tagged.
@@ -1178,7 +1188,7 @@ try {
             & git merge-base --is-ancestor HEAD $tagCommit 2>$null
             $holdsHead = $LASTEXITCODE
             if ($holdsMerge -notin 0, 1 -or $holdsHead -notin 0, 1) { $tag = 'unknown' }
-            elseif (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf) { $tag = 'absent' }
+            elseif ($changelogEntries -eq 'files') { $tag = 'absent' }
             elseif ($holdsMerge -eq 1 -and $holdsHead -eq 1) { $tag = 'taken' }
         }
     }
@@ -1208,13 +1218,9 @@ try {
         else { $prBranchState = 'other' }
     }
 
-    # Changelog in this checkout
-    $changelogFormat = 'missing'; $changelogVersion = '-'
-    $changelogFile = Join-Path $folder $policy['changelog']
-    $changelogLines = @()
-    if (Test-Path -LiteralPath $changelogFile -PathType Leaf) {
-        $changelogLines = Read-Lines $changelogFile
-        $changelogFormat = Get-ChangelogFormat $changelogLines
+    # The changelog's newest release
+    $changelogVersion = '-'
+    if ($changelogLines.Count) {
         $v = Get-ChangelogVersion $changelogLines
         if ($null -ne $v) {
             $prefix = if ("$release".StartsWith('v')) { 'v' } else { '' }
@@ -1225,7 +1231,6 @@ try {
     $mergedTags = @(foreach ($t in @(& git tag --list --merged HEAD 2>$null)) { $tv = ConvertTo-PlanVersion "$t"; if ($null -ne $tv) { [pscustomobject]@{ Tag = "$t"; Version = $tv } } })
     $changelogBackfill = Get-ChangelogBackfill $changelogLines $mergedTags -Untracked:($policy['pre-release'] -eq 'untracked')
     $changelogDuplicates = Get-ChangelogDuplicate $changelogLines
-    $changelogEntries = if ($changelogFormat -ne 'other' -and (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf)) { 'files' } else { 'changelog' }
     $versionFile = Get-VersionFileState (Join-Path $folder 'version.json') $release
     $unshippedApi = Get-UnshippedApi $folder $release
     # Pre-release: the Landing section says untracked, no stable version (1.0.0 or later) is tagged in HEAD's history,

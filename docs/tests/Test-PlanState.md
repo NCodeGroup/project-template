@@ -33,7 +33,7 @@
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `taken`, and names no next command but `none`, once its pull request merged and `origin`'s tag for the version names a commit that holds neither the merge commit nor the plan's `HEAD`, and as `unknown`, naming `ship-plan` with no other line changed, when the clone lacks that commit, which `git merge-base` then can't read
-    - Where the project keeps its entries in `changelog.d/`, it reads the tag as `absent` and names `ship-plan` when `origin`'s tag for the version is on a later commit than the plan's merge, and as `present` without entry files
+    - Where the project keeps its entries in `changelog.d/`, it reads the tag as `absent` and names `ship-plan` when `origin`'s tag for the version is on a later commit than the plan's merge, and as `present` without entry files or with a changelog of format `other`
     - It reads the tag as `unknown` while the pull requests can't be read and the tag's commit doesn't hold `HEAD`
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for

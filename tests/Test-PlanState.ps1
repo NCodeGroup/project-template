@@ -1163,6 +1163,12 @@ try {
     Write-Text (Join-Path $gh.Repo 'changelog.d/README.md') "# Changelog entries`n"
     $r = Test-State (Get-State $gh.Repo) @{ 'changelog-entries' = 'files'; landed = 'yes'; release = 'v0.2.0'; tag = 'absent'; next = 'ship-plan' }
     Check 'tag: with entry files, a version tag on a later commit that holds the plan''s merge isn''t the merge''s own, so the tag is absent and next is ship-plan' $r.Ok $r.Detail
+    # A changelog of format other takes no entry files, whatever changelog.d/ holds, so the tag rule reads none either.
+    $ghLog = Join-Path $gh.Repo 'CHANGELOG.md'
+    Write-Text $ghLog "# Changes`n`n## 0.1.0`n"
+    $r = Test-State (Get-State $gh.Repo) @{ 'changelog-format' = 'other'; 'changelog-entries' = 'changelog'; landed = 'yes'; release = 'v0.2.0'; tag = 'present' }
+    Check 'tag: with a changelog of format other, a version tag on a later commit that holds the plan''s merge is present, whatever changelog.d holds' $r.Ok $r.Detail
+    Remove-Item -LiteralPath $ghLog
     Remove-Item -LiteralPath (Join-Path $gh.Repo 'changelog.d') -Recurse
     # With the pull requests unreadable, nothing says which commit the plan merged as, so a version tag whose commit
     # doesn't hold HEAD can't be called the plan's.
