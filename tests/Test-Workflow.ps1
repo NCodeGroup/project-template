@@ -3844,6 +3844,9 @@ $m += @(Get-MissingText $triageFiles 'One labelled `needs-local-session` is rout
 $m += @(Get-MissingText $epicRunnerFiles 'the story has the label `needs-local-session` and this session is a hosted one')
 $m += @(Get-MissingText 'USAGE.md' 'filed with the label `needs-local-session`, off the epic too')
 Check 'workflow: a hosted session leaves an issue labelled needs-local-session alone, and only the maintainer''s own request lifts that label or needs-person' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles ('it needs a decision, as the Definition of Ready says', 'End your reply with the decision to make, its options and what each would change.'))
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'one that needs a decision this request doesn''t leave to the run, whose entry in the report ends with the decision to make')
+Check 'workflow: plan-issue refuses an issue that needs a decision, run-issues-all-in leaves it out, and both name the decision to make' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
