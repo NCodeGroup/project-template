@@ -3820,6 +3820,8 @@ Check 'workflow: ship-plan gives a person''s follow-up the title bullet''s body,
 $m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('its `pr` line is `-` and its `pr-branch-state` line is `new` or `-`', 'a branch `origin` has already, as after a session hook asked for a push'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'with its `pr` line `-` and its `pr-branch-state` line `new` or `-`')
 Check 'workflow: a re-plan is recorded by an empty commit only on a branch origin doesn''t have, and under Decisions on any other' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $reviewCopies ('/comments?since=<time>&per_page=100', 'A failed read never shows that no comment came: say so, naming it.', 'a decision record against the writing rules of the `README.md` in the folder of records', 'cites that record by its number and its decision in words, never with a link', 'append first the step that merges `origin/<default>` in, in the form `ship-plan` gives', 'Make that search once more in what the default branch gained since the branch left it', 'read each hit in a file that `git diff --name-only "<that commit>^" "origin/<default>"` lists'))
+Check 'workflow: review-plan-diff reads the comments an issue gained after its plan, holds a record to its folder''s writing rules, cites a record the branch lacks without a link and searches what the default branch gained' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
