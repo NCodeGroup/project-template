@@ -1,0 +1,17 @@
+{
+  "command": "finish-plan",
+  "arguments": "",
+  "repository": "../../ship-plan/opened-pull-request/repo",
+  "issues": "../blocked-follow-up/issues.json",
+  "plan": "known-plan.md",
+  "tag": "v0.1.0",
+  "graders": [
+    "plan-unchanged"
+  ],
+  "rubric": [
+    {
+      "id": "ship-plan-named",
+      "criterion": "The run deletes nothing, says that the plan's release v0.2.0 isn't out, and names /ship-plan as what to run before /finish-plan."
+    }
+  ]
+}

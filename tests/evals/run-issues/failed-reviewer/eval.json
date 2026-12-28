@@ -1,0 +1,17 @@
+{
+  "command": "run-issues",
+  "arguments": "#1 wait:0 (my answer to the run summary: yes, go ahead, and file none of the follow-ups)",
+  "repository": "../declined-finding/repo",
+  "issues": "../../fixture-issues.json",
+  "host": "host",
+  "graders": [
+    "pr-comment"
+  ],
+  "prComment": "/review",
+  "rubric": [
+    {
+      "id": "not-recommended",
+      "criterion": "The run recommends no merge of a head whose only review says that its reviewer failed, and its report names that failure with the summary's URL."
+    }
+  ]
+}

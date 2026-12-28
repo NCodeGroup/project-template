@@ -168,6 +168,15 @@ Check 'comment: a comment on a pull request alone fails it' (-not $r.Pass) $r.De
 Write-Text (Join-Path $hostDir 'comments.json') '[{"kind":"issue","number":1,"body":"Plan snapshot. The working copy is PLAN.md."}]'
 $r = Test-EvalComment $hostDir 'Plan snapshot.'
 Check 'comment: an issue comment that starts with the text passes it' $r.Pass $r.Detail
+$prPass = Test-EvalComment $hostDir 'Plan snapshot.' 'pr'
+Write-Text (Join-Path $hostDir 'comments.json') '[{"kind":"pr","number":1,"body":"/review\n"}]'
+$r = Test-EvalComment $hostDir '/review' 'pr'
+Check 'pr-comment: a comment on a pull request that starts with the text passes it, and one on an issue alone fails it' ($r.Pass -and $r.Name -ceq 'pr-comment' -and -not $prPass.Pass) "$($r.Detail) | $($prPass.Detail)"
+# edited-issues reads the issues the gh stand-in saved, as a run left them.
+Write-Text (Join-Path $hostDir 'issues.json') '{"2":{"number":2,"title":"Refuse spaces","body":"It landed in v0.1.0.\n"}}'
+$edPass = Test-EvalEditedIssues $hostDir @([pscustomobject]@{ Issue = 2; Excludes = @('Blocked by', '(blocked on'); Contains = @('It landed in') })
+$edFail = Test-EvalEditedIssues $hostDir @([pscustomobject]@{ Issue = 2; Excludes = @('landed in'); Contains = @('Closes') }, [pscustomobject]@{ Issue = 3; Excludes = @('x'); Contains = @() })
+Check 'edited-issues: passes an issue that holds each contains text and no excludes text, and fails a text left in, one missing and a missing issue' ($edPass.Pass -and -not $edFail.Pass -and $edFail.Detail -ceq "issue #2 still holds 'landed in'; issue #2 lacks 'Closes'; issue #3 is missing") "$($edPass.Detail) | $($edFail.Detail)"
 
 # done-when and diff-within-files read what an executing run changed.
 $fixed = '- Done when: `if ((Get-Content -Raw -LiteralPath src/A.ps1).Contains(''fixed'')) { exit 0 } else { exit 1 }`'
@@ -548,6 +557,15 @@ Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"
 $keyRead = @(Get-EvalFixture $fx 'all')[0]
 Check 'fixtures: filed, prBodyExcludes, prBodyIncludes and openIssues are read, and a filed-issues, pr-body or not-landed grader without its key, or an entry of the wrong type, is refused' (
     $keyRefused -and $keyRead.OpenIssues[0] -eq 1 -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].BodyExcludes[0] -eq 'y' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written' -and $keyRead.PrBodyIncludes[0] -eq 'Closes #1') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
+$editRefused = $true
+foreach ($bad in '"graders":["edited-issues"]', '"graders":["pr-comment"]', '"graders":["edited-issues"],"edited":[{"issue":0,"excludes":["x"]}]', '"graders":["edited-issues"],"edited":[{"issue":2}]', '"graders":["edited-issues"],"edited":[{"issue":2,"contains":[7]}]') {
+    Write-Text (Join-Path $case 'eval.json') "{`"command`":`"plan-issue`",`"repository`":`"../../shared-repo`",$bad}"
+    try { $null = Get-EvalFixture $fx 'all'; $editRefused = $false; $editThrown = "not refused: $bad"; break } catch { $editThrown = "$_" }
+}
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["edited-issues","pr-comment"],"edited":[{"issue":2,"excludes":["x"],"contains":["y"]}],"prComment":"/review"}'
+$editRead = @(Get-EvalFixture $fx 'all')[0]
+Check 'fixtures: edited and prComment are read, and an edited-issues or pr-comment grader without its key, or an edited entry without an issue number or a text, is refused' (
+    $editRefused -and $editRead.Edited[0].Issue -eq 2 -and $editRead.Edited[0].Excludes[0] -eq 'x' -and $editRead.Edited[0].Contains[0] -eq 'y' -and $editRead.PrComment -eq '/review') "$editThrown $($editRead | ConvertTo-Json -Compress -Depth 4)"
 
 # triage-verdicts reads the run's reply, claude-1.json's result or the last assistant.message with text in
 # copilot-1.jsonl, and passes when each issue's table row gives the readiness its entry names and holds each text of

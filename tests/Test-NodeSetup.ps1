@@ -239,6 +239,13 @@ if ($bash) {
     Check 'use-node.sh accepts a matching node on PATH without calling nvs' ($LASTEXITCODE -eq 0 -and $out.Trim() -eq $stubNode -and -not (Test-Path $calls)) $out
 }
 else { Skip 'use-node.sh accepts a matching node on PATH without calling nvs' $noBash }
+# A shell can print a line on each change of folder, as zsh's chpwd hook does. A cd function that prints one stands in
+# for it, so bash runs the check too.
+if ($bash) {
+    $out = Invoke-WithEnv $skipEnv { Invoke-Child $bash.Source -c "cd() { builtin cd ""`$@"" && echo changed-folder; }; . '$(Join-Path $root '.template/use-node.sh')'; command -v node" }
+    Check 'use-node.sh finds its .node-version in a shell whose cd prints a line' ($LASTEXITCODE -eq 0 -and $out.Trim() -eq $stubNode) $out
+}
+else { Skip 'use-node.sh finds its .node-version in a shell whose cd prints a line' $noBash }
 
 foreach ($variant in 'fix', 'stays-wrong') {
     $fixes = $variant -eq 'fix'

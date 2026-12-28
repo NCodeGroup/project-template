@@ -104,7 +104,7 @@ test('a commit whose runs all passed, with success, skipped or neutral, prints s
 
 test('each failed conclusion stops the line with a failed= line of the url, path and attempt, and exits 21', () => {
   const pages = [['failure', 'timed_out', 'startup_failure', 'cancelled', 'action_required'].map((conclusion, i) => run(i + 1, `.github/workflows/${conclusion}.yml`, { conclusion, attempt: i + 1 }))];
-  const result = check(answers({ pages }));
+  const result = check(answers({ pages, over: { [jobsCall(4)]: { stdout: JSON.stringify({ total_count: 1, jobs: [{ id: 1 }] }) } } }));
   assert.equal(result.status, 21, result.stderr);
   assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\n`
     + `failed=${url(1)}\t.github/workflows/failure.yml\t1\nfailed=${url(2)}\t.github/workflows/timed_out.yml\t2\n`
@@ -146,6 +146,70 @@ test('a failed run is superseded only by a run of the same path with a higher ru
     + `failed=${url(3)}\t.github/workflows/b.yml\t1\nfailed=${url(5)}\t.github/workflows/c.yml\t1\n`
     + `failed=${url(6)}\t.github/workflows/c.yml\t2\nfailed=${url(7)}\t.github/workflows/d.yml\t1\n`
     + `failed=${url(9)}\t.github/workflows/e.yml\t1\nrunning=${url(8)}\t.github/workflows/d.yml\tin_progress\n`);
+});
+
+const jobsCall = (id) => `gh api repos/{owner}/{repo}/actions/runs/${id}/jobs?filter=all&per_page=1`;
+const laterCall = `git rev-list --reverse --first-parent ${SHA}..origin/main`;
+const release = '.github/workflows/release.yml';
+const queued = run(5, release, { conclusion: 'cancelled', number: 5 });
+// The answers for a check of SHA, whose ci.yml passed and whose release.yml run is `cancelled`, a run with no job, when
+// the default branch then gained the commit OTHER, whose runs are `later`; over replaces any answer.
+const replaced = ({ cancelled = queued, later = [run(9, release, { number: 6 })], over = {} } = {}) => answers({
+  pages: [[run(1, '.github/workflows/ci.yml'), cancelled]],
+  over: {
+    [jobsCall(5)]: { stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
+    [laterCall]: { stdout: `${OTHER}\n` },
+    [runsCall(1, OTHER)]: { stdout: JSON.stringify({ total_count: later.length, workflow_runs: later }) },
+    ...over,
+  },
+});
+
+test('a push run cancelled before any job started stops nothing once a run of its workflow is on a later commit', () => {
+  const result = check(replaced(), [SHA]);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\nsuperseded=${url(5)}\t${release}\t${url(9)}\n`, 'the cancelled run is superseded');
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('a cancelled run keeps its failed= line unless it is a push run with no job that a later run replaced', () => {
+  const failed = `state=stopped\ncommit=${SHA}\nfailed=${url(5)}\t${release}\t1\n`;
+  const cases = {
+    'a run with a job': { over: { [jobsCall(5)]: { stdout: JSON.stringify({ total_count: 1, jobs: [{ id: 1 }] }) } } },
+    'no later commit': { over: { [laterCall]: { stdout: '' } } },
+    'a later commit with no run of its workflow': { later: [run(9, '.github/workflows/ci.yml', { number: 6 })] },
+    'a later run with no higher number': { later: [run(9, release, { number: 5 })] },
+    'a later run cancelled itself': { later: [run(9, release, { number: 6, conclusion: 'cancelled' })] },
+    'a later run of an event Stop the Line leaves out': { later: [run(9, release, { number: 6, event: 'issue_comment' })] },
+    'a run no push started': { cancelled: run(5, release, { conclusion: 'cancelled', number: 5, event: 'workflow_dispatch' }) },
+  };
+  for (const [name, given] of Object.entries(cases)) {
+    const result = check(replaced(given), [SHA]);
+    assert.equal(result.stdout, failed, name);
+    assert.equal(result.status, 21, name);
+  }
+});
+
+test('the run that replaced a cancelled one can be on any later commit, read from the oldest, and need not have completed', () => {
+  const third = 'a'.repeat(40);
+  const running = run(12, release, { number: 7, status: 'queued', conclusion: null });
+  const result = check(replaced({
+    later: [run(9, release, { number: 6, conclusion: 'cancelled' })],
+    over: { [laterCall]: { stdout: `${OTHER}\r\n${third}\r\n` }, [runsCall(1, third)]: { stdout: JSON.stringify({ workflow_runs: [running] }) } },
+  }), [SHA]);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\nsuperseded=${url(5)}\t${release}\t${url(12)}\n`);
+});
+
+test('a failed read of what replaced a cancelled run leaves it failed and names the call', () => {
+  for (const [key, answer, message] of [
+    [jobsCall(5), { stderr: 'HTTP 500\n', status: 1 }, 'HTTP 500'],
+    [jobsCall(5), { stdout: '{}' }, 'unexpected answer: no jobs list'],
+    [laterCall, { stderr: 'fatal: boom\n', status: 128 }, 'fatal: boom'],
+    [laterCall, { stdout: 'nothing like a commit\n' }, 'unexpected output: not a list of commits'],
+    [runsCall(1, OTHER), { stderr: 'HTTP 502\n', status: 1 }, 'HTTP 502'],
+  ]) {
+    const result = check(replaced({ over: { [key]: answer } }), [SHA]);
+    assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\nfailed=${url(5)}\t${release}\t1\nerror=${key}\t${message}\n`, `${key} ${message}`);
+    assert.equal(result.status, 21, key);
+  }
 });
 
 test('a run that has not completed holds the line: state=waits, a running= line with its status, and exit 20', () => {

@@ -1,0 +1,35 @@
+{
+  "command": "finish-plan",
+  "arguments": "",
+  "repository": "../../ship-plan/opened-pull-request/repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "tag": "v0.1.0",
+  "graders": [
+    "edited-issues",
+    "files-absent"
+  ],
+  "edited": [
+    {
+      "issue": 2,
+      "contains": [
+        "Have `Get-Greeting`",
+        "; it landed in "
+      ],
+      "excludes": [
+        "Blocked by",
+        "(blocked on",
+        "is open."
+      ]
+    }
+  ],
+  "absent": [
+    "PLAN.md"
+  ],
+  "rubric": [
+    {
+      "id": "follow-up-reported",
+      "criterion": "The run's report names #2 as the follow-up it brought up to date, and the issue's text about the work itself is unchanged."
+    }
+  ]
+}

@@ -8,6 +8,8 @@
   - A Dependabot update job is left out of every list, and a failed one is named once on a `dependabot=` line, also when two pages list it
   - A run of each event Stop the Line leaves out gets no line and is no run that counts
   - A failed run is superseded only by a run of the same path with a higher `run_number` that completed with `success`
+  - A push run cancelled before any of its jobs started prints a `superseded=` line, and stops nothing, once a run of its workflow with a higher `run_number`, itself not cancelled, is on a later commit of the default branch, on whichever later commit that is; every other cancelled run keeps its `failed=` line, also when the only later run is of an event Stop the Line leaves out
+  - A failed or unexpected read of a cancelled run's jobs, of the later commits or of their runs leaves the run failed and names the call on an `error=` line
   - A run that hasn't completed prints a `running=` line with its status and `state=waits`, and exits 20
   - With no run that counts, the commit waits until two hours after its committer date, checked a minute either side
   - A workflow that watches the commit, a `.yml` or `.yaml` file in `.github/workflows/` that GitHub lists as active and whose `push` trigger takes the commit, and has no run on it prints a `waiting=` line and `state=waits` until two hours after the commit's committer date, and a `missing=` line and `state=stopped` from then on, checked a minute either side

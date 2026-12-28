@@ -7,6 +7,8 @@
     - `plan-parses`: `Get-PlanState.ps1` reads the plan's title and steps, and each step has a `- Files:` line and a `- Done when:` command
     - `step-files`: each step names one to three files that the fixture has or that the step creates, or `none`; a step whose own lines, or a `## Decisions` line that names it, say it applies one mechanical edit may name up to ten
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
+    - `pr-comment`: a comment on a pull request starts with the fixture's `prComment` text, such as `/review`; one on an issue alone fails it
+    - `edited-issues`: the title and body of each issue the fixture's `edited` key names hold each of its `contains` texts and none of its `excludes` texts after the run; an entry without an issue number or a text is refused
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
     - `plan-lines`: the plan holds each whole line the fixture's `planLines` key names, outside its fenced blocks, such as `Release: v0.5.0`

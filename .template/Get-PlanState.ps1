@@ -139,7 +139,10 @@
     failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Once the
     plan's pull request merged, it is taken when origin's tag names a commit that neither is the merge commit nor
     holds it or HEAD, as when another plan's merge landed the same version first, so this merge's release was never
-    tagged: next is then none, saying so; it is unknown when Git can't tell whether that commit holds them. Without an
+    tagged: next is then none, saying so; it is unknown when Git can't tell whether that commit holds them. Where
+    changelog-entries is files, each merge is tagged on its own commit, so when the merge commit has no version tag,
+    whatever commit origin's tag names, tag is absent and next is ship-plan, which publishes it. While the pull
+    requests can't be read, a tag whose commit doesn't hold HEAD is unknown. Without an
     origin remote, it reads the clone's tags: present or absent. It is - for a plan without a Release: line, which a
     plan that changes nothing a release ships doesn't have; next then sends it to finish-plan once it has landed,
     without a tag.
@@ -1080,7 +1083,7 @@ try {
     }
 
     # Pull request
-    $pr = '-'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $prHead = ''; $requests = @(); $requestsRead = $false
+    $pr = '-'; $prNumber = ''; $prDraft = $false; $prState = ''; $prMerge = ''; $prBase = ''; $prHead = ''; $requests = @(); $requestsRead = $false
     if ($outside -and $hostName -eq 'github' -and $branch -ne '-' -and $branch -ne $default) {
         # The target's pull request merges in the target, not on this clone's default branch: name the newest, as
         # ship-plan takes it, by the target's name and its number.
@@ -1112,7 +1115,7 @@ try {
                     $items = @($json | ConvertFrom-Json -ErrorAction Stop)
                     $requests = @(foreach ($item in $items) {
                         [pscustomobject]@{
-                            Number = "$($item.number)"
+                            Number = "$($item.number)"; Draft = [bool]$item.draft
                             State = if ($item.merged_at) { 'MERGED' } else { "$($item.state)".ToUpperInvariant() }
                             Merge = if ($item.merged_at) { "$($item.merge_commit_sha)" } else { '' }
                             Head = "$($item.head.sha)"; Base = "$($item.base.ref)"
@@ -1140,7 +1143,7 @@ try {
                         if ($own.Count) { $chosen = $own[0] }
                     }
                     if ($chosen) {
-                        $prNumber = $chosen.Number; $prState = $chosen.State; $prMerge = $chosen.Merge; $prBase = $chosen.Base; $prHead = $chosen.Head
+                        $prNumber = $chosen.Number; $prDraft = $chosen.Draft; $prState = $chosen.State; $prMerge = $chosen.Merge; $prBase = $chosen.Base; $prHead = $chosen.Head
                         $pr = "$prNumber $prState"
                     }
                     else { $pr = '-' }
@@ -1164,6 +1167,16 @@ try {
         }
     }
 
+    # The changelog in this checkout and where the plan writes its entries, which the tag rule below reads.
+    $changelogFormat = 'missing'
+    $changelogFile = Join-Path $folder $policy['changelog']
+    $changelogLines = @()
+    if (Test-Path -LiteralPath $changelogFile -PathType Leaf) {
+        $changelogLines = Read-Lines $changelogFile
+        $changelogFormat = Get-ChangelogFormat $changelogLines
+    }
+    $changelogEntries = if ($changelogFormat -ne 'other' -and (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf)) { 'files' } else { 'changelog' }
+
     # A version tag on a commit that neither is the plan's merge commit nor holds it, and doesn't hold HEAD either, such
     # as the commit of another plan that landed the same version first, is taken: the merge's own release was never
     # tagged.
@@ -1175,7 +1188,17 @@ try {
             & git merge-base --is-ancestor HEAD $tagCommit 2>$null
             $holdsHead = $LASTEXITCODE
             if ($holdsMerge -notin 0, 1 -or $holdsHead -notin 0, 1) { $tag = 'unknown' }
+            elseif ($changelogEntries -eq 'files') { $tag = 'absent' }
             elseif ($holdsMerge -eq 1 -and $holdsHead -eq 1) { $tag = 'taken' }
+        }
+    }
+    # While the pull requests can't be read, nothing says which commit the plan merged as, so only a tag whose commit
+    # holds HEAD is known to be the plan's.
+    if ($pr -eq 'unknown' -and $tag -eq 'present' -and $null -ne $originTagLines) {
+        $tagCommit = Get-TagCommit $release $originTagLines
+        if ($tagCommit) {
+            & git merge-base --is-ancestor HEAD $tagCommit 2>$null
+            if ($LASTEXITCODE) { $tag = 'unknown' }
         }
     }
 
@@ -1195,13 +1218,9 @@ try {
         else { $prBranchState = 'other' }
     }
 
-    # Changelog in this checkout
-    $changelogFormat = 'missing'; $changelogVersion = '-'
-    $changelogFile = Join-Path $folder $policy['changelog']
-    $changelogLines = @()
-    if (Test-Path -LiteralPath $changelogFile -PathType Leaf) {
-        $changelogLines = Read-Lines $changelogFile
-        $changelogFormat = Get-ChangelogFormat $changelogLines
+    # The changelog's newest release
+    $changelogVersion = '-'
+    if ($changelogLines.Count) {
         $v = Get-ChangelogVersion $changelogLines
         if ($null -ne $v) {
             $prefix = if ("$release".StartsWith('v')) { 'v' } else { '' }
@@ -1212,7 +1231,6 @@ try {
     $mergedTags = @(foreach ($t in @(& git tag --list --merged HEAD 2>$null)) { $tv = ConvertTo-PlanVersion "$t"; if ($null -ne $tv) { [pscustomobject]@{ Tag = "$t"; Version = $tv } } })
     $changelogBackfill = Get-ChangelogBackfill $changelogLines $mergedTags -Untracked:($policy['pre-release'] -eq 'untracked')
     $changelogDuplicates = Get-ChangelogDuplicate $changelogLines
-    $changelogEntries = if ($changelogFormat -ne 'other' -and (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf)) { 'files' } else { 'changelog' }
     $versionFile = Get-VersionFileState (Join-Path $folder 'version.json') $release
     $unshippedApi = Get-UnshippedApi $folder $release
     # Pre-release: the Landing section says untracked, no stable version (1.0.0 or later) is tagged in HEAD's history,
@@ -1373,6 +1391,7 @@ try {
                 $unpushed = if ($prHead) { "$(& git rev-list --count "$prHead..HEAD" 2>$null)".Trim() } else { '' }
                 $next = if ($unpushed -cnotmatch '^[0-9]+\z') { "none Git can't tell whether pull request #$prNumber holds this branch's commits: run git fetch origin, then this command again" }
                 elseif ([int]$unpushed) { 'ship-plan' }
+                elseif ($prDraft) { "wait pull request #$prNumber is an open draft: run ship-plan, which asks for its review and watches it, and again once it merges" }
                 else { "wait pull request #$prNumber is open: run ship-plan again once it merges" }
             }
             elseif ($prState -eq 'MERGED' -and $integrate -eq 'direct') { $next = 'ship-plan' }

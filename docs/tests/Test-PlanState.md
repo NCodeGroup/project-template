@@ -33,6 +33,8 @@
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `taken`, and names no next command but `none`, once its pull request merged and `origin`'s tag for the version names a commit that holds neither the merge commit nor the plan's `HEAD`, and as `unknown`, naming `ship-plan` with no other line changed, when the clone lacks that commit, which `git merge-base` then can't read
+    - Where the project keeps its entries in `changelog.d/`, it reads the tag as `absent` and names `ship-plan` when `origin`'s tag for the version is on a later commit than the plan's merge, and as `present` without entry files or with a changelog of format `other`
+    - It reads the tag as `unknown` while the pull requests can't be read and the tag's commit doesn't hold `HEAD`
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
@@ -55,6 +57,7 @@
   - Next command:
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
     - It names `ship-plan` as the next command for an open pull request that conflicts
+    - It names a run of `ship-plan`, which asks for its review and watches it, in what it says of an open draft pull request
     - It names `ship-plan` as the next command for an open pull request whose head lacks commits the branch holds, and neither `ship-plan` nor `wait` when the clone lacks that head
     - It leaves an untracked file the plan's `- Planner files:` line names out of `dirty`
     - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag

@@ -17,6 +17,7 @@
     - Both accept a `node` on the `PATH` that is the release `.node-version` names without calling nvs, and select it through a stub nvs otherwise
     - Both apply the same rule: the major version, an exact version, 26.1 refusing 26.10.0, and a case-sensitive `v`
     - Both report an empty `.node-version`
+    - `use-node.sh` finds its `.node-version` in a shell whose `cd` prints a line, as a hook on a change of folder can
     - `use-node.sh` reports a missing `.node-version`, also under `set -eo pipefail`
     - The bash checks run under `-eo pipefail`, as GitHub Actions does, so a refusal still prints its message
     - In zsh, which sets no `BASH_SOURCE`, `use-node.sh` still finds the `.node-version` beside its own folder from any current folder, selects its release and leaves no variable behind; without `zsh`, as on Windows, those checks are skipped

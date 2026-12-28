@@ -730,6 +730,7 @@ $claudePartCases = [ordered]@{
     'worktree-base' = 'before you read any code, and again right before you write `PLAN.md`'
     'cloud-sessions-1' = 'when this session is a Claude Code cloud session'
     'cloud-sessions-2' = 'when this session is a Claude Code cloud session'
+    'fable-legwork' = 'every run'
     'plan-fable/plan-size' = 'every run'
     'plan-fable/research' = 'every run'
     'plan-fable/kind-feature' = 'when the work is a feature, alone or in a mix'
@@ -810,8 +811,8 @@ Check 'workflow: after a renumber or merge step, a pull request lands with a mer
 $m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`dependabot=<url>` for each Dependabot update job that failed, which never stops the line (ADR-0069)', 'The check leaves out the Dependabot update jobs', 'as a Dependabot update that needs a person, never as a stopped line'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'The check leaves out the Dependabot update jobs')
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0069-a-dependabot-update-job-doesnt-stop-the-line.md' ('- **Amends:** 0067', 'leave out every run whose `path` starts with `dynamic/dependabot/`'))
-$m += @(Get-MissingText 'template\docs\decisions\project-template\0067-a-failed-run-on-a-merge-commit-stops-the-line.md' '- **Status:** Accepted (amended by 0069, 0080, 0912 and 0952)')
-$m += @(Get-MissingText 'decision-index\every-project\0069.md' '[0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md)') + @(Get-MissingText 'decision-index\every-project\0067.md' 'makes it green again (amended by 0069, 0080, 0912 and 0952) |')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0067-a-failed-run-on-a-merge-commit-stops-the-line.md' '- **Status:** Accepted (amended by 0069, 0080, 0912, 0952 and 0955)')
+$m += @(Get-MissingText 'decision-index\every-project\0069.md' '[0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md)') + @(Get-MissingText 'decision-index\every-project\0067.md' 'makes it green again (amended by 0069, 0080, 0912, 0952 and 0955) |')
 $m += @(Get-MissingText 'USAGE.md' 'A Dependabot update job, a run whose `path` starts with `dynamic/dependabot/`, doesn''t count')
 Check 'workflow: Stop the Line leaves Dependabot''s update jobs out of the runs on the default branch''s newest commit, as ADR-0069 records (#702)' (-not $m) ($m -join '; ')
 # Stop the Line stops on a workflow whose push trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed: GitHub can drop a push event, and a run that never starts can't fail, as ADR-0080 records (#737).
@@ -2046,15 +2047,16 @@ foreach ($skill in $issuePartCases.Keys) {
         })
     Check "workflow: the Copilot skill of $skill reads its steps from parts every run reads, and each section a run needs only in one case from a part its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
-# continue-plan's, offer-issues', orchestrate-plan's, replan-step's, review-plan-diff's and run-issues-all-in's Copilot
-# skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
+# continue-plan's, finish-plan's, offer-issues', orchestrate-plan's, replan-step's, review-plan-diff's and
+# run-issues-all-in's Copilot skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
 # entry's list names with that case (the template's ADR-0906).
 $stepPartCases = [ordered]@{
     'continue-plan' = [ordered]@{ 'steps' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'finish-plan' = [ordered]@{ 'steps' = 'every run'; 'template-feedback' = 'before your final reply' }
     'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
     'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
     'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run'; 'protected-paths' = 'when a step''s brief says its step edits no protected path'; 'template-feedback' = 'before your final reply' }
-    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'steps-3' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'steps-3' = 'every run'; 'steps-4' = 'every run'; 'template-feedback' = 'before your final reply' }
     'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 foreach ($skill in $stepPartCases.Keys) {
@@ -2644,8 +2646,8 @@ Check 'workflow: run-issues turns each open step of a plan whose pull request me
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it first writes each step of `PLAN.md` not marked `[x]`, such as an escalated fix step, as a line of the plan''s `## Follow-ups` section, which `ship-plan` files, and deletes the step')
 Check 'workflow: run-issues-all-in turns each open step of a plan whose pull request merged before the recommendation into a follow-up' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'first write each step of its `PLAN.md` not marked `[x]`, such as an escalated fix step, as one bullet line of the plan''s `## Follow-ups` section')
-$m += @(Get-MissingText $epicRunnerFiles 'write each step of its plan not marked `[x]` as a line of its `## Follow-ups` section and delete the step, as that item says')
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('first judge each step of its `PLAN.md` not marked `[x]`, such as an escalated fix step', 'as one bullet line of the plan''s `## Follow-ups` section'))
+$m += @(Get-MissingText $epicRunnerFiles 'judge each step of its plan not marked `[x]` against the merge, write each one whose work isn''t there as a line of its `## Follow-ups` section and delete the step, as that item says')
 Check 'workflow: run-feedback and run-epic turn each open step of a merged plan into a follow-up before ship-plan' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('and while the job''s `run_attempt` is 1, judge nothing yet, wherever the failure lies, also in a check the pull request itself adds or changes', 'Once its job''s `run_attempt` is above 1, append a fix step the same way'))
@@ -2697,7 +2699,7 @@ Check 'workflow: triage-issues names how to find the release or pull request tha
 $m = @(Get-MissingText ($followUpShipFiles + $issuePlanFiles) ('first check whether a later template release already changed the text it quotes', 'file nothing for the item: say in the report that a template update to that tag handles it'))
 Check 'workflow: Problems and Lessons files no problem a later template release already fixed' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line is `none`')
+$m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line starts with `none` and for which `git log')
 Check 'workflow: ship-plan names in the description each plan step that made no commit' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
@@ -2854,6 +2856,88 @@ Check 'workflow: a failed check whose fix lies only in another repository stops 
 $m = @(Get-MissingText $stopFiles ('`failed=<url><TAB><path><TAB><attempt>` for each run on the commit', 'that no later run of the same workflow on the commit superseded by passing'))
 Check 'workflow: Stop the Line leaves out a failed run that a later run of the same workflow passed on the same commit' (-not $m) ($m -join '; ')
 
+# A push run cancelled before it started is no failed run once a later one took its place (ADR-0955), and the notice of a
+# held recommendation goes on no pull request that is landing already.
+$m = @(Get-MissingText $stopFiles ('`superseded=<url><TAB><path><TAB><later url>` for each push run that GitHub cancelled before any of its jobs started', 'nothing below re-runs it, reverts a merge for it or names it in a notice (ADR-0955)', 'It posts none either on a pull request that is landing already by a change this run didn''t make'))
+Check 'workflow: Stop the Line leaves out a push run cancelled before it started that a later run replaced, and posts no held-recommendation notice on a pull request that is landing already' (-not $m) ($m -join '; ')
+
+# A planner that has to guess one of these writes a step the step script refuses or the executor escalates.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('so a block that needs a blank line before it starts with one', 'or the lines that open an edit, such as', 'opens each edit on a line of its own, indented as the bullet''s text is', 'list every caller, test and project file that stops compiling or breaks with it by its path'))
+Check 'workflow: the plan format says how an appended block starts, that the lines that open an edit don''t count toward a step''s length, that a Change with prose opens each edit on a line of its own, and that a Files line names each caller and test by path' (-not $m) ($m -join '; ')
+# A session's isolation or proxy otherwise stops the dry run or the snapshot.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('When the session refuses that folder, as one isolated in its worktree can, and no step reaches a sibling repository', 'Keep a closing square bracket right before an opening parenthesis', 'keep the plan as it is, since `PLAN.md` is the working copy', 'When the post is refused for its text'))
+Check 'workflow: a planner clones its dry run into the temporary folder when the one beside the main checkout is refused, keeps link openings out of its searches, and records a snapshot a proxy altered' (-not $m) ($m -join '; ')
+# The tooling re-spaces a footer the text already had.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\address-feedback.md', 'template\.github\skills\address-feedback\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('a difference in blank lines around a footer the session''s tooling owns'))
+Check 'workflow: the read-back of a posted comment ignores blank lines around a footer the session''s tooling owns' (-not $m) ($m -join '; ')
+# The plan can be in progress in a session no local worktree or pull request shows yet.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-bugfix.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-fable.md') ('make this check once you have read the issue, before you research and before you set up a plan worktree', 'and a pull request that names it merged or closed after the comment was posted', 'a read that fails never shows that a snapshot is stale'))
+Check 'workflow: each planning command stops at its first read of an issue that holds a plan snapshot no merged or closed pull request accounts for' (-not $m) ($m -join '; ')
+# `ship-plan` can't drop an empty commit `origin` has.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.claude\commands\plan-fable.md') ('When a hook or a reminder then asks you to push the worktree''s branch, as a cloud session''s stop hook can, don''t'))
+Check 'workflow: a planning session answers a hook that asks it to push a branch of empty plan commits without pushing' (-not $m) ($m -join '; ')
+# The shape of a failure in TAP is easy to get wrong.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-bugfix.md', 'template\.github\skills\plan-bugfix\SKILL.md') ('-and ($o -ccontains ''# pass 0'') -and ($o -ccontains ''# fail 1'')) { exit 0 } else { exit 1 }', 'or on the line after `error: |-` when the assertion prints a diff'))
+Check 'workflow: the bugfix kind gives a node:test command that passes only while the regression test fails for its cause' (-not $m) ($m -join '; ')
+# `ExitWorktree` counts the commits a fast-forward brought in as work, and `git branch -d` refuses while the main checkout is behind.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-fable.md') ('`git merge-base --is-ancestor <its branch> origin/<default>` exits 0, so each commit it holds', 'run `git worktree remove <folder>`, without `--force`, and `git branch -D <its branch>` from the main checkout'))
+Check 'workflow: a planning command that stops because its plan doesn''t fit removes its worktree once a check shows that every commit in it is on the default branch' (-not $m) ($m -join '; ')
+# The call can name the model of the turn before, and a planner that syncs late designs on a stale base.
+$m = @(Get-MissingText ('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('and neither is one the turn''s first tool call gives, whatever it names', 'the two disagree and you can''t tell (ADR-0954)', 'before you design or build any prototype, and when that moves it, check again each fact', 'apply your steps in a scratch clone of your own outside the repository', 'Leave to that session the dry run that counts'))
+Check 'workflow: /plan-fable and /replan-fable coordinate when the harness''s call and the system prompt name different models, and their planner syncs its branch before it designs and may run its own code in a scratch clone (ADR-0954)' (-not $m) ($m -join '; ')
+# Another plan can take the number while this one is written.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md') ('names a version, a lock file, a release or a record''s number, and the `Release:` line'))
+Check 'workflow: a planner''s last check before the Plan commit looks again at each decision record''s number' (-not $m) ($m -join '; ')
+# A single number stopped plans that would have fitted, and a stop dropped facts and decisions a split's stories need.
+$m = @(Get-MissingText ('template\.claude\commands\plan-fable.md') ('Before the legwork, have one Sonnet subagent make a rough count', 'When the low end of the range passes the limit the plan format', 'each table or list of measured values the change can move', 'the section says `cause unknown` and stops nothing', 'A run that has neither, as after the rough count, posts nothing.', 'the open pull requests that change a file the work touches'))
+Check 'workflow: /plan-fable counts roughly before the legwork, stops only when the low end of its range passes the limit, sizes a bug from its design note, and posts what a stopped run found (ADR-0954)' (-not $m) ($m -join '; ')
+# A plan found too long only once it is written costs the whole run.
+$m = @(Get-MissingText ('template\.claude\commands\plan-docs.md', 'template\.github\skills\plan-docs\SKILL.md', 'template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('Estimate the length as soon as you have listed the files, tests and documents the plan would hold'))
+Check 'workflow: a planning command estimates its plan''s length once its files and documents are listed, before it writes any sample' (-not $m) ($m -join '; ')
+# Two sessions in different clones otherwise take the same number.
+$m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\skills\analyze-decision\SKILL.md') ('and every open pull request, a fork''s included', 'so go up by one more for each that moves', 'stop and name the call: never take a number from a part of the list'))
+Check 'workflow: analyze-decision counts the record numbers of every remote branch, open pull request and worktree, and leaves room for records that share a number (ADR-0956)' (-not $m) ($m -join '; ')
+# A run otherwise stops the whole filing on a follow-up, or leaves an issue waiting for the wrong story.
+$m = @(Get-MissingText ('template\.claude\commands\decompose-issue.md', 'template\.github\skills\decompose-issue\SKILL.md') ('either a sub-issue of the epic or a follow-up, which needs no parent and no place under the epic', 'Where its wait moved wholly to other rows, step 5, once it has added the new links, deletes the old one'))
+Check 'workflow: decompose-issue tests only a reuses name as a sub-issue of the epic, and settles a narrowed issue''s old blocking link' (-not $m) ($m -join '; ')
+# `PLAN.md` is untracked, so no clone holds it, and a merge that's clean in text can still break the plan's files.
+$m = @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('make the merged tree yourself, since a merge that is clean in text can still break the plan''s files', 'never in the plan''s checkout, and run item 5''s suites there', '--plan <the full path of the plan''s own PLAN.md> --root <folder>`'))
+Check 'workflow: review-plan-diff makes the merged tree its suites run on in a scratch clone when the default branch moved, and its dry run reads the plan from the plan''s own folder' (-not $m) ($m -join '; ')
+# A review can't make a design the project reserves for a model it doesn't run on.
+$m = @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('meets by another means, or leaves out with its reason, isn''t dropped', '; reserved for <the command>`, never a design of your own', 'so the review writes no `Reviewed:` line, and your reply names the command that plans it'))
+Check 'workflow: review-plan-diff counts no ask a Decisions line replaces as dropped, and hands a fix reserved for another planning model over as an escalated step' (-not $m) ($m -join '; ')
+# A plan whose length limit was lifted is many times longer than one read.
+$m = @(Get-MissingText ('template\.claude\commands\execute-step.md', 'template\.github\skills\execute-step\SKILL.md', 'template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('find its `## ` and `### ` headings with their line numbers first'))
+Check 'workflow: execute-step and review-plan-diff read a plan longer than one read by its sections and steps, and execute-step applies a step''s edits with the step script' (-not $m) ($m -join '; ')
+# Git merges two identical notes without a conflict, and the pull request's description is written from the plan.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('for a bare number in a note, `git grep -n -w ''<old>'' -- <file>`', 'keep `<old>` and add `<number>` beside it, in ascending order', 'or when it names this plan''s decision record by the number a Decision Number Step of the plan replaced', 'wherever its Goal, Decisions, Facts, Review checklist or Follow-ups name this plan''s record'))
+Check 'workflow: ship-plan''s Decision Number Step finds a bare number in a note, keeps both numbers where two records amend one, and writes the new number into the plan and an open pull request''s description' (-not $m) ($m -join '; ')
+# An executor that commits the merge leaves the coordinator nothing to check.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('A file that merges clean but that the merged tree needs changed', 'and stage each file with `git add` once it is resolved, before the check runs', 'The coordinator makes that commit, as for any step, once its own checks have passed'))
+Check 'workflow: ship-plan''s Merge Step lists a file that merges clean but breaks, stages each resolved file before its check, and leaves the commit of a merge to the coordinator, as its Catch-Up Step does' (-not $m) ($m -join '; ')
+# A description that says a merge step has no commit is false, and a follow-up tracked by an issue the merge closes is lost.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('widened to name the whole change when steps added after the plan was written', 'but never a step that merged `<default>` in, whose commit is that merge', 'never covers a follow-up, although the search lists it while the pull request is open'))
+Check 'workflow: ship-plan widens a title the plan has outgrown, names only a step without a commit as one that changed no file, and never counts an issue the merge closes as covering a follow-up' (-not $m) ($m -join '; ')
+# A pull request that merges in between is released under the version its old description names.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('but only once this bullet has saved the description it changes below', 'turn auto-merge off before both, with `gh pr merge <number> --disable-auto`'))
+Check 'workflow: ship-plan saves an open pull request''s description before it pushes, and turns auto-merge off before a push that moves the release' (-not $m) ($m -join '; ')
+# A review whose reviewer failed still gets a completed check run titled `No findings`, so a run reads the review's
+# summary before it counts the head as reviewed.
+$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\skills\run-issues\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('before you count a head as reviewed, read NCode Review''s own summary of it', 'post one more `/review` comment for that head and await it as after a push, unless this run already did so for that head', 'recommend no merge of it, and name the failure, with the summary''s URL'))
+Check 'workflow: a run that watches a pull request counts no head as reviewed whose review summary says that a reviewer failed, asks once more for its review, and then recommends no merge of it (ADR-0957)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\skills\run-issues\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('try the alert reads as Watch the Pull Request item 4 says of the run summary', 'that it recommends the merge and leaves the landing to me, naming the call and its message', 'leave it as it is, since the merge is then that person''s'))
+Check 'workflow: under merge: auto a run tries both alert reads before its summary, promises no landing when its session is refused one, and leaves a person''s auto-merge alone' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\run-issues-all-in.md', 'template\.github\skills\run-issues-all-in\SKILL.md') ('unless an alert read `run-issues`'' Start item 5 tries was refused'))
+Check 'workflow: run-issues-all-in''s summary promises no landing when its session is refused an alert read' (-not $m) ($m -join '; ')
+# The run that opened the pull request can leave steps for findings a later pass fixed.
+$m = @(Get-MissingText ('template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('delete one whose work is there, such as the fix of a finding a pass of this run fixed in a plan of its own, and write nothing for it', 'for every other step, and for every step when that read fails, first write the step as one bullet line'))
+Check 'workflow: run-feedback judges each open step of a merged pull request''s plan against the merge before it writes one as a follow-up' (-not $m) ($m -join '; ')
+# A follow-up filed before the merge says that the pull request is open, and can wait on the issue the merge closes.
+$m = @(Get-MissingText ('template\.claude\commands\finish-plan.md', 'template\.github\skills\finish-plan\SKILL.md', 'template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('write `; it landed in <link>.` in its place', 'dependencies/blocked_by?per_page=100&page=<n>"` lists, a page at a time until one holds fewer than 100', 'never on the command line, only when one of them changed'))
+Check 'workflow: finish-plan brings each follow-up issue filed before the merge up to date before it deletes PLAN.md, by the text ship-plan uses' (-not $m) ($m -join '; ')
+# A plan retired while its release is in progress leaves nobody to publish it.
+$m = @(Get-MissingText ('template\.claude\commands\finish-plan.md', 'template\.github\skills\finish-plan\SKILL.md') ('It is out when `tag` is `present` and `published` isn''t `no`.', 'stop and delete nothing: name the run by its `html_url`'))
+Check 'workflow: finish-plan waits for the release workflow''s run on the merge commit, and deletes no plan whose release isn''t out' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
@@ -3272,7 +3356,7 @@ Check 'workflow: triage-issues triages only its own people''s issues and names a
 # Each rule the plan format, plan-issue and the planning kinds keep for a case their runs met is in every copy.
 $m = @(Get-MissingText $planFormatFiles ('So may a step whose Done-when runs a container image', 'For vitest or jest, where a name filter', 'within its first 100 characters, or reads the exit code instead', 'A pattern meant to match a whole value', 'collapses each run of white space in the text it reads', 'A tool the project''s own instructions put on', 'is a setup step, not such an install', 'so the records and their index agree in every commit', 'is a text the plan fixes too, not code the step designs', 'drops exactly four spaces from the start of each of the block''s lines', 'name the entry''s last sub-line as the place it goes after', 'When a document must record a value only the executor''s own run gives', '- A step only a person can do, such as a change to a DNS record', 'read the code that enforces it and write only what that code accepts', 'is written once in the plan and copied word for word into each', 'Then run in the copy each setup step the plan lists under Context for the executor', 'When a step changes files in a sibling repository', 'In a template''s own repository, a decision record or a document under the folder', 'A plan''s acceptance needs the gate whenever the plan changes', 'a short title of three words or more and 70 characters or fewer', 'An action an issue''s acceptance needs after the merge', 'A step every issue''s steps depend on, such as a decision record the later steps cite', 'The plan for this issue is posted in <total> parts on', 'Read each comment back once it is posted', 'creates the plan''s own file only when the plan adds an entry', 'Setting a first baseline is no raise'))
 Check 'workflow: the plan format settles a Done-when''s reads and time, a tool the project sets up, whole texts and their layout, a person''s step, the dry run''s set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan''s snapshot and entry files' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $issuePlanFiles ('Then read what the other open pull requests of this repository change', 'or the snapshot is stale: no open pull request names the issue', 'its only work is opening the pull request of a branch a workflow already pushed', 'name only closed issues, remove the callout and that end of the title', 'plan no regression test that can''t fail', 'A change to a rule that only the project''s own documents state'))
+$m = @(Get-MissingText $issuePlanFiles ('Then read what the other open pull requests of this repository change', 'It is stale only when all three hold: no open pull request names the issue', 'its only work is opening the pull request of a branch a workflow already pushed', 'name only closed issues, remove the callout and that end of the title', 'plan no regression test that can''t fail', 'A change to a rule that only the project''s own documents state'))
 $m += @(Get-MissingText (Get-CommandCopies 'plan-docs') ('For a decision record, and for a text whose wording carries a decision', 'When the plan''s records link each other forward'))
 $m += @(Get-MissingText (Get-CommandCopies 'plan-bugfix') 'When the project has no test framework for the changed code''s language')
 $m += @(Get-MissingText $createCopies 'Once the worktree exists, compare this command''s own files in it')
@@ -3445,6 +3529,14 @@ Check 'workflow: an issue that names some of the records it amends is ready when
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) 'Check each such wait again in every run, where the issue says to check it: an earlier run''s record of it is no evidence that it still holds')
 $m += @(Get-MissingText $triageFiles ('Each run checks every condition of a wait itself, where the issue''s text or its `Waits on` callout says to check it', 'the readiness is `not judged: the wait on <event> couldn''t be checked`, with the call that failed in its notes'))
 Check 'workflow: triage-issues checks every condition of a wait itself in each run, never takes an earlier run''s record of it, and judges no issue ready when that check fails' (-not $m) ($m -join '; ')
+# A text that says what another item holds needs that item to hold it.
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') 'When item 6 widened the pull request''s title past the plan''s title, give the new title, and when it turned auto-merge off, say that it is off and who had turned it on')
+$m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'name each issue item 3 brought up to date and each one it left because a call failed')
+$m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'saying for each one the split issue blocks whether it still waits for the narrowed story''s own part')
+Check 'workflow: ship-plan, finish-plan and decompose-issue hold in the item another of their texts refers to what that text says it holds' (-not $m) ($m -join '; ')
+# gh api sends a file's line break as part of the title.
+$m = @(Get-MissingText (@(Get-CommandCopies 'finish-plan') + @(Get-CommandCopies 'ship-plan')) 'a file that holds the title with no line break after it, as `Set-Content -LiteralPath <title file>')
+Check 'workflow: finish-plan and ship-plan write a follow-up issue''s new title from a file with no line break after it' (-not $m) ($m -join '; ')
 # Work is planned at three levels, so a split of a story never makes it an epic under its epic (ADR-0042).
 $m = @(Get-MissingText (Get-CommandCopies 'decompose-issue') ('a split never puts an epic under an epic', 'The issue to split keeps its type and its parent, and becomes the split''s first story', 'and name it in the `blocks` column of each other row whose work it also waits for', 'unless the issue has a parent epic, whose split leaves every type as it is'))
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'For an issue with a parent epic, keep that epic''s other stories')
@@ -3454,7 +3546,7 @@ $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\comm
 $m += @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) 'although your system prompt names one, take the third case')
 Check 'workflow: /plan-fable and /replan-fable read the serving model again before they design and before they write PLAN.md, and hand the planning to the Fable planner when it changed' (-not $m) ($m -join '; ')
 # The planner runs the code it plans, so the plan holds that code whole.
-$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'An estimate above two thirds of that limit is uncertain: it stops nothing'))
+$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'A range that reaches above two thirds of that limit, or straddles it, is uncertain: it stops nothing'))
 Check 'workflow: /plan-fable counts new code, the indentation of blocks and the text to find in its size estimate, and marks one above two thirds of the limit uncertain' (-not $m) ($m -join '; ')
 # A rule two commands share reads the same in both, so a review never flags what the executor may do.
 $m = @(Get-MissingText ($reviewCopies + (Get-CommandCopies 'orchestrate-plan')) 'A rewrap of the paragraph a step edits that keeps the words of the step''s replacement text and only moves line breaks, which `execute-step` has the executor make when that text would pass the file''s wrap width, is no deviation: check that its words match the replacement''s and go on.')
@@ -3507,7 +3599,7 @@ $m += @(Get-MissingText $shipFiles ('First wait, as above, until the tag workflo
 Check 'workflow: ship-plan waits for a workflow of the project''s own that runs off the tag workflow, found by its trigger, and reports no release it didn''t see succeed' (-not $m) ($m -join '; ')
 # A follow-up filed while the pull request was open still says so after the merge.
 $m = @(Get-MissingText $shipFiles ('first bring each issue an earlier run filed before the merge up to date', 'take the callout off and the `(blocked on …)` that ends its title', 'or a line there ends with ` — filed as #<number>`, whose issue item 9 may have to bring up to date'))
-$m += @(Get-MissingText $shipFiles ('and a changed title with `gh issue edit <number> <repo args> --title', 'at its top or right after its Repositories callout, a `Blocked by` callout'))
+$m += @(Get-MissingText $shipFiles ('and a changed title with `-F title=@<title file>`', 'at its top or right after its Repositories callout, a `Blocked by` callout'))
 Check 'workflow: ship-plan brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed' (-not $m) ($m -join '; ')
 # Under merge: auto, a finding the bot keeps after the run declined it gets one more judgment, then one notice.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Then judge it once more, with the bot''s reason when it gave one: when it holds now, fix it like any other', 'since a `/review` of a head NCode Review already reviewed is a full review, which comments on no thread', 'ask for no further review because of it, post the notice item 7 describes and leave the pull request for me', 'Never change correct code only to win the approval, and never work around the approver', 'A finding the run declined twice, as item 3 says, is a kind of its own for each finding', 'no review this run could ask for brings the approval: post no recommendation, ask for no `/review`'))
@@ -3623,7 +3715,7 @@ $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-featur
 Check 'workflow: the plan format has a Done-when negate a match on a command''s output with -not, never with -notmatch' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md') 'A check that an emulator, a simulator or a virtual machine can answer is no person''s work')
 Check 'workflow: the plan format marks only a check that needs the physical device as a person''s, never one an emulator can answer' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision that names a version, a lock file or a release, and the `Release:` line', 'drop or rewrite it when another pull request landed that release'))
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') ('each step and decision that names a version, a lock file, a release or a record''s number, and the `Release:` line', 'drop or rewrite it when another pull request landed that release'))
 Check 'workflow: `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan''s commit' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue' | Where-Object { $_ -notlike '*.claude*' }) 'The commands here are PowerShell 7. Where the session''s shell is bash,')
 Check 'workflow: the Copilot copies of the worktree commands, such as `plan-issue`, say that their commands are PowerShell 7 and how a bash host runs them' (-not $m) ($m -join '; ')
@@ -3674,7 +3766,7 @@ Check 'workflow: Problems and Lessons sends a lesson about a file the template o
 $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue') + (Get-CommandCopies 'triage-issues') + (Get-CommandCopies 'ship-plan')) '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh api "repos/{owner}/{repo}/issues/<number>" | ConvertFrom-Json).body`')
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; $b = (gh api')
 Check 'workflow: a command reads an issue''s body as UTF-8 on Windows before it saves it again' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command', '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; gh issue view <number> <repo args> --json state,title,body`', 'read and saved as Issue Links below says'))
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command', '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; gh api repos/<owner>/<repo>/issues/<number>`', 'read and saved as Issue Links below says'))
 $m += @(Get-MissingText (Get-CommandCopies 'plan-issue') 'from the body read after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command')
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'read as `ship-plan` item 6 reads a description')
 Check 'workflow: `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows' (-not $m) ($m -join '; ')
