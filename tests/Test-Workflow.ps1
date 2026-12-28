@@ -3833,8 +3833,27 @@ $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.c
 Check 'workflow: the Fable legwork bounds what each subagent writes and gives several at once a part file each, which the session joins in a fixed order' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles ('older than the newest `closed_at` of the issue''s closed blockers', 'it is evidence to check, never a source to copy', 'compile or run each sample, before the plan quotes one'))
 Check 'workflow: plan-issue checks a research comment older than the newest closed blocker before a plan quotes it' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $planFormatFiles ('pwsh -NoProfile -NonInteractive -Command ". <prelude>; pwsh -NoProfile -NonInteractive -File <file>; exit $LASTEXITCODE"', 'With a name pattern, name only files that hold a matching test', 'For existing tests a pattern picks over several files, whose count the default branch can change before the step runs', 'an `ok` line without `# SKIP` that names a test the pattern selects', 'A Done-when that makes several checks prints a short name for each that fails before it exits 1', 'git -C <sibling> worktree add --detach <folder> <commit>'))
-$m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'pwsh -NoProfile -NonInteractive -Command ". <prelude>; pwsh -NoProfile -NonInteractive -File <file>; exit $LASTEXITCODE"')
+# The call as PowerShell runs it, with a prelude and a Done-when that exits 3: the call ends with that exit code.
+$callFolder = Join-Path $Work 'dry-run-call'
+New-Item -ItemType Directory -Force $callFolder | Out-Null
+Set-Content -LiteralPath (Join-Path $callFolder 'prelude.ps1') -Value '$env:DRY_RUN_CALL_PRELUDE = "ran"'
+Set-Content -LiteralPath (Join-Path $callFolder 'done-when.ps1') -Value 'if ($env:DRY_RUN_CALL_PRELUDE -ceq "ran") { exit 3 } else { exit 4 }'
+Push-Location $callFolder
+try {
+    $m = @(foreach ($name in '_plan-format.md', 'review-plan-diff.md') {
+            $callText = Get-Content -Raw -LiteralPath (Join-Path $workflow "templates/$name")
+            $calls = @([regex]::Matches($callText, '`(?<call>pwsh -NoProfile -NonInteractive -Command [^`]*<prelude>[^`]*)`'))
+            if ($calls.Count -ne 1) { "${name}: $($calls.Count) calls with a prelude, not 1"; continue }
+            $call = $calls[0].Groups['call'].Value.Replace('<prelude>', './prelude.ps1').Replace('<file>', './done-when.ps1')
+            $global:LASTEXITCODE = 0
+            $callOutput = "$(& ([scriptblock]::Create($call)) 2>&1)"
+            if ($LASTEXITCODE -ne 3) { "${name}: the call exited $LASTEXITCODE, not 3 $callOutput" }
+        })
+}
+finally { Pop-Location; $global:LASTEXITCODE = 0 }
+Check 'workflow: the dry run''s call with a prelude ends with the Done-when''s own exit code when PowerShell runs it, in the plan format and review-plan-diff' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('pwsh -NoProfile -NonInteractive -Command ''. <prelude>; pwsh -NoProfile -NonInteractive -File <file>; exit $LASTEXITCODE''', 'With a name pattern, name only files that hold a matching test', 'For existing tests a pattern picks over several files, whose count the default branch can change before the step runs', 'an `ok` line without `# SKIP` that names a test the pattern selects', 'A Done-when that makes several checks prints a short name for each that fails before it exits 1', 'git -C <sibling> worktree add --detach <folder> <commit>'))
+$m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'pwsh -NoProfile -NonInteractive -Command ''. <prelude>; pwsh -NoProfile -NonInteractive -File <file>; exit $LASTEXITCODE''')
 Check 'workflow: the plan format and review-plan-diff give the dry run''s call with a prelude, and the plan format has a Done-when name each check that failed, and says what a node:test name pattern counts and how a check reaches a sibling CI pins' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('end the line with ` — local session` instead: `/ship-plan` files it with the label `needs-local-session`', 'Confirming on a device what an emulator already answered is no follow-up with either mark, unless I ask for the device'))
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('gh label create "needs-local-session" --color FBCA04 --description "Work only a session on the maintainer''s own computer can do" <repo args>', 'For a line without a ` — person` or ` — local session` mark whose target is this repository'))

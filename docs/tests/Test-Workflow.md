@@ -130,6 +130,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format and review-plan-diff's dry run give the whole call that dot-sources the prelude before a Done-when's file, and the plan format asks a Done-when with several checks to name each that failed, names only files with a matching test for a `node:test` name pattern, and uses a detached worktree of a sibling that CI pins to a commit
   - **For:** Always
+- The dry run's call that dot-sources the prelude ends with the Done-when's own exit code when PowerShell runs it, in the plan format and in review-plan-diff
+  - **For:** Always
 - The plan format asks for a matched test's `ok` line, not a skipped one, where the count of existing tests a `node:test` name pattern picks can change
   - **For:** Always
 - The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
