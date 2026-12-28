@@ -256,6 +256,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `decompose-issue`
 
+- `decompose-issue`, `finish-plan` and `ship-plan` hold in the item another of their texts refers to what that text says it holds
+  - **For:** Always
 - `decompose-issue` keeps the type of an issue that has a parent epic, makes it the split's first story and files the others under that parent
   - **For:** Always
 - `decompose-issue` tests only a `reuses` name as a sub-issue of the epic, lets a follow-up stand in the `blocks` column, and says whether a narrowed issue keeps its old blocking link or loses it

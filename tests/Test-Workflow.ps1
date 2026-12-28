@@ -3528,6 +3528,11 @@ Check 'workflow: an issue that names some of the records it amends is ready when
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) 'Check each such wait again in every run, where the issue says to check it: an earlier run''s record of it is no evidence that it still holds')
 $m += @(Get-MissingText $triageFiles ('Each run checks every condition of a wait itself, where the issue''s text or its `Waits on` callout says to check it', 'the readiness is `not judged: the wait on <event> couldn''t be checked`, with the call that failed in its notes'))
 Check 'workflow: triage-issues checks every condition of a wait itself in each run, never takes an earlier run''s record of it, and judges no issue ready when that check fails' (-not $m) ($m -join '; ')
+# A text that says what another item holds needs that item to hold it.
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') 'When item 6 widened the pull request''s title past the plan''s title, give the new title, and when it turned auto-merge off, say that it is off and who had turned it on')
+$m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'name each issue item 3 brought up to date and each one it left because a call failed')
+$m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'saying for each one the split issue blocks whether it still waits for the narrowed story''s own part')
+Check 'workflow: ship-plan, finish-plan and decompose-issue hold in the item another of their texts refers to what that text says it holds' (-not $m) ($m -join '; ')
 # Work is planned at three levels, so a split of a story never makes it an epic under its epic (ADR-0042).
 $m = @(Get-MissingText (Get-CommandCopies 'decompose-issue') ('a split never puts an epic under an epic', 'The issue to split keeps its type and its parent, and becomes the split''s first story', 'and name it in the `blocks` column of each other row whose work it also waits for', 'unless the issue has a parent epic, whose split leaves every type as it is'))
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'For an issue with a parent epic, keep that epic''s other stories')
