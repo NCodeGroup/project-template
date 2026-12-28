@@ -2934,6 +2934,9 @@ Check 'workflow: run-feedback judges each open step of a merged pull request''s 
 # A follow-up filed before the merge says that the pull request is open, and can wait on the issue the merge closes.
 $m = @(Get-MissingText ('template\.claude\commands\finish-plan.md', 'template\.github\skills\finish-plan\SKILL.md', 'template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('write `; it landed in <link>.` in its place', 'dependencies/blocked_by?per_page=100&page=<n>"` lists, a page at a time until one holds fewer than 100', 'never on the command line, only when one of them changed'))
 Check 'workflow: finish-plan brings each follow-up issue filed before the merge up to date before it deletes PLAN.md, by the text ship-plan uses' (-not $m) ($m -join '; ')
+# A plan retired while its release is in progress leaves nobody to publish it.
+$m = @(Get-MissingText ('template\.claude\commands\finish-plan.md', 'template\.github\skills\finish-plan\SKILL.md') ('It is out when `tag` is `present` and `published` isn''t `no`.', 'stop and delete nothing: name the run by its `html_url`'))
+Check 'workflow: finish-plan waits for the release workflow''s run on the merge commit, and deletes no plan whose release isn''t out' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
