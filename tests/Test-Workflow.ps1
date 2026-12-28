@@ -3838,6 +3838,12 @@ Check 'workflow: the plan format gives the dry run''s call with a prelude, has a
 $m = @(Get-MissingText $planFormatFiles ('end the line with ` — local session` instead: `/ship-plan` files it with the label `needs-local-session`', 'Confirming on a device what an emulator already answered is no follow-up with either mark, unless I ask for the device'))
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('gh label create "needs-local-session" --color FBCA04 --description "Work only a session on the maintainer''s own computer can do" <repo args>', 'For a line without a ` — person` or ` — local session` mark whose target is this repository'))
 Check 'workflow: a plan marks a follow-up only a session on the maintainer''s computer can do, and ship-plan files it with the needs-local-session label and never under an epic' (-not $m) ($m -join '; ')
+$sessionLabelText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_session-labels.md')).Body.Trim()
+$m = @(foreach ($p in @($issuePlanFiles) + @($runFiles) + @($copilotRunFiles)) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($sessionLabelText)) { "${p}: doesn't hold _session-labels.md" } })
+$m += @(Get-MissingText $triageFiles 'One labelled `needs-local-session` is routed here only when this session is a hosted one')
+$m += @(Get-MissingText $epicRunnerFiles 'the story has the label `needs-local-session` and this session is a hosted one')
+$m += @(Get-MissingText 'USAGE.md' 'filed with the label `needs-local-session`, off the epic too')
+Check 'workflow: a hosted session leaves an issue labelled needs-local-session alone, and only the maintainer''s own request lifts that label or needs-person' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

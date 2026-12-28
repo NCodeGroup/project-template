@@ -495,6 +495,9 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - So does a follow-up whose line leaves unclear what it changes or how to tell that it is done, since `/run-epic` would start it as a story only to stop it as not ready to plan.
   - A follow-up only a person can do, which its plan marks ` — person`, is filed with the label `needs-person` and never under the epic, so the epic closes without it ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
   - `/plan-issue` refuses an issue with that label, `/run-issues` leaves it out, and `/run-epic` stops a story that has it.
+  - A follow-up an agent can do only in a session on your own computer, such as with a device plugged in there, is marked ` — local session` and filed with the label `needs-local-session`, off the epic too ([ADR-0959](template/docs/decisions/project-template/0959-work-only-a-session-on-the-maintainers-computer-can-do-has-a-mark-of-its-own.md)).
+  - A cloud session leaves an issue with that label alone: run `/run-issues #<number>` on your computer.
+  - When an agent can do the work of an issue with one of these labels after all, say so in your request and name the issue by its number, such as `/run-issues #12, which an agent can do`: the run takes the label off and the issue in.
 - Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own.
 - With a `board: <owner>/<number>` line in the Landing section, the commands also move each story across a GitHub Project's columns.
   - [kanban-board.mjs](docs/kanban-board.md) says how to set one up.
