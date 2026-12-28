@@ -587,9 +587,10 @@ export function findReplacement({ run, commit, branch, cwd }) {
 
 // Fetches origin, reads the default branch's name and its newest commit, unless a commit is given, the commit's
 // committer date, its runs, the workflows that watch it and what replaced each run that was cancelled, in that order.
-// The first call that fails ends the check: it answers nothing, so a cancelled run keeps its failed= line then. A
-// workflow that watches the commit and has no run on it is waiting until two hours after the commit's committer date,
-// and missing from then on.
+// The first call that fails ends the check: the state is stopped, and the report holds an error= line that names the
+// call and the lines the calls before it gave, none of its own. So when a read of what replaced a cancelled run fails,
+// that run has no superseded= line and its failed= line stays. A workflow that watches the commit and has no run on it
+// is waiting until two hours after the commit's committer date, and missing from then on.
 export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now() } = {}) {
   const result = { state: 'stopped', commit: commit ?? null };
   try {

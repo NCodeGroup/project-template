@@ -178,6 +178,7 @@ test('a cancelled run keeps its failed= line unless it is a push run with no job
     'a later commit with no run of its workflow': { later: [run(9, '.github/workflows/ci.yml', { number: 6 })] },
     'a later run with no higher number': { later: [run(9, release, { number: 5 })] },
     'a later run cancelled itself': { later: [run(9, release, { number: 6, conclusion: 'cancelled' })] },
+    'a later run of an event Stop the Line leaves out': { later: [run(9, release, { number: 6, event: 'issue_comment' })] },
     'a run no push started': { cancelled: run(5, release, { conclusion: 'cancelled', number: 5, event: 'workflow_dispatch' }) },
   };
   for (const [name, given] of Object.entries(cases)) {
