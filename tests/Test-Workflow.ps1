@@ -2646,8 +2646,8 @@ Check 'workflow: run-issues turns each open step of a plan whose pull request me
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it first writes each step of `PLAN.md` not marked `[x]`, such as an escalated fix step, as a line of the plan''s `## Follow-ups` section, which `ship-plan` files, and deletes the step')
 Check 'workflow: run-issues-all-in turns each open step of a plan whose pull request merged before the recommendation into a follow-up' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'first write each step of its `PLAN.md` not marked `[x]`, such as an escalated fix step, as one bullet line of the plan''s `## Follow-ups` section')
-$m += @(Get-MissingText $epicRunnerFiles 'write each step of its plan not marked `[x]` as a line of its `## Follow-ups` section and delete the step, as that item says')
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('first judge each step of its `PLAN.md` not marked `[x]`, such as an escalated fix step', 'as one bullet line of the plan''s `## Follow-ups` section'))
+$m += @(Get-MissingText $epicRunnerFiles 'judge each step of its plan not marked `[x]` against the merge, write each one whose work isn''t there as a line of its `## Follow-ups` section and delete the step, as that item says')
 Check 'workflow: run-feedback and run-epic turn each open step of a merged plan into a follow-up before ship-plan' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('and while the job''s `run_attempt` is 1, judge nothing yet, wherever the failure lies, also in a check the pull request itself adds or changes', 'Once its job''s `run_attempt` is above 1, append a fix step the same way'))
@@ -2928,6 +2928,9 @@ $m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.gi
 Check 'workflow: under merge: auto a run tries both alert reads before its summary, promises no landing when its session is refused one, and leaves a person''s auto-merge alone' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\run-issues-all-in.md', 'template\.github\skills\run-issues-all-in\SKILL.md') ('unless an alert read `run-issues`'' Start item 5 tries was refused'))
 Check 'workflow: run-issues-all-in''s summary promises no landing when its session is refused an alert read' (-not $m) ($m -join '; ')
+# The run that opened the pull request can leave steps for findings a later pass fixed.
+$m = @(Get-MissingText ('template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('delete one whose work is there, such as the fix of a finding a pass of this run fixed in a plan of its own'))
+Check 'workflow: run-feedback judges each open step of a merged pull request''s plan against the merge before it writes one as a follow-up' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
