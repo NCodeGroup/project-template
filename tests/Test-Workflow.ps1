@@ -730,6 +730,7 @@ $claudePartCases = [ordered]@{
     'worktree-base' = 'before you read any code, and again right before you write `PLAN.md`'
     'cloud-sessions-1' = 'when this session is a Claude Code cloud session'
     'cloud-sessions-2' = 'when this session is a Claude Code cloud session'
+    'fable-legwork' = 'every run'
     'plan-fable/plan-size' = 'every run'
     'plan-fable/research' = 'every run'
     'plan-fable/kind-feature' = 'when the work is a feature, alone or in a mix'
@@ -2046,15 +2047,16 @@ foreach ($skill in $issuePartCases.Keys) {
         })
     Check "workflow: the Copilot skill of $skill reads its steps from parts every run reads, and each section a run needs only in one case from a part its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
-# continue-plan's, offer-issues', orchestrate-plan's, replan-step's, review-plan-diff's and run-issues-all-in's Copilot
-# skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
+# continue-plan's, finish-plan's, offer-issues', orchestrate-plan's, replan-step's, review-plan-diff's and
+# run-issues-all-in's Copilot skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
 # entry's list names with that case (the template's ADR-0906).
 $stepPartCases = [ordered]@{
     'continue-plan' = [ordered]@{ 'steps' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'finish-plan' = [ordered]@{ 'steps' = 'every run'; 'template-feedback' = 'before your final reply' }
     'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
     'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
     'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run'; 'protected-paths' = 'when a step''s brief says its step edits no protected path'; 'template-feedback' = 'before your final reply' }
-    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'steps-3' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'steps-3' = 'every run'; 'steps-4' = 'every run'; 'template-feedback' = 'before your final reply' }
     'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 foreach ($skill in $stepPartCases.Keys) {
