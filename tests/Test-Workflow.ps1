@@ -3533,6 +3533,9 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') 'When item 6 widened the 
 $m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'name each issue item 3 brought up to date and each one it left because a call failed')
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'saying for each one the split issue blocks whether it still waits for the narrowed story''s own part')
 Check 'workflow: ship-plan, finish-plan and decompose-issue hold in the item another of their texts refers to what that text says it holds' (-not $m) ($m -join '; ')
+# gh api sends a file's line break as part of the title.
+$m = @(Get-MissingText (@(Get-CommandCopies 'finish-plan') + @(Get-CommandCopies 'ship-plan')) 'a file that holds the title with no line break after it, as `Set-Content -LiteralPath <title file>')
+Check 'workflow: finish-plan and ship-plan write a follow-up issue''s new title from a file with no line break after it' (-not $m) ($m -join '; ')
 # Work is planned at three levels, so a split of a story never makes it an epic under its epic (ADR-0042).
 $m = @(Get-MissingText (Get-CommandCopies 'decompose-issue') ('a split never puts an epic under an epic', 'The issue to split keeps its type and its parent, and becomes the split''s first story', 'and name it in the `blocks` column of each other row whose work it also waits for', 'unless the issue has a parent epic, whose split leaves every type as it is'))
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'For an issue with a parent epic, keep that epic''s other stories')
