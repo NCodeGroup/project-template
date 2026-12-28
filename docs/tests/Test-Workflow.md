@@ -128,7 +128,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives an outside plan's landing a `## Pull request to the target` section of its own, never a line of its Review checklist
   - **For:** Always
-- The plan format gives the whole call that dot-sources the prelude before a Done-when's file, asks a Done-when with several checks to name each that failed, names only files with a matching test for a `node:test` name pattern, and uses a detached worktree of a sibling that CI pins to a commit
+- The plan format and review-plan-diff's dry run give the whole call that dot-sources the prelude before a Done-when's file, and the plan format asks a Done-when with several checks to name each that failed, names only files with a matching test for a `node:test` name pattern, and uses a detached worktree of a sibling that CI pins to a commit
   - **For:** Always
 - The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
   - **For:** Always
