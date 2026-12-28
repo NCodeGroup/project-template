@@ -1954,6 +1954,7 @@ Check 'workflow: decompose-issue decides first, asks before it files, and files 
 $issuePartCases = [ordered]@{
     'plan-issue' = [ordered]@{
         'new-worktree' = 'when you set up the worktree'
+        'worktree-base' = 'before you read any code, and again right before you write `PLAN.md`'
         'issue-steps-1' = 'every run'
         'issue-steps-2' = 'every run'
         'choosing-the-kind' = 'every run'
@@ -1983,6 +1984,7 @@ $issuePartCases = [ordered]@{
     }
     'plan-bugfix' = [ordered]@{
         'new-worktree' = 'when you set up the worktree'
+        'worktree-base' = 'before you read any code, and again right before you write `PLAN.md`'
         'kind-bugfix' = 'every run'
         'plan-format-1' = 'before you write `PLAN.md`'
         'plan-format-2' = 'before you write `PLAN.md`'
@@ -2003,6 +2005,7 @@ $issuePartCases = [ordered]@{
         'template-update-gaps' = 'every run'
         'dependent-issues' = 'when the plan takes a release for a blocker its issue waits on, and when you file a template gap'
         'new-worktree' = 'when you set up the worktree'
+        'worktree-base' = 'before you read any code, and again right before you write `PLAN.md`'
         'plan-format-1' = 'before you write `PLAN.md`'
         'plan-format-2' = 'before you write `PLAN.md`'
         'plan-format-3' = 'before you write `PLAN.md`'

@@ -50,7 +50,6 @@ The text of this section is in `.claude/command-parts/handoff-plan/plan-format-2
 The text of this section is in `.claude/command-parts/handoff-plan/plan-format-3.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/handoff-plan/plan-format-4.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/handoff-plan/plan-format-5.md`: read that part before you write `PLAN.md`.
-
 The text of this section is in `.claude/command-parts/handoff-plan/plan-format-6.md`: read that part before you write `PLAN.md`.
 
 The text of this section is in `.claude/command-parts/handoff-plan/plan-format-7.md`: read that part before you write `PLAN.md`.

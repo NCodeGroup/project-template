@@ -106,7 +106,6 @@ The text of this section is in `.claude/command-parts/plan-fable/plan-format-2.m
 The text of this section is in `.claude/command-parts/plan-fable/plan-format-3.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-fable/plan-format-4.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-fable/plan-format-5.md`: read that part before you write `PLAN.md`.
-
 The text of this section is in `.claude/command-parts/plan-fable/plan-format-6.md`: read that part before you write `PLAN.md`.
 
 The text of this section is in `.claude/command-parts/plan-fable/plan-format-7.md`: read that part before you write `PLAN.md`.
