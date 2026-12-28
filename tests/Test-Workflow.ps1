@@ -3831,6 +3831,8 @@ $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.c
 Check 'workflow: replan-fable''s planner skips the syncs, which only plan-fable''s worktree section has' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('to quote only the lines a design rests on, to cite the rest by file and line, and to keep what it writes under 8,000 characters', 'name for each a part file of its own in a temporary folder outside the repository', 'join the parts into `PLAN-CONTEXT.md` yourself, in the order you numbered them'))
 Check 'workflow: the Fable legwork bounds what each subagent writes and gives several at once a part file each, which the session joins in a fixed order' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles ('older than the newest `closed_at` of the issue''s closed blockers', 'it is evidence to check, never a source to copy', 'compile or run each sample, before the plan quotes one'))
+Check 'workflow: plan-issue checks a research comment older than the newest closed blocker before a plan quotes it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
