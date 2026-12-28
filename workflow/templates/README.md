@@ -157,6 +157,7 @@ In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer a
 | [_stale-sweep.md](_stale-sweep.md) | The search for decision records, documents and license statements a change makes stale; included in the feature and docs kinds and in `review-plan-diff` |
 | [_snapshot-check.md](_snapshot-check.md) | The check a planning command makes at its first read of an issue: it stops when the issue holds a plan snapshot that no merged or closed pull request accounts for; included in `_plan-format`, and `plan-issue` step 2 names it |
 | [_review-not-done.md](_review-not-done.md) | The read of NCode Review's summary that tells a review whose reviewer failed from one that found nothing, and the one more `/review` it gets (ADR-0957); included in `_review-rounds` and `_run-feedback-body` |
+| [_follow-up-update.md](_follow-up-update.md) | How an issue filed for a follow-up before the plan merged is brought up to date once it has: where it landed, and its `Blocked by` callout and title once each blocker is closed; included in `ship-plan` item 9 and `finish-plan` item 3 |
 | [_words-unchanged.md](_words-unchanged.md) | The Done-when a plan that changes how pages present their text, not what they say, gives each step: its pages compared with the plan's base commit after removing labels, emphasis, list markers, whitespace and case, with component tags compared as sorted lists; included in `plan-docs` and `plan-refactor` |
 
 ## Template Syntax

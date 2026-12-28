@@ -2931,6 +2931,9 @@ Check 'workflow: run-issues-all-in''s summary promises no landing when its sessi
 # The run that opened the pull request can leave steps for findings a later pass fixed.
 $m = @(Get-MissingText ('template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('delete one whose work is there, such as the fix of a finding a pass of this run fixed in a plan of its own'))
 Check 'workflow: run-feedback judges each open step of a merged pull request''s plan against the merge before it writes one as a follow-up' (-not $m) ($m -join '; ')
+# A follow-up filed before the merge says that the pull request is open, and can wait on the issue the merge closes.
+$m = @(Get-MissingText ('template\.claude\commands\finish-plan.md', 'template\.github\skills\finish-plan\SKILL.md', 'template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('write `; it landed in <link>.` in its place', 'dependencies/blocked_by?per_page=100&page=<n>"` lists, a page at a time until one holds fewer than 100', 'never on the command line, only when one of them changed'))
+Check 'workflow: finish-plan brings each follow-up issue filed before the merge up to date before it deletes PLAN.md, by the text ship-plan uses' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
@@ -3584,7 +3587,7 @@ $m += @(Get-MissingText $shipFiles ('First wait, as above, until the tag workflo
 Check 'workflow: ship-plan waits for a workflow of the project''s own that runs off the tag workflow, found by its trigger, and reports no release it didn''t see succeed' (-not $m) ($m -join '; ')
 # A follow-up filed while the pull request was open still says so after the merge.
 $m = @(Get-MissingText $shipFiles ('first bring each issue an earlier run filed before the merge up to date', 'take the callout off and the `(blocked on …)` that ends its title', 'or a line there ends with ` — filed as #<number>`, whose issue item 9 may have to bring up to date'))
-$m += @(Get-MissingText $shipFiles ('and a changed title with `gh issue edit <number> <repo args> --title', 'at its top or right after its Repositories callout, a `Blocked by` callout'))
+$m += @(Get-MissingText $shipFiles ('and a changed title with `-F title=@<title file>`', 'at its top or right after its Repositories callout, a `Blocked by` callout'))
 Check 'workflow: ship-plan brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed' (-not $m) ($m -join '; ')
 # Under merge: auto, a finding the bot keeps after the run declined it gets one more judgment, then one notice.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Then judge it once more, with the bot''s reason when it gave one: when it holds now, fix it like any other', 'since a `/review` of a head NCode Review already reviewed is a full review, which comments on no thread', 'ask for no further review because of it, post the notice item 7 describes and leave the pull request for me', 'Never change correct code only to win the approval, and never work around the approver', 'A finding the run declined twice, as item 3 says, is a kind of its own for each finding', 'no review this run could ask for brings the approval: post no recommendation, ask for no `/review`'))
@@ -3751,7 +3754,7 @@ Check 'workflow: Problems and Lessons sends a lesson about a file the template o
 $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue') + (Get-CommandCopies 'triage-issues') + (Get-CommandCopies 'ship-plan')) '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; (gh api "repos/{owner}/{repo}/issues/<number>" | ConvertFrom-Json).body`')
 $m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; $b = (gh api')
 Check 'workflow: a command reads an issue''s body as UTF-8 on Windows before it saves it again' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command', '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; gh issue view <number> <repo args> --json state,title,body`', 'read and saved as Issue Links below says'))
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('on Windows after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command', '`[Console]::OutputEncoding = [Text.Encoding]::UTF8; gh api repos/<owner>/<repo>/issues/<number>`', 'read and saved as Issue Links below says'))
 $m += @(Get-MissingText (Get-CommandCopies 'plan-issue') 'from the body read after `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the same command')
 $m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'read as `ship-plan` item 6 reads a description')
 Check 'workflow: `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows' (-not $m) ($m -join '; ')
