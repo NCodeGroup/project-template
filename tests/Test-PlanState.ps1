@@ -797,6 +797,50 @@ try {
     $r = Test-State (Get-State $late.Repo) @{ landed = 'no'; pr = '-'; merge = '-'; next = 'ship-plan' }
     Check 'own request: once the plan merges the default branch in, what is left lands as new work' $r.Ok $r.Detail
 
+    # The release of the plan's own pull request, merged before the plan's last commit, is no other plan's: the plan
+    # isn't told to renumber past it, while the version is still releasing and once origin has its tag, and the script
+    # names the request and the next free version for the commits left.
+    $left = New-MergedClone (Join-Path $Work 'left-commit/github.com')
+    Push-Location $left.Repo
+    try {
+        $leftMerge = (Invoke-Git commit-tree 'HEAD^{tree}' -p "$($left.Squash)^" -p HEAD -m 'Merge pull request #6' | Out-String).Trim()
+        Invoke-Git push -q -f origin "${leftMerge}:refs/heads/main"
+    }
+    finally { Pop-Location }
+    [IO.File]::AppendAllText((Join-Path $left.Repo '.git/info/exclude'), "AGENTS.md`n")
+    Write-Text (Join-Path $left.Repo 'AGENTS.md') "# Demo`n`n## Landing`n`n- release: tag`n"
+    Add-Commit $left.Repo 'left.txt' 'Plan step 2: Left'
+    $leftPlan = Join-Path $left.Repo 'PLAN.md'
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo))
+    $leftBody = "Adds a.`r`n`r`nRelease: v0.2.0`r`nCloses #7`r`n"
+    $leftItem = @{ number = 6; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $leftMerge; head = @{ sha = $left.Head; ref = 'worktree-merged' }; base = @{ ref = 'main' }; body = $leftBody }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    Write-Text (Join-Path $bin 'merged.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; pr = '6 MERGED'; releasing = 'v0.2.0'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
+    Check 'earlier request: the version the plan''s own merged pull request is releasing is none to renumber past, and the commits left get the next free version' $r.Ok $r.Detail
+    Invoke-Git -C $left.Repo push -q origin "${leftMerge}:refs/tags/v0.2.0"
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; releasing = '-'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
+    Check 'earlier request: the tag of the plan''s own merged pull request is none to renumber past' $r.Ok $r.Detail
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', 'Release: v0.2.1')
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; release = 'v0.2.1'; tag = 'absent'; renumber = '-'; 'earlier-request' = '-'; next = 'ship-plan' }
+    Check 'earlier request: a plan moved to the next free version keeps it, whatever tag its merged pull request has' $r.Ok $r.Detail
+    # HEAD holds the merge, so pr names no request, and the plan's issue or its own line of commits still tells it.
+    Invoke-Git -C $left.Repo fetch -q origin
+    Invoke-Git -C $left.Repo merge -q --no-ff -m 'Merge origin/main in' origin/main
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo))
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; pr = '-'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
+    Check 'earlier request: the plan''s own merged pull request is still told once the branch holds its merge' $r.Ok $r.Detail
+    Invoke-Git -C $left.Repo switch -q -C worktree-merged origin/main
+    Add-Commit $left.Repo 'again.txt' 'Plan step 2: Left'
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo))
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; renumber = '-'; 'earlier-request' = '6 v0.2.1' }
+    Check 'earlier request: on a branch started again from the default branch, a request that closes the plan''s issue is the plan''s own' $r.Ok $r.Detail
+    $leftItem.body = $leftBody.Replace('Closes #7', 'Closes #70')
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; renumber = 'v0.3.0'; 'earlier-request' = '-' }
+    Check 'earlier request: another plan''s merged pull request from a branch of the same name still moves the plan past its version' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
+
     # Another plan's request that merged after this branch left the default branch, from a branch of the same name.
     $apart = New-MergedClone (Join-Path $Work 'apart/github.com')
     Push-Location $apart.Repo
