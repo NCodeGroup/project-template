@@ -788,7 +788,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 - A plan marks a follow-up only a session on the maintainer's computer can do ` — local session`, and none that only confirms an emulator's answer; `ship-plan` files it with the `needs-local-session` label and never under an epic (ADR-0959)
   - **For:** Always
-- `ship-plan` lands the commits left after the plan's pull request merged through a second pull request from the same branch, whose `Release:` line it judges for those commits alone, and pushes them to the merged request's branch when `origin` still has it (ADR-0958)
+- `ship-plan` lands the commits left after the plan's pull request merged through a second pull request from the same branch, whose `Release:` line it judges for those commits alone, and pushes them to the merged request's branch when `origin` still has it (ADR-0958), and stops when the state script prints `earlier-request: unknown`
   - **For:** Always
 - `ship-plan` pushes the reviewed branch and opens a draft pull request from a plan's second merge round on, then appends the Merge Step, which the next run pushes there
   - **For:** Always
