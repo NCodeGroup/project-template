@@ -2861,6 +2861,9 @@ Check 'workflow: Stop the Line leaves out a failed run that a later run of the s
 $m = @(Get-MissingText $stopFiles ('`superseded=<url><TAB><path><TAB><later url>` for each push run that GitHub cancelled before any of its jobs started', 'nothing below re-runs it, reverts a merge for it or names it in a notice (ADR-0955)', 'It posts none either on a pull request that is landing already by a change this run didn''t make'))
 Check 'workflow: Stop the Line leaves out a push run cancelled before it started that a later run replaced, and posts no held-recommendation notice on a pull request that is landing already' (-not $m) ($m -join '; ')
 
+# A planner that has to guess one of these writes a step the step script refuses or the executor escalates.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('so a block that needs a blank line before it starts with one', 'or the lines that open an edit, such as', 'opens each edit on a line of its own, indented as the bullet''s text is', 'list every caller, test and project file that stops compiling or breaks with it by its path'))
+Check 'workflow: the plan format says how an appended block starts, that the lines that open an edit don''t count toward a step''s length, that a Change with prose opens each edit on a line of its own, and that a Files line names each caller and test by path' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
