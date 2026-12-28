@@ -3810,6 +3810,10 @@ $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'Whenever an item append
 Check 'workflow: one text says how a command that adds steps keeps a plan within its length, in review-plan-diff, replan-step and ship-plan' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('From the second round on, don''t stop there first', 'the plan already holds a done step whose title starts with `Merge origin/<default> in`', 'always as a draft and with its conflict, so in this run no `conflicts` value stops the push', 'or item 3 opens it with a conflict, or `PLAN.md`''s `## Decisions` has a line'))
 Check 'workflow: ship-plan opens a draft pull request before a plan''s second merge round, so a busy default branch never keeps reviewed work in one clone' (-not $m) ($m -join '; ')
+$shellFileText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_shell-command-file.md')).Body.Trim()
+$m = @(foreach ($command in 'review-plan-diff', 'replan-step', 'ship-plan') { foreach ($p in Get-CommandCopies $command) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($shellFileText)) { "${p}: doesn't hold _shell-command-file.md" } } })
+$m += @(Get-ChildItem -LiteralPath (Join-Path $workflow 'templates') -Filter '*.md' | Where-Object { $t = [IO.File]::ReadAllText($_.FullName); $t.Contains('try { . <prelude> } catch') -and -not $t.Contains('_shell-command-file') -and -not $t.Contains('pwsh -NoProfile -NonInteractive -File <file>') } | ForEach-Object { "$($_.Name): gives the prelude recipe and no file to run it from" })
+Check 'workflow: each command that runs a prelude before a gate or a check says to run it from a file where the shell isn''t PowerShell' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
