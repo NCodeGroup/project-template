@@ -2918,6 +2918,9 @@ Check 'workflow: ship-plan''s Merge Step lists a file that merges clean but brea
 # A description that says a merge step has no commit is false, and a follow-up tracked by an issue the merge closes is lost.
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('widened to name the whole change when steps added after the plan was written', 'but never a step that merged `<default>` in, whose commit is that merge', 'never covers a follow-up, although the search lists it while the pull request is open'))
 Check 'workflow: ship-plan widens a title the plan has outgrown, names only a step without a commit as one that changed no file, and never counts an issue the merge closes as covering a follow-up' (-not $m) ($m -join '; ')
+# A pull request that merges in between is released under the version its old description names.
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('but only once this bullet has saved the description it changes below', 'turn auto-merge off before both, with `gh pr merge <number> --disable-auto`'))
+Check 'workflow: ship-plan saves an open pull request''s description before it pushes, and turns auto-merge off before a push that moves the release' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
