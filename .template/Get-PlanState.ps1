@@ -29,22 +29,22 @@
     A merged one whose merge commit HEAD holds isn't: it merged before this work left the default branch, or before a
     direct push landed it, such as an earlier plan's from a branch of the same name. Nor is a merged one whose head,
     when this clone has it, neither holds HEAD nor is in HEAD's history. merge is the commit that request merged as,
-    when it merged. When origin has a version tag on that commit other than the plan's Release: version, as when the
-    release raised the version past one another plan took first (the template's ADR-0081), release is the highest such
-    tag, and tag is present. issue is the plan's Issue: line, which names one issue or up to three separated by spaces;
-    issue-states gives each one's state as <reference>=<state>, and issue-state is OPEN while any of them is open,
-    CLOSED when all are closed, and unknown otherwise. An issue on the Issue: line that a line of the plan's ## Out of
-    scope section names, bare, with its repository or by its address, is one the plan leaves out or plans only in part,
-    so its work isn't done: issue-states gives it as <reference>=LEFT-OUT, its state isn't read, and it counts for
-    neither issue-state, which is - when the plan leaves out every issue, nor next. refs is the plan's Refs: line, the
-    issues it relates to without resolving them; the script reads no state for them. feedback is the number on the
-    plan's Pull request: line above its first ## heading, written #<number>, in ASCII digits: the pull request whose
-    feedback an /address-feedback run's plan answers, or -. For such a plan, pr names that pull request and its state,
-    read by its number (gh api "repos/{owner}/{repo}/pulls/<number>") in place of the branch's own, and conflicts is -.
-    Its next names the stage to run, then address-feedback <number> once its steps are done and reviewed, which pushes
-    the fixes to that pull request's branch and replies, never ship-plan, wait or finish-plan; once that pull request is
-    merged or closed, next is none pull request #<number> is merged (or closed): address-feedback <number> discards this
-    run.
+    when it merged. When origin has a version tag on that commit other than the plan's Release: version and landed is
+    yes, as when the release raised the version past one another plan took first (the template's ADR-0081), release is
+    the highest such tag, and tag is present. issue is the plan's Issue: line, which names one issue or up to three
+    separated by spaces; issue-states gives each one's state as <reference>=<state>, and issue-state is OPEN while any
+    of them is open, CLOSED when all are closed, and unknown otherwise. An issue on the Issue: line that a line of the
+    plan's ## Out of scope section names, bare, with its repository or by its address, is one the plan leaves out or
+    plans only in part, so its work isn't done: issue-states gives it as <reference>=LEFT-OUT, its state isn't read, and
+    it counts for neither issue-state, which is - when the plan leaves out every issue, nor next. refs is the plan's
+    Refs: line, the issues it relates to without resolving them; the script reads no state for them. feedback is the
+    number on the plan's Pull request: line above its first ## heading, written #<number>, in ASCII digits: the pull
+    request whose feedback an /address-feedback run's plan answers, or -. For such a plan, pr names that pull request
+    and its state, read by its number (gh api "repos/{owner}/{repo}/pulls/<number>") in place of the branch's own, and
+    conflicts is -. Its next names the stage to run, then address-feedback <number> once its steps are done and
+    reviewed, which pushes the fixes to that pull request's branch and replies, never ship-plan, wait or finish-plan;
+    once that pull request is merged or closed, next is none pull request #<number> is merged (or closed):
+    address-feedback <number> discards this run.
     target is the owner/repo on the plan's Target: line above its first ## heading, which makes it an outside plan:
     its steps commit in the target's clone, the folder named after that repository beside the main checkout (the
     template's ADR-0920). It is invalid when it isn't a plain owner/repo, as planning reads one, and - without the line.
@@ -109,16 +109,17 @@
     the newest version tag on origin (the clone's tags when origin's can't be read) or newest release heading of the
     changelog, ## [<version>] - <date> or ## <version>, on origin's default branch, raised as the plan's version was
     raised (patch, else minor, else major). It is - when that version is older, release is none, or the plan has landed,
-    and when earlier-request names a request, since that release is the plan's own.
+    and when earlier-request names a request, since that release is the plan's own, or is unknown, since it may be.
     It is invalid when the plan's Release: line names no version shaped like v1.2.3 or 1.2.3, such as v0.3.0-alpha,
     since a release's version carries no prerelease label (the template's ADR-0075).
     earlier-request is <number> <version> while HEAD holds work the plan's own pull request merged without: the number
     of that merged request and the next free version, one patch above the newest of the version tags, the releasing
     version and the plan's own Release: version. The request is a merged one from pr-branch into the default branch
     whose Release: line names the plan's Release: version, and whose head is on HEAD's own line of commits or whose body
-    closes an issue of the plan's Issue: line. It is - otherwise, and is - again once /ship-plan has moved or removed
-    the plan's Release: line. When only HEAD's own line of commits can tell and git rev-list can't read it, the script
-    stops with an error, since - would take the plan's own release for another plan's.
+    closes an issue of the plan's Issue: line. It is unknown when pr is, since the requests couldn't be read, and
+    /ship-plan then stops. It is - otherwise, and is - again once /ship-plan has moved or removed the plan's Release:
+    line. When only HEAD's own line of commits can tell and git rev-list can't read it, the script stops with an error,
+    since - would take the plan's own release for another plan's.
     releasing is the version origin's default branch is releasing while origin has no tag for it yet, such as while
     its release workflow still runs: the newest of the versions its default branch names for a release, which are
     its changelog's newest release heading and, on GitHub when release is tag or tag+release, each version a
@@ -381,8 +382,8 @@ function Get-EarlierRequest([object[]]$Requests, [string]$Release, [string[]]$Re
         if ($null -eq $named -or $named -ne $version) { continue }
         $closes = @($Refs | Where-Object { $request.Body -cmatch "(?m)^Closes $([regex]::Escape($_))[ \t]*\r?$" })
         if ($closes.Count) { return $request }
-        $line = @(& git rev-list --first-parent HEAD 2>$null)
-        if ($LASTEXITCODE) { throw "Can't read HEAD's own commits: git rev-list --first-parent HEAD exited $LASTEXITCODE, so whether pull request #$($request.Number) is this plan's can't be told." }
+        $line = @(& git rev-list --first-parent HEAD 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE) { throw "Can't read HEAD's own commits: git rev-list --first-parent HEAD exited $LASTEXITCODE ($(@($line -notmatch '^[0-9a-f]+\z') -join ' ')), so whether pull request #$($request.Number) is this plan's can't be told." }
         if ($request.Head -cin $line) { return $request }
     }
 }
@@ -1317,6 +1318,8 @@ try {
             $prefix = if ($release.StartsWith('v')) { 'v' } else { '' }
             $earlierRequest = "$($earlier.Number) $prefix$($newest.Major).$($newest.Minor).$($newest.Build + 1)"
         }
+        # The requests couldn't be read, so the release of this version may be the plan's own: renumber stays -.
+        elseif ($feedback -eq '-' -and $pr -ceq 'unknown') { $earlierRequest = 'unknown' }
         elseif ($found.Count -gt 0) {
             $newest = $found | Sort-Object | Select-Object -Last 1
             if ($newest -ge $planVersion) {

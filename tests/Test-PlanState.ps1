@@ -821,6 +821,18 @@ try {
     Invoke-Git -C $left.Repo push -q origin "${leftMerge}:refs/tags/v0.2.0"
     $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; releasing = '-'; renumber = '-'; 'earlier-request' = '6 v0.2.1'; next = 'ship-plan' }
     Check 'earlier request: the tag of the plan''s own merged pull request is none to renumber past' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $bin 'pr.json')
+    $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; pr = 'unknown'; renumber = '-'; 'earlier-request' = 'unknown' }
+    Check 'earlier request: a pull request list gh api fails to read makes it unknown, and moves the plan past no version' $r.Ok $r.Detail
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', 'Release: 0.2.0')
+    $r = Test-State (Get-State $left.Repo) @{ release = '0.2.0'; renumber = '-'; 'earlier-request' = '6 0.2.1' }
+    Check 'earlier request: the next free version has no v where the plan''s Release: version has none' $r.Ok $r.Detail
+    Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', "Release: v0.2.0`nPull request: #6")
+    Set-HostApi @{ 'repos/{owner}/{repo}/pulls/6' = $leftItem }
+    $r = Test-State (Get-State $left.Repo) @{ feedback = '6'; pr = '6 MERGED'; landed = 'no'; 'earlier-request' = '-' }
+    Check 'earlier request: the pull request whose feedback a plan answers is no earlier one of the plan''s own' $r.Ok $r.Detail
+    Set-HostApi @{}
     Write-Text $leftPlan (New-PlanText 'x' (Get-Head $left.Repo)).Replace('Release: v0.2.0', 'Release: v0.2.1')
     $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; release = 'v0.2.1'; tag = 'absent'; renumber = '-'; 'earlier-request' = '-'; next = 'ship-plan' }
     Check 'earlier request: a plan moved to the next free version keeps it, whatever tag its merged pull request has' $r.Ok $r.Detail
@@ -844,7 +856,7 @@ try {
     $leftRoot = "$(Invoke-Git -C $left.Repo rev-list --first-parent --max-parents=0 HEAD)".Trim()
     Remove-Item -LiteralPath (Join-Path $left.Repo ".git/objects/$($leftRoot.Substring(0, 2))/$($leftRoot.Substring(2))") -Force -ErrorAction Stop
     $unread = @(Invoke-PlanState $left.Repo -NoFetch 6>&1 | ForEach-Object { "$_" })
-    Check 'earlier request: a line of commits git rev-list can''t read stops the script, never reads as another plan''s request' ($unread.Count -eq 1 -and $unread[0].Contains("Can't read HEAD's own commits: git rev-list --first-parent HEAD exited")) ($unread -join ' | ')
+    Check 'earlier request: a line of commits git rev-list can''t read stops the script, never reads as another plan''s request' ($unread.Count -eq 1 -and $unread[0].Contains("Can't read HEAD's own commits: git rev-list --first-parent HEAD exited") -and $unread[0].Contains($leftRoot)) ($unread -join ' | ')
     $leftItem.body = $leftBody
     Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
     $r = Test-State (Get-State $left.Repo -NoFetch) @{ renumber = '-'; 'earlier-request' = '6 v0.2.1' }
