@@ -2879,6 +2879,9 @@ Check 'workflow: a planning session answers a hook that asks it to push a branch
 # The shape of a failure in TAP is easy to get wrong.
 $m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-bugfix.md', 'template\.github\skills\plan-bugfix\SKILL.md') ('-and ($o -ccontains ''# pass 0'') -and ($o -ccontains ''# fail 1'')) { exit 0 } else { exit 1 }', 'or on the line after `error: |-` when the assertion prints a diff'))
 Check 'workflow: the bugfix kind gives a node:test command that passes only while the regression test fails for its cause' (-not $m) ($m -join '; ')
+# `ExitWorktree` counts the commits a fast-forward brought in as work, and `git branch -d` refuses while the main checkout is behind.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-fable.md') ('`git merge-base --is-ancestor <its branch> origin/<default>` exits 0, so each commit it holds', 'run `git worktree remove <folder>`, without `--force`, and `git branch -D <its branch>` from the main checkout'))
+Check 'workflow: a planning command that stops because its plan doesn''t fit removes its worktree once a check shows that every commit in it is on the default branch' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
