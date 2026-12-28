@@ -87,7 +87,7 @@ The script runs for a new repository, an adopted one and one that is protected a
   - An earlier run's "Protect main" ruleset gets this on the next run, like conversation resolution.
   - A ruleset of the owner's keeps its shape.
 
-It also turns on delete-branch-on-merge.
+It also turns on delete-branch-on-merge, and turns off "Always suggest updating pull request branches", so a pull request that is behind shows no Update branch button ([ADR-0958](../template/docs/decisions/project-template/0958-the-baseline-turns-off-suggested-pull-request-branch-updates.md)).
 
 ### Approvals
 

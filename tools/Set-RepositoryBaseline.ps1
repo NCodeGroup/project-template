@@ -38,6 +38,8 @@
         notice nor the no-language warning (the template's ADR-0044). A refusal names the fix: an organization's
         security configuration that sets code scanning is set to "Enabled with advanced setup allowed";
       - turns on "delete branch on merge";
+      - turns off "Always suggest updating pull request branches", in every repository, so a pull request that is
+        behind the default branch shows no Update branch button;
       - adds a "Protect release tags" ruleset on the tags matching v* (refs/tags/v*): no deletion and no update, so a
         tag is never moved, with no bypass. A release tag names one published package set, so it never changes;
       - turns on the security settings a public project should have, each where it is off: the workflow token
@@ -751,9 +753,18 @@ function Set-Baseline([string]$Name) {
 }
 
 # Every setting that comes after the rulesets, for a repository with rulesets or without.
+# "Always suggest updating pull request branches" is off everywhere: it shows Update branch on every pull request that
+# is behind, though neither the merge queue nor the ruleset needs the branch current, and each press costs a CI run and,
+# with approval of the last push required, a new approval.
+function Set-UpdateBranchSuggestion([string]$Name, $Info) {
+    $state = if ($null -eq $Info.allow_update_branch) { "couldn't read it: the repository's answer doesn't include it" } else { -not [bool]$Info.allow_update_branch }
+    Set-SecuritySetting $Name 'no suggested pull request branch updates' $state PATCH "repos/$Owner/$Name" @{ allow_update_branch = $false }
+}
+
 function Set-RepositorySettings([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $contribution = Read-ContributionPolicy $Name $Info
     Set-SecuritySettings $Name $Info $contribution.Policy
+    Set-UpdateBranchSuggestion $Name $Info
     Set-AutoMerge $Name $Info $Merge -NoRulesets $NoRulesets
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }

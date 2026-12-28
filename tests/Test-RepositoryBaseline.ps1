@@ -626,7 +626,7 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # (pulls, '' to leave it out of the answer) and gives the limit on open pull requests (cap), as a new repository has
 # them unless it says otherwise: everyone, and no limit.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @(), [hashtable]$Creation = @{}) {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, [bool]$UpdateBranch = $false, $GateIssues = @(), [hashtable]$Creation = @{}) {
     $creationNow = @{ issues = 'ALL'; pulls = 'all'; cap = @{ enabled = $false; max_open_pull_requests = 1; include_drafts = $false } }
     foreach ($key in $Creation.Keys) { $creationNow[$key] = $Creation[$key] }
     $full = @{}
@@ -641,6 +641,7 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
     if ($null -ne $AutoMerge) { $info.allow_auto_merge = $AutoMerge }
     if ($null -ne $WebSignOff) { $info.web_commit_signoff_required = $WebSignOff }
     $info.delete_branch_on_merge = $DeleteBranch
+    $info.allow_update_branch = $UpdateBranch
     if ($creationNow.pulls) { $info.pull_request_creation_policy = $creationNow.pulls }
     if ($OwnerType) { $info.owner = @{ type = $OwnerType } }
     if ($null -ne $HasIssues) { $info.has_issues = [bool]$HasIssues }
@@ -1111,6 +1112,7 @@ $repos = @{
     pfFreeAgentsNoText = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = $null }
     pfTransient = New-Repo -Visibility 'private' -RulesetRefusal 'transient'
     pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
+    suggestsUpdate = New-Repo -UpdateBranch $true
     pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
     pfFreeAutoOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -AutoMerge $true
     pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
@@ -2904,6 +2906,10 @@ try {
     Check 'private free: the script leaves $LASTEXITCODE at 0 for a caller that runs it in process' ($LASTEXITCODE -eq 0) "$LASTEXITCODE $inProcess"
     $r = Invoke-Baseline @('-Repo', 'pfFreeDeleteOn')
     Check 'private free: delete branch on merge already on is left alone' ($r.Output.Contains('pfFreeDeleteOn: delete branch on merge: already set') -and -not @($r.Bodies | Where-Object { $_.body.delete_branch_on_merge }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'suggestsUpdate')
+    Check 'update branch: a repository that suggests updating pull request branches gets it turned off' ($r.Output.Contains('suggestsUpdate: no suggested pull request branch updates: set') -and @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/suggestsUpdate' -and $_.body.allow_update_branch -eq $false }).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'pfFreeDeleteOn')
+    Check 'update branch: one that already suggests none is left alone' ($r.Output.Contains('pfFreeDeleteOn: no suggested pull request branch updates: already set') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties.Name -contains 'allow_update_branch' -or $_.body.ContainsKey('allow_update_branch') }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfForbidden')
     Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.ExitCode -eq 1 -and $r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
   }
