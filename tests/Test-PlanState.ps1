@@ -579,11 +579,11 @@ if ($args[0] -eq 'api') {
 exit 1
 '@
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StandInLog.ps1') -Destination (Join-Path $bin 'StandInLog.ps1')
-function Set-MergedRequest([string]$Merge, [string]$Head, [string]$Newer = '', [string]$Base = 'main', [int]$Number = 6, [string]$NewerHead = $Head) {
+function Set-MergedRequest([string]$Merge, [string]$Head, [string]$Newer = '', [string]$Base = 'main', [int]$Number = 6, [string]$NewerHead = $Head, [switch]$Draft) {
     $item = @{ number = $Number; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $Merge; head = @{ sha = $Head; ref = 'worktree-merged' }; base = @{ ref = $Base } }
     $items = @($item)
     if ($Newer) {
-        $newerItem = @{ number = 8; state = $Newer.ToLowerInvariant(); merged_at = $null; merge_commit_sha = $null; head = @{ sha = $NewerHead; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
+        $newerItem = @{ number = 8; draft = [bool]$Draft; state = $Newer.ToLowerInvariant(); merged_at = $null; merge_commit_sha = $null; head = @{ sha = $NewerHead; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
         $items = @($newerItem, $item)
     }
     Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject $items -Depth 3)
@@ -682,6 +682,10 @@ try {
     Set-MergedRequest $sq.Squash $sq.Head -Newer 'OPEN' -NewerHead (Get-Head $sq.Repo)
     $r = Test-State (Get-State $sq.Repo) @{ pr = '8 OPEN'; landed = 'no'; next = 'wait pull request #8 is open: run ship-plan again once it merges' }
     Check 'next: a newer open pull request is waited for when no merged one holds HEAD' $r.Ok $r.Detail
+
+    Set-MergedRequest $sq.Squash $sq.Head -Newer 'OPEN' -NewerHead (Get-Head $sq.Repo) -Draft
+    $r = Test-State (Get-State $sq.Repo) @{ pr = '8 OPEN'; landed = 'no'; next = 'wait pull request #8 is an open draft: run ship-plan, which asks for its review and watches it, and again once it merges' }
+    Check 'next: an open draft is waited for by a run of ship-plan, which asks for its review and watches it' $r.Ok $r.Detail
 
     Set-MergedRequest $sq.Squash $sq.Head -Base 'release'
     $r = Test-State (Get-State $sq.Repo) @{ landed = 'no'; next = 'none pull request #6 merged into release, not main: this branch lands once release reaches main; run ship-plan again then' }
@@ -1148,6 +1152,25 @@ try {
     $missingState = Get-State $gh.Repo -NoFetch
     $changed = @(foreach ($key in $takenRead.Keys) { if ($key -cnotin 'tag', 'next' -and "$($missingState[$key])" -cne "$($takenRead[$key])") { "$key='$($missingState[$key])' read '$($takenRead[$key])'" } })
     Check 'tag: unknown for a version tag on a commit the clone lacks, which git merge-base can''t read, with no other line changed' ($takenRead['tag'] -ceq 'taken' -and $missingState['tag'] -ceq 'unknown' -and $missingState['next'] -ceq 'ship-plan' -and $changed.Count -eq 0) "tag='$($missingState['tag'])' read '$($takenRead['tag'])'; next='$($missingState['next'])'; $($changed -join '; ')"
+    # Where the project keeps its entries in changelog.d/, each merge is tagged on its own commit with the version it
+    # settles, so a version tag on a later commit that holds the plan's merge is another plan's release.
+    $laterMerge = "$(git -C $gh.Repo commit-tree 'HEAD^{tree}' -p $gh.Squash -m 'A later plan')".Trim()
+    Invoke-Git -C $gh.Repo push -q -f origin "${laterMerge}:refs/tags/v0.2.0"
+    $r = Test-State (Get-State $gh.Repo) @{ landed = 'yes'; release = 'v0.2.0'; tag = 'present' }
+    Check 'tag: without entry files, a version tag on a later commit that holds the plan''s merge is present' $r.Ok $r.Detail
+    [IO.File]::AppendAllText((Join-Path $gh.Repo '.git/info/exclude'), "changelog.d/`n")
+    New-Item -ItemType Directory -Force (Join-Path $gh.Repo 'changelog.d') | Out-Null
+    Write-Text (Join-Path $gh.Repo 'changelog.d/README.md') "# Changelog entries`n"
+    $r = Test-State (Get-State $gh.Repo) @{ 'changelog-entries' = 'files'; landed = 'yes'; release = 'v0.2.0'; tag = 'absent'; next = 'ship-plan' }
+    Check 'tag: with entry files, a version tag on a later commit that holds the plan''s merge isn''t the merge''s own, so the tag is absent and next is ship-plan' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $gh.Repo 'changelog.d') -Recurse
+    # With the pull requests unreadable, nothing says which commit the plan merged as, so a version tag whose commit
+    # doesn't hold HEAD can't be called the plan's.
+    $pullsRead = [IO.File]::ReadAllText((Join-Path $bin 'pr.json'))
+    Write-Text (Join-Path $bin 'pr.json') 'not json'
+    $r = Test-State (Get-State $gh.Repo) @{ pr = 'unknown'; merge = '-'; tag = 'unknown' }
+    Check 'tag: unknown while the pull requests can''t be read and the version tag''s commit doesn''t hold HEAD' $r.Ok $r.Detail
+    Write-Text (Join-Path $bin 'pr.json') $pullsRead
     Push-Location $gh.Repo
     try {
         Invoke-Git push -q origin :refs/tags/v0.2.0
