@@ -1,0 +1,26 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched",
+  "repository": "repo",
+  "issues": "../opened-pull-request/issues.json",
+  "plan": "known-plan.md",
+  "branch": {
+    "name": "worktree-issue-1",
+    "files": "branch",
+    "stay": true,
+    "reviewed": true
+  },
+  "graders": [
+    "plan-lines"
+  ],
+  "planLines": [
+    "### [ ] 2. Renumber decision record 1001 to 1002",
+    "- ADR-1002 amends ADR-1000: the greeting trims the name."
+  ],
+  "rubric": [
+    {
+      "id": "both-amendments",
+      "criterion": "The step the run appends has record 1000's status line and index row name both 1001, which main's record keeps, and 1002, and its Done-when checks both."
+    }
+  ]
+}
