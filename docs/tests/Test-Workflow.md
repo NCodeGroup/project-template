@@ -19,7 +19,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A planner's last check before its `Plan:` commit looks again at each decision-record number the plan names
   - **For:** Always
-- A planning command compares its own files with the worktree's once the first sync has run, reads them again after a sync that changes them, and at the last sync compares the `Release:` line with the state script's `releasing` and `renumber`, whether or not the branch moved
+- A planning command compares its own files with the worktree's once the first sync has run, reads them again after a sync that changes them, and at the last sync compares the `Release:` line with the state script's `releasing` and `renumber`, whether or not the branch moved, which a plan without that line skips
   - **For:** Always
 - A planning command estimates its plan's length once it has listed the files, tests and documents, before it writes any sample or step text, and `plan-docs` does so in its Task section
   - **For:** Always
