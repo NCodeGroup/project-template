@@ -3835,6 +3835,9 @@ $m = @(Get-MissingText $issuePlanFiles ('older than the newest `closed_at` of th
 Check 'workflow: plan-issue checks a research comment older than the newest closed blocker before a plan quotes it' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('pwsh -NoProfile -NonInteractive -Command ". <prelude>; pwsh -NoProfile -NonInteractive -File <file>; exit $LASTEXITCODE"', 'With a name pattern, name only files that hold a matching test', 'A Done-when that makes several checks prints a short name for each that fails before it exits 1', 'git -C <sibling> worktree add --detach <folder> <commit>'))
 Check 'workflow: the plan format gives the dry run''s call with a prelude, has a Done-when name each check that failed, and says what a node:test name pattern counts and how a check reaches a sibling CI pins' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('end the line with ` — local session` instead: `/ship-plan` files it with the label `needs-local-session`', 'Confirming on a device what an emulator already answered is no follow-up with either mark, unless I ask for the device'))
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('gh label create "needs-local-session" --color FBCA04 --description "Work only a session on the maintainer''s own computer can do" <repo args>', 'For a line without a ` — person` or ` — local session` mark whose target is this repository'))
+Check 'workflow: a plan marks a follow-up only a session on the maintainer''s computer can do, and ship-plan files it with the needs-local-session label and never under an epic' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
