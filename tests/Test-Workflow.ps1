@@ -2873,6 +2873,12 @@ Check 'workflow: the read-back of a posted comment ignores blank lines around a 
 # The plan can be in progress in a session no local worktree or pull request shows yet.
 $m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-bugfix.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-fable.md') ('make this check once you have read the issue, before you research and before you set up a plan worktree', 'and a pull request that names it merged or closed after the comment was posted', 'a read that fails never shows that a snapshot is stale'))
 Check 'workflow: each planning command stops at its first read of an issue that holds a plan snapshot no merged or closed pull request accounts for' (-not $m) ($m -join '; ')
+# `ship-plan` can't drop an empty commit `origin` has.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.claude\commands\plan-fable.md') ('When a hook or a reminder then asks you to push the worktree''s branch, as a cloud session''s stop hook can, don''t'))
+Check 'workflow: a planning session answers a hook that asks it to push a branch of empty plan commits without pushing' (-not $m) ($m -join '; ')
+# The shape of a failure in TAP is easy to get wrong.
+$m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-bugfix.md', 'template\.github\skills\plan-bugfix\SKILL.md') ('-and ($o -ccontains ''# pass 0'') -and ($o -ccontains ''# fail 1'')) { exit 0 } else { exit 1 }', 'or on the line after `error: |-` when the assertion prints a diff'))
+Check 'workflow: the bugfix kind gives a node:test command that passes only while the regression test fails for its cause' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
