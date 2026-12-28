@@ -839,6 +839,16 @@ try {
     Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
     $r = Test-State (Get-State $left.Repo) @{ landed = 'no'; renumber = 'v0.3.0'; 'earlier-request' = '-' }
     Check 'earlier request: another plan''s merged pull request from a branch of the same name still moves the plan past its version' $r.Ok $r.Detail
+    # A commit gone from the clone, as in a damaged one, ends git rev-list with an error: the script stops, and only a
+    # request that closes the plan's issue is still told, since that needs no read of HEAD's commits.
+    $leftRoot = "$(Invoke-Git -C $left.Repo rev-list --first-parent --max-parents=0 HEAD)".Trim()
+    Remove-Item -LiteralPath (Join-Path $left.Repo ".git/objects/$($leftRoot.Substring(0, 2))/$($leftRoot.Substring(2))") -Force -ErrorAction Stop
+    $unread = @(Invoke-PlanState $left.Repo -NoFetch 6>&1 | ForEach-Object { "$_" })
+    Check 'earlier request: a line of commits git rev-list can''t read stops the script, never reads as another plan''s request' ($unread.Count -eq 1 -and $unread[0].Contains("Can't read HEAD's own commits: git rev-list --first-parent HEAD exited")) ($unread -join ' | ')
+    $leftItem.body = $leftBody
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($leftItem) -Depth 3)
+    $r = Test-State (Get-State $left.Repo -NoFetch) @{ renumber = '-'; 'earlier-request' = '6 v0.2.1' }
+    Check 'earlier request: a request that closes the plan''s issue is told without a read of HEAD''s commits' $r.Ok $r.Detail
     Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
 
     # Another plan's request that merged after this branch left the default branch, from a branch of the same name.
