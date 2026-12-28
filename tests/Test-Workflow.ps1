@@ -3827,6 +3827,8 @@ $m = @(foreach ($p in @($planFormatFiles) + @($reviewCopies) + @($replanCopies))
 Check 'workflow: one text says when work added after the changelog step needs no closing step, in the plan format, review-plan-diff and replan-step' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles ('Once the worktree exists and the first sync below has run, compare this command''s own files in it', 'that list names this command''s own file or one of its parts, read the changed ones again, whole', 'Whether or not that last check moves the branch, run the state script then and compare the `Release:` line', 'or `releasing` names the plan''s version or a later one'))
 Check 'workflow: a planning command compares its own files after the first sync and after each one that changes them, and checks the release at the last sync whether or not the branch moved' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') 'When you follow `replan-fable`, skip each sync this paragraph names')
+Check 'workflow: replan-fable''s planner skips the syncs, which only plan-fable''s worktree section has' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
