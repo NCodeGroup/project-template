@@ -1,0 +1,28 @@
+{
+  "1": {
+    "number": 1,
+    "title": "Trim the name Get-Greeting greets",
+    "body": "## What\n\n`Get-Greeting -Name ' Ada '` returns `Hello,  Ada !`.\n",
+    "state": "CLOSED",
+    "url": "https://github.com/fixture/app/issues/1",
+    "labels": [],
+    "assignees": [],
+    "author": {
+      "login": "fixture-owner"
+    },
+    "type": "Task"
+  },
+  "2": {
+    "number": 2,
+    "title": "Refuse a name of spaces (blocked on #1)",
+    "body": "> [!IMPORTANT]\n> **Blocked by:** #1\n\n## What\n\nHave `Get-Greeting` in `src/Greeting.ps1` stop with an error for a name that holds only spaces.\n\nFound while planning Trim the name Get-Greeting greets (#1); its pull request, https://github.com/fixture/app/pull/3, is open.\n\n## Depends on\n\n- #1\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/2",
+    "labels": [],
+    "assignees": [],
+    "author": {
+      "login": "fixture-owner"
+    },
+    "type": "Task"
+  }
+}

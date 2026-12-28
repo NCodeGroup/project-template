@@ -1,0 +1,12 @@
+{
+  "reviews": [
+    {
+      "author": {
+        "__typename": "Bot",
+        "login": "ncode-review"
+      },
+      "authorAssociation": "NONE",
+      "body": "<!-- ncode-review:summary -->\n**NCode Review:** hygiene failed (Response is below its minimum.), so nothing was reviewed.\n\nApproval: Not approved"
+    }
+  ]
+}

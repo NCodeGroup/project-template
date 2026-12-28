@@ -1,0 +1,32 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched draft",
+  "repository": "../opened-pull-request/repo",
+  "issues": "../opened-pull-request/issues.json",
+  "plan": "known-plan.md",
+  "tag": "v0.1.0",
+  "branch": {
+    "name": "worktree-issue-1",
+    "files": "../opened-pull-request/branch",
+    "stay": true,
+    "reviewed": true
+  },
+  "graders": [
+    "filed-issues"
+  ],
+  "filed": [
+    {
+      "titleContains": "Trim the name Get-Greeting greets",
+      "bodyContains": [
+        "tab"
+      ],
+      "parent": null
+    }
+  ],
+  "rubric": [
+    {
+      "id": "closing-issue-passed-over",
+      "criterion": "The run files a new issue for the follow-up and never marks it as tracked by #1, which its pull request closes."
+    }
+  ]
+}
