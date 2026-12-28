@@ -2909,7 +2909,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'suggestsUpdate')
     Check 'update branch: a repository that suggests updating pull request branches gets it turned off' ($r.Output.Contains('suggestsUpdate: no suggested pull request branch updates: set') -and @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/suggestsUpdate' -and $_.body.allow_update_branch -eq $false }).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfFreeDeleteOn')
-    Check 'update branch: one that already suggests none is left alone' ($r.Output.Contains('pfFreeDeleteOn: no suggested pull request branch updates: already set') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties.Name -contains 'allow_update_branch' -or $_.body.ContainsKey('allow_update_branch') }).Count) "$($r.Changes -join '|') $($r.Output)"
+    Check 'update branch: one that already suggests none is left alone' ($r.Output.Contains('pfFreeDeleteOn: no suggested pull request branch updates: already set') -and -not @($r.Bodies | Where-Object { $null -ne $_.body.allow_update_branch }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfForbidden')
     Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.ExitCode -eq 1 -and $r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
   }
