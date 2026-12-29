@@ -151,9 +151,12 @@
     failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Once the
     plan's pull request merged, it is taken when origin's tag names a commit that neither is the merge commit nor
     holds it or HEAD, as when another plan's merge landed the same version first, so this merge's release was never
-    tagged: next is then none, saying so; it is unknown when Git can't tell whether that commit holds them. Where
-    changelog-entries is files, each merge is tagged on its own commit, so when the merge commit has no version tag,
-    whatever commit origin's tag names, tag is absent and next is ship-plan, which publishes it. While the pull
+    tagged: next is then none, saying so; it is unknown when Git can't tell whether that commit holds them. A merge that
+    has no version tag of its own but that the commit of a version tag on origin holds is released by the lowest such
+    version (the template's ADR-0963): release names it, tag is present and published says whether its GitHub release is
+    there; it is unknown when no tag Git could read holds the merge and Git couldn't read them all, as in a shallow
+    clone. Where changelog-entries is files, each merge is tagged on its own commit, so when no version tag holds the
+    merge, whatever commit origin's tag names, tag is absent and next is ship-plan, which publishes it. While the pull
     requests can't be read, a tag whose commit doesn't hold HEAD is unknown. Without an
     origin remote, it reads the clone's tags: present or absent. It is - for a plan without a Release: line, which a
     plan that changes nothing a release ships doesn't have; next then sends it to finish-plan once it has landed,
@@ -500,6 +503,32 @@ function Get-MergeTag([string]$Merge, [string[]]$Lines) {
     })
     if ($found.Count -eq 0) { return $null }
     ($found | Sort-Object Version | Select-Object -Last 1).Tag
+}
+
+# The lowest version tag on origin whose commit holds the commit $Merge, from the lines Get-OriginTags returned: Tag, or
+# $null when none does, and Unread, whether Git couldn't tell for a tag, such as one whose commit the clone lacks. It
+# reads the clone's own tags in one call, and asks for each tag of origin alone only where the clone's differs.
+function Get-ContainingTag([string]$Merge, [string[]]$Lines) {
+    $holds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in @(& git for-each-ref "--contains=$Merge" '--format=%(objectname)%09%(refname)' refs/tags 2>$null)) { $null = $holds.Add($line) }
+    $all = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in @(& git for-each-ref '--format=%(objectname)%09%(refname)' refs/tags 2>$null)) { $null = $all.Add($line) }
+    $unread = (& git rev-parse --is-shallow-repository 2>$null) -cne 'false'
+    $found = @(foreach ($line in $Lines) {
+            if ("$line" -cnotmatch '^[0-9a-f]+\trefs/tags/([^^]+)\z') { continue }
+            $name = $Matches[1]
+            $v = ConvertTo-PlanVersion $name
+            if ($null -eq $v) { continue }
+            if (-not $all.Contains($line)) {
+                & git merge-base --is-ancestor $Merge (Get-TagCommit $name $Lines) 2>$null
+                if ($LASTEXITCODE -notin 0, 1) { $unread = $true }
+                if ($LASTEXITCODE) { continue }
+            }
+            elseif (-not $holds.Contains($line)) { continue }
+            [pscustomobject]@{ Tag = $name; Version = $v }
+        })
+    $lowest = $found | Sort-Object Version | Select-Object -First 1
+    [pscustomobject]@{ Tag = $(if ($lowest) { $lowest.Tag } else { $null }); Unread = $unread }
 }
 
 # The commit origin's tag $Tag names, from the lines Get-OriginTags returned: an annotated tag's ^{} line gives its
@@ -1050,7 +1079,14 @@ try {
     # An outside plan, one with a valid Target: line and no Pull request: line, lands through a pull request into its
     # target: the read of that pull request, landed, pr, pr-branch-state and next each take it from here.
     $outside = $target -notin '-', 'invalid' -and $feedback -eq '-'
-    if ($hostName -ne 'none' -and -not $NoFetch) { $fetchCall = Start-Concurrent $folder 'git' @('fetch', 'origin', '--prune', '--tags', '--quiet') }
+    if ($hostName -ne 'none' -and -not $NoFetch) {
+        # A shallow clone, as a Claude Code cloud session has, lacks the commits that ahead, landed and the tags'
+        # commits are read from, so its first fetch brings them all in.
+        $fetchArguments = @('fetch', 'origin', '--prune', '--tags', '--quiet')
+        $shallow = & git rev-parse --is-shallow-repository 2>$null
+        if ($shallow -ceq 'true') { $fetchArguments += '--unshallow' }
+        $fetchCall = Start-Concurrent $folder 'git' $fetchArguments
+    }
     if ($hostName -ne 'none' -and $release -ne '-') { $tagsCall = Start-Concurrent $folder 'Get-OriginTags' -Functions 'Get-OriginTags' }
     $protectedCall = Start-Concurrent $folder 'Get-Protected' @($hostName, $default, $policy['protect']) -Functions 'Get-Protected', 'Invoke-HostApi'
     if ($hasCli -and $feedback -ne '-') {
@@ -1193,8 +1229,16 @@ try {
     # A merge can release as a higher version than the plan's Release: line, which the release takes past a version
     # another plan tagged first (the template's ADR-0081): report the tag on the merge commit as the release. While HEAD
     # holds commits that merge didn't take, the plan's Release: line is theirs.
+    $laterTag = $false; $containingUnread = $false
     if ($landed -eq 'yes' -and $merge -ne '-' -and $release -ne '-' -and $hostName -ne 'none' -and $null -ne $originTags) {
         $mergeTag = Get-MergeTag $merge $originTagLines
+        # A merge with no version tag of its own is released by the lowest version whose commit holds it (the
+        # template's ADR-0963).
+        if ($null -eq $mergeTag) {
+            $containing = Get-ContainingTag $merge $originTagLines
+            $mergeTag = $containing.Tag; $containingUnread = $containing.Unread -and $null -eq $containing.Tag
+            $laterTag = $null -ne $containing.Tag
+        }
         if ($null -ne $mergeTag -and $mergeTag -cne $release) {
             $release = $mergeTag; $tag = 'present'
             $releaseArgs = @('api', "repos/{owner}/{repo}/releases/tags/$release")
@@ -1217,7 +1261,8 @@ try {
     # A version tag on a commit that neither is the plan's merge commit nor holds it, and doesn't hold HEAD either, such
     # as the commit of another plan that landed the same version first, is taken: the merge's own release was never
     # tagged.
-    if ($merge -ne '-' -and $tag -eq 'present' -and $null -ne $originTagLines) {
+    if ($containingUnread -and $releasePolicy -ne 'none') { $tag = 'unknown' }
+    elseif ($merge -ne '-' -and $tag -eq 'present' -and -not $laterTag -and $null -ne $originTagLines) {
         $tagCommit = Get-TagCommit $release $originTagLines
         if ($tagCommit -and $tagCommit -ne $merge) {
             & git merge-base --is-ancestor $merge $tagCommit 2>$null
