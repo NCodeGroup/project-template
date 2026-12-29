@@ -782,7 +782,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `run-issues-all-in` ends its answers to a finding it declined twice under `merge=auto`, asks for no further review because of it, and ends the run with no recommendation and the notice named in the report (ADR-0937)
   - **For:** Always
-- `run-issues-all-in` leaves the `Issue:` line to the plan format's rules, which keep an issue whose only remaining work lies in another repository on it, whether or not a step serves it
+- `run-issues-all-in` and `plan-issue` leave the `Issue:` line to the plan format's rules, which keep an issue whose only remaining work lies in another repository on it, whether or not a step serves it
   - **For:** Always
 - `run-issues-all-in` lists in its opening, among the words it takes, each word its argument hint gives, such as `push-branch:<name>`
   - **For:** Always
