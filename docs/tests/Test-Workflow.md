@@ -300,6 +300,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The bug rules count a reproduction under a stronger setting when a control run passes, let a run plan the diagnostic instrument alone, and have a test check a workaround's setting
   - **For:** Always
+- The plan format has a plan comment once, `Partly planned:`, on an issue the request named and the plan does only in part
+  - **For:** Always
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
   - **For:** Always
 
