@@ -421,7 +421,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives the facts a step copies a `## Facts` section and lets a step change more than three files when a check needs them in one commit, and `plan-issue` plans a decision-record issue as docs and keeps a bug's test-first steps in a plan of another kind
   - **For:** Always
-- The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; the follow-up check compares times as instants; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator
+- The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator
   - **For:** Always
 - `plan-issue` and `plan-performance` guard a slowdown under an instrumented test command, such as one that runs under coverage, with a fast test of its measured cause, and commit a timing threshold only where its command runs uninstrumented
   - **For:** Always
@@ -824,9 +824,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan`, `review-plan-diff` and `replan-step` run a command with its prelude from a temporary `.ps1` file where the session's shell isn't PowerShell, and no other template gives that recipe without a file
   - **For:** Always
-- The follow-up check judges an older follow-up issue the plan's Goal, Decisions or Follow-ups name
-  - **For:** Always
-- The follow-up check takes the branch's commits and diff from the merge commit once the plan landed with one
+- The follow-up check takes the branch's diff from the merge commit once the plan landed with one
   - **For:** Always
 - `ship-plan` brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed
   - **For:** Always
@@ -906,7 +904,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan`, `plan-issue` and the feedback push read each description and body they save again as UTF-8 on Windows
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
-  - They look at the open follow-up issues created since the branch left the default branch, at each older one the plan names, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
+  - They look at every open follow-up issue, whenever it was created
   - When each looks:
     - `ship-plan`: before it opens a plan's pull request, each time it pushes to an open one and before it pushes to the default branch with `integrate: direct`
     - `run-issues`: when it refreshes the description
