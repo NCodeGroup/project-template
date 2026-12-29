@@ -63,6 +63,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every planning command brings a plan branch that holds no commit of its own up to the default branch before it reads code, and again right before it writes `PLAN.md`
   - **For:** Always
+- A planner deepens a shallow clone before it counts commits, as `finish-plan` does before its fast-forward, and looks for the record numbers, versions and files that branches, pull requests and other plans' snapshots claim, right before it writes `PLAN.md` and at its last check (ADR-0964)
+  - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
