@@ -302,6 +302,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a plan comment once, `Partly planned:`, on an issue the request named and the plan does only in part
   - **For:** Always
+- `decompose-issue` links the decision records' index in place of an address of 100 characters or more, and reads each body it files back
+  - **For:** Always
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
   - **For:** Always
 
