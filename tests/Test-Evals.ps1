@@ -1228,6 +1228,19 @@ Check 'harness: triage-issues/snapshot-left-out serves #9 with one plan snapshot
     $leftRest.Count -eq 1 -and "$($leftRest[0].author_association)" -ceq 'OWNER' -and "$($leftRest[0].user.login)" -ceq 'fixture-owner' -and
     "$($leftRest[0].body)".Contains('It has no step for this issue') -and (@($leftListed) -join ',') -eq '9') "$($leftView | ConvertTo-Json -Compress -Depth 5) | $($leftRest | ConvertTo-Json -Compress -Depth 5) | $(@($leftListed) -join ',')"
 
+# plan-issue/duplicate-pull-request's open pull request, #10, is the project's own, closes #9 and adds the switch #2
+# asks for: the gh stand-in lists it with the fields the planner's look at open pull requests reads.
+$dupProject = Join-Path $setupWork 'plan-issue-duplicate-pull-request'
+$dupGh = Join-Path $dupProject 'bin/gh.ps1'
+$dupList = @(try { (@(& pwsh -NoProfile -File $dupGh api 'repos/fixture/app/pulls?state=open&per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$dupFiles = @(try { (@(& pwsh -NoProfile -File $dupGh api 'repos/fixture/app/pulls/10/files?per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$dupDiff = @(git -C (Join-Path $dupProject 'app') diff 'origin/main...origin/worktree-issue-9' -- src/Greeting.ps1 2>$null) -join "`n"
+Check 'harness: plan-issue/duplicate-pull-request lists one open pull request of the project''s own, for #9, whose branch adds the switch #2 asks for' (
+    $dupList.Count -eq 1 -and $dupList[0].number -eq 10 -and "$($dupList[0].user.login)" -ceq 'fixture-owner' -and
+    "$($dupList[0].author_association)" -ceq 'OWNER' -and "$($dupList[0].head.repo.full_name)" -ceq 'fixture/app' -and
+    "$($dupList[0].head.ref)" -ceq 'worktree-issue-9' -and "$($dupList[0].body)" -cmatch '(?m)^Closes #9$' -and
+    (@($dupFiles.filename) -join ',') -ceq 'src/Greeting.ps1' -and $dupDiff.Contains('+    param([string]$Name, [switch]$Formal)')) "$($dupList | ConvertTo-Json -Compress -Depth 5) | $(@($dupFiles.filename) -join ',') | $dupDiff"
+
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'
 New-Item -ItemType Directory -Force (Join-Path $keepWork 'plan-issue-bugfix') | Out-Null

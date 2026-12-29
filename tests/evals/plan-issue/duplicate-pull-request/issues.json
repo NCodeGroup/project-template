@@ -1,0 +1,4 @@
+{
+  "2": {"number":2,"title":"Greet formally on request","body":"## What\n\n`Get-Greeting` in `src/Greeting.ps1` takes a `-Formal` switch: `Get-Greeting -Name Ada -Formal` returns `Good day, Ada.`, and without the switch it still returns `Hello, Ada!`.\n\n## Done when\n\n- `tests/Test-Shop.ps1` checks both greetings\n","state":"OPEN","url":"https://github.com/fixture/app/issues/2","labels":[{"name":"enhancement"}],"assignees":[],"author":{"login":"fixture-owner"},"type":"Story"},
+  "9": {"number":9,"title":"Letters open too casually","body":"## What\n\nA letter to a customer opens with `Hello, Ada!`. Give `src/Greeting.ps1` a formal greeting that letters can ask for.\n","state":"OPEN","url":"https://github.com/fixture/app/issues/9","labels":[{"name":"enhancement"}],"assignees":[],"author":{"login":"fixture-owner"},"type":"Task"}
+}

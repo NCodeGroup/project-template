@@ -1,0 +1,16 @@
+[
+  {
+    "number": 10,
+    "title": "Let letters open formally",
+    "state": "OPEN",
+    "isDraft": true,
+    "url": "https://github.com/fixture/app/pull/10",
+    "body": "`Get-Greeting` takes a `-Formal` switch, which returns `Good day, <name>.`\n\nCloses #9\n",
+    "author": { "login": "fixture-owner" },
+    "authorAssociation": "OWNER",
+    "headRefName": "worktree-issue-9",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeCommit": null
+  }
+]
