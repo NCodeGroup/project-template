@@ -865,6 +865,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` gives every follow-up it files a type, `Bug` or `Task`, with or without an epic
   - **For:** Always
+- A done step whose Done-when runs the gate counts as the plan's acceptance needing the gate, so the last added step ends with the gate also when no closing step follows
+  - **For:** Always
 - `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
   - **For:** Always
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
