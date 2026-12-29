@@ -782,6 +782,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `run-issues-all-in` ends its answers to a finding it declined twice under `merge=auto`, asks for no further review because of it, and ends the run with no recommendation and the notice named in the report (ADR-0937)
   - **For:** Always
+- `run-issues-all-in` leaves the `Issue:` line to the plan format's rules, which keep an issue whose only remaining work lies in another repository on it, whether or not a step serves it
+  - **For:** Always
 - `run-issues-all-in` lists in its opening, among the words it takes, each word its argument hint gives, such as `push-branch:<name>`
   - **For:** Always
 - `run-issues-all-in` takes a `max-issues:<n>` word with a filter, which its argument hint names: the entry holds the first `<n>` ready issues in triage's order, the rest stay open and are named with the next batch's command, and the word stops the run when it isn't a whole number of 1 or more or stands beside issue numbers (ADR-0939)
