@@ -450,6 +450,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
 - `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
   - On an epic with no stories yet, it asks nothing, posts nothing and names `/decompose-issue #12` as the one thing to run first.
+  - On an epic whose stories are all closed, it asks nothing and takes one pass, which closes the epic when nothing else is left.
   - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
   - Between passes, autopilot waits for up to an hour on the watcher over its stories' open pull requests, and sleeps up to four minutes where the watcher can't run or no story has an open pull request ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
@@ -650,9 +651,7 @@ When the default branch has changed files the plan also changed, so the pull req
 
 Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word.
 
-Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, and at each older one the plan names, such as the follow-ups another plan filed while this one was open.
-
-For a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line, it looks at every open issue with that label, since the update can complete a follow-up filed long before, such as one waiting for a cooldown that the template's change ends.
+Before it opens the pull request, and each time it pushes to an open one, it also looks at every open issue with that label, whenever it was filed, since a plan can complete a follow-up filed long before it and name it nowhere, such as one waiting for a cooldown that a template update ends.
 
 - It judges each against the branch's diff, as a review would.
   - It records each one the plan's work completes on a `Completes:` line of `PLAN.md` and adds a `Closes` line for it to the pull request description.

@@ -26,6 +26,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `.claude/command-parts/plan-issue/plan-format-1.md`: before you write `PLAN.md`
 - `.claude/command-parts/plan-issue/plan-format-2.md`: before you write `PLAN.md`
 - `.claude/command-parts/plan-issue/plan-format-3.md`: before you write `PLAN.md`
+- `.claude/command-parts/plan-issue/plan-format-3-2.md`: before you write `PLAN.md`
 - `.claude/command-parts/plan-issue/plan-format-4.md`: before you write `PLAN.md`
 - `.claude/command-parts/plan-issue/plan-format-5.md`: before you write `PLAN.md`
 - `.claude/command-parts/plan-issue/plan-format-6.md`: before you write `PLAN.md`
@@ -90,6 +91,7 @@ The text of this section is in `.claude/command-parts/plan-issue/kind-template-u
 The text of this section is in `.claude/command-parts/plan-issue/plan-format-1.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-issue/plan-format-2.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-issue/plan-format-3.md`: read that part before you write `PLAN.md`.
+The text of this section is in `.claude/command-parts/plan-issue/plan-format-3-2.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-issue/plan-format-4.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-issue/plan-format-5.md`: read that part before you write `PLAN.md`.
 The text of this section is in `.claude/command-parts/plan-issue/plan-format-6.md`: read that part before you write `PLAN.md`.

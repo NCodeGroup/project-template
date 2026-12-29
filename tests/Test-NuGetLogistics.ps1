@@ -89,6 +89,10 @@ $cases = [ordered]@{
         Files  = @{ 'src/A/Class.cs' = @{ Text = 'class A { }'; Bom = $true } }
         Expect = @(@{ Kind = 'ByteOrderMark'; Message = '1 file(s) start with a UTF-8 byte order mark, which the template''s encoding rule (UTF-8 without BOM) forbids: src/A/Class.cs. Save them without it.' })
     }
+    'bom-in-site-page' = @{
+        Files  = @{ 'docs/site/index.mdx' = @{ Text = '# A'; Bom = $true } }
+        Expect = @(@{ Kind = 'ByteOrderMark'; Message = '1 file(s) start with a UTF-8 byte order mark, which the template''s encoding rule (UTF-8 without BOM) forbids: docs/site/index.mdx. Save them without it.' })
+    }
     'bom-many' = @{
         Files  = [ordered]@{ 'a.cs' = @{ Text = 'x'; Bom = $true }; 'b.cs' = @{ Text = 'x'; Bom = $true }; 'c.cs' = @{ Text = 'x'; Bom = $true }; 'd.cs' = @{ Text = 'x'; Bom = $true }; 'e.cs' = @{ Text = 'x'; Bom = $true }; 'f.cs' = @{ Text = 'x'; Bom = $true }; 'g.cs' = @{ Text = 'x'; Bom = $true } }
         Expect = @(@{ Kind = 'ByteOrderMark'; Message = '7 file(s) start with a UTF-8 byte order mark, which the template''s encoding rule (UTF-8 without BOM) forbids: a.cs, b.cs, c.cs, d.cs, e.cs, and 2 more. Save them without it.' })

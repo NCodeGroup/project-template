@@ -191,6 +191,76 @@ try {
     $notesD = if (Test-Path -LiteralPath (Join-Path $releases 'v0.5.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.5.0') } else { '' }
     Check 'push: a line that [Unreleased] gained joins the entry files under one heading' ($run.Code -eq 0 -and ([regex]::Matches($notesD, '### Changed')).Count -eq 1 -and $notesD.IndexOf('- Old-style entry.') -ge 0 -and $notesD.IndexOf('- Old-style entry.') -lt $notesD.IndexOf('- D change.')) "$($run.Output) | $notesD"
 
+    # A merge whose own run never tagged it, and that a later release's commit contains, gets no tag of its own (the
+    # template's ADR-0963): neither a full clone nor a shallow one of the older merge offers a version above it.
+    $late = New-EntryClone 'late'
+    $shaLateA = Add-Commit $late @{ 'changelog.d/plan-a.md' = "### Added`n`n- Late A.`n" } 'Plan A'
+    $lateShallow = Join-Path $temp 'late-shallow'
+    & git clone -q --depth 1 --branch main ('file:///' + ((Join-Path $temp 'late.git') -replace '\\', '/')) $lateShallow 2>$null
+    $shaLateB = Add-Commit $late @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Late B.`n" } 'Plan B'
+    Set-Pulls $shaLateB 'Release: v0.3.1'
+    $null = Invoke-Publish $late @('-Commit', $shaLateB)
+    $lateNotes = Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.1')
+    Set-Pulls $shaLateA 'Release: v0.3.0'
+    $runs = @(foreach ($clone in $late, $lateShallow) { foreach ($more in @(), @('-WhatIf')) { Invoke-Publish $clone (@('-Commit', $shaLateA) + $more) } })
+    $wrong = @($runs | Where-Object { $_.Code -ne 0 -or -not $_.Output.Contains("The release v0.3.1 contains $shaLateA, so it is this merge's release: nothing to tag.") } | ForEach-Object { "exit $($_.Code): $($_.Output)" })
+    Check 'later release: a merge it contains gets no tag, in a full clone and a shallow one, with and without -WhatIf' (-not $wrong -and $lateNotes.Contains('- Late A.') -and $lateNotes.Contains('- Late B.') -and ((Get-OriginTag $late) -join ' ') -ceq 'v0.2.0 v0.3.1') "$($wrong -join ' | ') | $((Get-OriginTag $late) -join ' ') | $lateNotes"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.3.1') -Force
+    $run = Invoke-Publish $late @('-Commit', $shaLateA)
+    $lateAgain = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.1')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.1') } else { '' }
+    Check 'later release: its missing GitHub release is published with its own notes, those of every merge it holds' ($run.Code -eq 0 -and $lateAgain -ceq $lateNotes) "exit $($run.Code): $($run.Output) | $lateAgain"
+
+    $run = Invoke-Publish $late @('-Commit', $shaLateA)
+    $calls = Get-Content -Raw -LiteralPath (Join-Path $releases 'calls.log')
+    Check 'later release: one GitHub has already is published no second time' ($run.Code -eq 0 -and $run.Output.Contains('GitHub has the release v0.3.1 already.') -and -not $run.Output.Contains('has the tag v0.3.1 already') -and $calls -notmatch 'tag_name=') "exit $($run.Code): $($run.Output) | $calls"
+
+    # Under release: tag the script asks GitHub for no release, missing or not.
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.3.1') -Force
+    $lateAgents = Join-Path $late 'AGENTS.md'
+    $lateLanding = Get-Content -Raw -LiteralPath $lateAgents
+    Set-Content -LiteralPath $lateAgents -Encoding utf8NoBOM -Value "# Test`n`n## Landing`n`n- release: tag"
+    $run = Invoke-Publish $late @('-Commit', $shaLateA)
+    $calls = Get-Content -Raw -LiteralPath (Join-Path $releases 'calls.log')
+    Check 'later release: under release: tag nothing is published' ($run.Code -eq 0 -and $run.Output.Contains("The release v0.3.1 contains $shaLateA") -and $calls -notmatch '/releases' -and -not (Test-Path -LiteralPath (Join-Path $releases 'v0.3.1'))) "exit $($run.Code): $($run.Output) | $calls"
+    Set-Content -LiteralPath $lateAgents -Encoding utf8NoBOM -NoNewline -Value $lateLanding
+
+    # A later release whose commit's changelog names another version, which has no tag, as newest: v0.3.0 is the
+    # lowest tag that contains the merge now.
+    $shaLateC = Add-Commit $late @{ 'CHANGELOG.md' = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n## [0.7.0] - 2026-11-20`n`n### Added`n`n- Late C." } 'Plan C'
+    & git -C $late push -q origin "${shaLateC}:refs/tags/v0.3.0" 2>$null
+    $run = Invoke-Publish $late @('-Commit', $shaLateA)
+    Check 'later release: one whose changelog names another version as newest stops the script' ($run.Code -ne 0 -and ($run.Output -replace '\s*\n[\s|]*', ' ').Contains('v0.3.0 has no GitHub release, and CHANGELOG.md at its commit') -and -not (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0'))) "exit $($run.Code): $($run.Output)"
+
+    # Each read that tells whether a later release contains the merge stops the script when it fails, with its own
+    # message. A version tag on a tree is one git merge-base can't read, and one the clone lacks, so the script
+    # fetches it. A stand-in for git upload-pack fails one call to the remote: the first two read its tags, the
+    # third its newest commit and the fourth the history.
+    & git -C $late push -q origin 'HEAD^{tree}:refs/tags/v0.2.5' 2>$null
+    $lateTags = (Get-OriginTag $late) -join ' '
+    $uploadPack = (Join-Path $temp 'upload-pack.sh') -replace '\\', '/'
+    [IO.File]::WriteAllText($uploadPack, "echo call >> `"`$0.calls`"`n[ `$(wc -l < `"`$0.calls`") -eq `"`$LATE_FAILS_AT`" ] && exit 1`nexec git upload-pack `"`$@`"`n")
+    & git -C $late config remote.origin.uploadpack "sh '$uploadPack'"
+    $wrong = @(foreach ($case in @(1, "Can't read the tags of origin"), @(2, "Can't read the tags of origin"), @(3, "Can't read the newest commit of origin"), @(4, "Can't fetch the history of origin"), @(0, "Can't tell whether the release v0.2.5 contains $shaLateA")) {
+            Remove-Item -LiteralPath "$uploadPack.calls" -ErrorAction SilentlyContinue
+            $env:LATE_FAILS_AT = $case[0]
+            try { $run = Invoke-Publish $late @('-Commit', $shaLateA) } finally { $env:LATE_FAILS_AT = $null }
+            if ($run.Code -eq 0 -or -not ($run.Output -replace '\s*\n[\s|]*', ' ').Contains($case[1])) { "call $($case[0]): exit $($run.Code): $($run.Output)" }
+        })
+    & git -C $late config --unset remote.origin.uploadpack
+    $lateTagsNow = (Get-OriginTag $late) -join ' '
+    Check 'later release: a failed read of the tags, the newest commit, the history or a tag''s commit stops the script, saying which, and tags nothing' (-not $wrong -and $lateTagsNow -ceq $lateTags) "$($wrong -join ' | ') | $lateTags, then $lateTagsNow"
+
+    # Without entry files, the later release's notes are its section of the changelog at its commit.
+    $section = New-Clone 'late-section' '- release: tag+release'
+    $shaSectionA = Add-Commit $section @{ 'a.txt' = 'a' } 'Plan A'
+    $shaSectionB = Add-Commit $section @{ 'CHANGELOG.md' = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n## [0.3.0] - 2026-11-20`n`n### Added`n`n- Section B." } 'Plan B'
+    & git -C $section push -q origin "${shaSectionB}:refs/tags/v0.3.0" 2>$null
+    Set-Pulls $shaSectionA 'Release: v0.3.0'
+    $run = Invoke-Publish $section @('-Commit', $shaSectionA)
+    $sectionNotes = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    Check 'later release: without entry files, its missing GitHub release is published with its changelog section' ($run.Code -eq 0 -and $sectionNotes.Contains('- Section B.') -and -not $sectionNotes.Contains('The second thing.')) "exit $($run.Code): $($run.Output) | $sectionNotes"
+
     # Several entry files in one release come in the order they reached the branch, not by name, also in a
     # shallow clone like the release workflow's.
     $order = New-EntryClone 'order'

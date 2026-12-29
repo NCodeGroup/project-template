@@ -202,8 +202,18 @@ test('a text to find that ends with a blank line fails', () => {
   const result = run(plan(step(1, replace('a.txt', 'two\n', 'TWO'))), { 'a.txt': 'two\n\n' });
   try {
     assert.equal(result.status, 1);
-    assert.equal(result.stderr, 'step 1: a.txt: the text to find is empty or begins or ends with a blank line\n');
+    assert.equal(result.stderr, 'step 1: a.txt: edit 1 of the step: the text to find, the block at line 9, is empty or begins or ends with a blank line, as a line of white space alone is: extend it to the next line of text\n');
     assert.equal(result.read('a.txt'), 'two\n\n');
+  } finally { done(result); }
+});
+
+test('a replacement that ends with a line of white space fails, naming the edit and its block', () => {
+  const second = replace('a.txt', 'two', 'TWO\n  ');
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), second)), { 'a.txt': 'one\ntwo\n' });
+  try {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^step 1: a\.txt: edit 2 of the step: the replacement, the block at line \d+, is empty or begins or ends with a blank line/);
+    assert.equal(result.read('a.txt'), 'one\ntwo\n');
   } finally { done(result); }
 });
 

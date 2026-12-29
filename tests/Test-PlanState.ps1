@@ -1218,8 +1218,8 @@ try {
     $missingState = Get-State $gh.Repo -NoFetch
     $changed = @(foreach ($key in $takenRead.Keys) { if ($key -cnotin 'tag', 'next' -and "$($missingState[$key])" -cne "$($takenRead[$key])") { "$key='$($missingState[$key])' read '$($takenRead[$key])'" } })
     Check 'tag: unknown for a version tag on a commit the clone lacks, which git merge-base can''t read, with no other line changed' ($takenRead['tag'] -ceq 'taken' -and $missingState['tag'] -ceq 'unknown' -and $missingState['next'] -ceq 'ship-plan' -and $changed.Count -eq 0) "tag='$($missingState['tag'])' read '$($takenRead['tag'])'; next='$($missingState['next'])'; $($changed -join '; ')"
-    # Where the project keeps its entries in changelog.d/, each merge is tagged on its own commit with the version it
-    # settles, so a version tag on a later commit that holds the plan's merge is another plan's release.
+    # A version tag on a later commit that holds the plan's merge is the merge's release, with entry files too, and also
+    # when its version isn't the plan's own (the template's ADR-0963).
     $laterMerge = "$(git -C $gh.Repo commit-tree 'HEAD^{tree}' -p $gh.Squash -m 'A later plan')".Trim()
     Invoke-Git -C $gh.Repo push -q -f origin "${laterMerge}:refs/tags/v0.2.0"
     $r = Test-State (Get-State $gh.Repo) @{ landed = 'yes'; release = 'v0.2.0'; tag = 'present' }
@@ -1227,8 +1227,39 @@ try {
     [IO.File]::AppendAllText((Join-Path $gh.Repo '.git/info/exclude'), "changelog.d/`n")
     New-Item -ItemType Directory -Force (Join-Path $gh.Repo 'changelog.d') | Out-Null
     Write-Text (Join-Path $gh.Repo 'changelog.d/README.md') "# Changelog entries`n"
-    $r = Test-State (Get-State $gh.Repo) @{ 'changelog-entries' = 'files'; landed = 'yes'; release = 'v0.2.0'; tag = 'absent'; next = 'ship-plan' }
-    Check 'tag: with entry files, a version tag on a later commit that holds the plan''s merge isn''t the merge''s own, so the tag is absent and next is ship-plan' $r.Ok $r.Detail
+    $r = Test-State (Get-State $gh.Repo) @{ 'changelog-entries' = 'files'; landed = 'yes'; release = 'v0.2.0'; tag = 'present'; published = 'no' }
+    Check 'tag: with entry files, a version tag on a later commit that holds the plan''s merge is present' $r.Ok $r.Detail
+    Set-HostApi @{ 'repos/{owner}/{repo}/releases/tags/v0.4.0' = @{ tag_name = 'v0.4.0' } }
+    Invoke-Git -C $gh.Repo push -q origin ":refs/tags/v0.2.0" "${laterMerge}:refs/tags/v0.5.0" "${laterMerge}:refs/tags/v0.4.0" "${takenAt}:refs/tags/v0.3.0"
+    $r = Test-State (Get-State $gh.Repo) @{ landed = 'yes'; release = 'v0.4.0'; tag = 'present'; published = 'yes'; next = 'finish-plan' }
+    Check 'tag: a landed merge without a version tag takes the lowest version whose commit holds it as its release, and next is finish-plan once that is published' $r.Ok $r.Detail
+    Invoke-Git -C $gh.Repo push -q origin ':refs/tags/v0.4.0' ':refs/tags/v0.5.0'
+    Invoke-Git -C $gh.Repo tag -d v0.2.0 | Out-Null
+    $r = Test-State (Get-State $gh.Repo) @{ landed = 'yes'; release = 'v0.2.0'; tag = 'absent'; next = 'ship-plan' }
+    Check 'tag: with entry files, a landed merge that no version tag holds has no tag, and next is ship-plan' $r.Ok $r.Detail
+    # Git can't list the tags that hold a merge commit the clone lacks, which is no answer. The clone's main holds HEAD
+    # here, so the plan reads as landed without that commit.
+    Set-MergedRequest '1234567890123456789012345678901234567890' $gh.Head
+    Invoke-Git -C $gh.Repo update-ref refs/remotes/origin/main HEAD
+    $r = Test-State (Get-State $gh.Repo -NoFetch) @{ landed = 'yes'; merge = '1234567890123456789012345678901234567890'; release = 'v0.2.0'; tag = 'unknown'; next = 'ship-plan' }
+    Check 'tag: unknown when Git can''t list the tags that hold the landed merge' $r.Ok $r.Detail
+    Invoke-Git -C $gh.Repo update-ref refs/remotes/origin/main $gh.Squash
+    Set-MergedRequest $gh.Squash $gh.Head
+    $laterAlone = "$(git -C $tagSeed commit-tree 'HEAD^{tree}' -p HEAD -m 'A tag alone')".Trim()
+    Invoke-Git -C $tagSeed push -q origin "${laterAlone}:refs/tags/v0.6.0"
+    $r = Test-State (Get-State $gh.Repo -NoFetch) @{ landed = 'yes'; release = 'v0.2.0'; tag = 'unknown'; next = 'ship-plan' }
+    Check 'tag: unknown when a version tag''s commit can''t be read and no other holds the landed merge' $r.Ok $r.Detail
+    Invoke-Git -C $gh.Repo push -q origin ':refs/tags/v0.6.0' ':refs/tags/v0.3.0' "+${laterMerge}:refs/tags/v0.2.0"
+    # A shallow clone lacks the commits between the merge and HEAD, so the script's own fetch brings the history in.
+    $shallowRepo = Join-Path $Work 'github.com/shallow'
+    Invoke-Git clone -q --depth 1 --no-tags ('file:///' + ((Join-Path $Work 'github.com/origin.git') -replace '\\', '/').TrimStart('/')) $shallowRepo
+    $before = "$(git -C $shallowRepo rev-parse --is-shallow-repository)"
+    $null = Get-State $shallowRepo -NoFetch
+    $kept = "$(git -C $shallowRepo rev-parse --is-shallow-repository)"
+    $null = Get-State $shallowRepo
+    $after = "$(git -C $shallowRepo rev-parse --is-shallow-repository)"
+    Check 'fetch: a shallow clone gets the history it lacks, and -NoFetch leaves it shallow' ($before -ceq 'true' -and $kept -ceq 'true' -and $after -ceq 'false') "shallow before: $before; after -NoFetch: $kept; after: $after"
+    Set-HostApi @{}
     # A changelog of format other takes no entry files, whatever changelog.d/ holds, so the tag rule reads none either.
     $ghLog = Join-Path $gh.Repo 'CHANGELOG.md'
     Write-Text $ghLog "# Changes`n`n## 0.1.0`n"

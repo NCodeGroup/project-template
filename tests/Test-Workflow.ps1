@@ -956,14 +956,15 @@ Check 'workflow: a hooks path that names a missing .githooks folder, or one with
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
-$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ($followUpCheckText, 'git log -1 --format=%cI "<first>^"'))
+$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ($followUpCheckText, 'List every open issue labelled `<label>`, whenever it was created, since a plan can complete one filed long before it and name it nowhere'))
+$m += @(foreach ($p in $followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('git log -1 --format=%cI "<first>^"')) { "${p}: still leaves out a follow-up created before the branch" } })
 $m += @(Get-MissingText $followUpShipFiles ('Add each issue the work completes to the `Completes:` line', "$([char]0x2014) partly completes #<number>", 'then one for each reference on its `Completes:` line', 'or `PLAN.md` has a `Completes:` line', 'gh issue edit <number> <repo args> --body-file <file>'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('record them in `PLAN.md`, as `ship-plan` item 4 says', 'after its `Closes` lines, those for the `Completes:` line included, keep each other'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('edit its description except to add the `Closes` and `Partly completes` lines Push adds', 'first comment on each issue a `Partly completes` line of the pull request''s description names', 'Save the description as above whenever it changes, also when the work completes no issue.'))
-$m += @(Get-MissingText $rulesJinja ('then one per issue on its `Completes:` line', 'created since the branch left the default branch'))
+$m += @(Get-MissingText $rulesJinja ('then one per issue on its `Completes:` line', 'whenever each was created, each judged against'))
 $m += @(Get-MissingText 'USAGE.md' 'on a `Completes:` line of `PLAN.md`')
 $m += @(if ($followUpCheckText.Contains('--search')) { 'workflow\templates\_follow-up-check.md: lists the issues with --search' })
-Check 'workflow: ship-plan, run-issues and run-feedback close the open follow-up issues a pull request completes, found since the branch left the default branch, and comment on one it partly completes once it lands (#428)' (-not $m) ($m -join '; ')
+Check 'workflow: ship-plan, run-issues and run-feedback close the open follow-up issues a pull request completes, whenever each was created, and comment on one it partly completes once it lands (#428)' (-not $m) ($m -join '; ')
 # With integrate: direct no pull request closes the follow-up issues a plan's work completes, so ship-plan looks for them before that push too and closes each one on the Completes: line once the commits land (#430).
 $m = @(Get-MissingText $followUpShipFiles ('4. First, when `landed` isn''t `yes`, find the follow-up issues this plan''s work completes.', 'or, with `integrate: direct`, item 10 comments on and closes each once the commits land', 'First, close each open issue on the plan''s `Completes:` line', 'Close them before the issues on the `Issue:` line'))
 $m += @(foreach ($p in $followUpShipFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('when `integrate` is `pull-request` and `landed` isn''t `yes`')) { "${p}: skips the follow-up check with integrate: direct" } })
@@ -977,14 +978,14 @@ Check 'workflow: the plan format names no issue of the Issue: line under Out of 
 $m = @(Get-MissingText 'workflow\templates\_plan-format.md' 'written by `/ship-plan`, by `/run-issues` after it pushes fix steps, or before a push made without `/ship-plan`, never by a planner or an executor;')
 $m += @(if ((Read-GeneratedText (Join-Path $repoRoot 'workflow\templates\_plan-format.md')).Contains('only `/ship-plan` writes it')) { 'workflow\templates\_plan-format.md: still says only /ship-plan writes the Completes: line' })
 Check 'workflow: the plan format names every writer of the Completes: line, ship-plan, run-issues and a push made without ship-plan, never a planner or an executor (#433)' (-not $m) ($m -join '; ')
-# A template update can complete a follow-up filed before its branch left the default branch, so the follow-up check judges every open one for it, and plan-template-update names those the update completes under Decisions (#698).
+# A plan can complete a follow-up filed before its branch left the default branch, so the follow-up check judges every open one, and plan-template-update names those the update completes under Decisions (#698).
 $updateFollowUpFiles = $updatePlanFiles + ('.claude\commands\plan-template-update.md', '.github\prompts\plan-template-update.prompt.md', '.github\skills\plan-template-update\SKILL.md', 'template\.claude\commands\plan-issue.md', 'template\.github\prompts\plan-issue.prompt.md', 'template\.github\skills\plan-issue\SKILL.md', '.claude\commands\plan-issue.md', '.github\prompts\plan-issue.prompt.md', '.github\skills\plan-issue\SKILL.md')
-$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('adds a `_commit:` line, as a template update does, keep every issue the list prints instead', 'is the planner''s judgement of that issue: judge the issue against the diff all the same.'))
+$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('is the planner''s judgement of that issue: judge the issue against the diff all the same.'))
 $m += @(Get-MissingText $updateFollowUpFiles ('find the open follow-up issues the update completes', 'add the decision `- Completes #<number>: <what the plan does that completes it>`', 'Never write the plan''s `Completes:` line'))
-$m += @(Get-MissingText $rulesJinja ('or every open one when the branch changes `.copier-answers.yml`''s `_commit:` line', 'names each one it completes under Decisions'))
-$m += @(Get-MissingText 'USAGE.md' 'For a template update, whose branch changes `.copier-answers.yml`''s `_commit:` line')
+$m += @(Get-MissingText $rulesJinja 'names each one it completes under Decisions')
+$m += @(Get-MissingText 'USAGE.md' 'it also looks at every open issue with that label, whenever it was filed')
 $m += @(Get-MissingText 'docs\update-project.md' 'names each one the update completes, or partly completes, under the plan''s Decisions')
-Check 'workflow: a template update''s follow-up check judges every open follow-up, and plan-template-update names those the update completes under Decisions (#698)' (-not $m) ($m -join '; ')
+Check 'workflow: the follow-up check judges every open follow-up, and plan-template-update names those the update completes under Decisions (#698)' (-not $m) ($m -join '; ')
 # A follow-up an earlier update deferred asks for a hunk no later trial shows, so plan-template-update compares the project-owned file with the target's version of it and takes the hunk once the reason it waited has passed (#701).
 $m = @(Get-MissingText ($updateFollowUpFiles + 'workflow\templates\_template-update-steps.md') ('compare that file with the target''s version of it', 'When the reason the issue waited has passed'))
 $m += @(Get-MissingText 'docs\update-project.md' 'compares the project-owned file with the target''s version of it')
@@ -1974,6 +1975,7 @@ $issuePartCases = [ordered]@{
         'plan-format-1' = 'before you write `PLAN.md`'
         'plan-format-2' = 'before you write `PLAN.md`'
         'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-3-2' = 'before you write `PLAN.md`'
         'plan-format-4' = 'before you write `PLAN.md`'
         'plan-format-5' = 'before you write `PLAN.md`'
         'plan-format-6' = 'before you write `PLAN.md`'
@@ -1991,6 +1993,7 @@ $issuePartCases = [ordered]@{
         'plan-format-1' = 'before you write `PLAN.md`'
         'plan-format-2' = 'before you write `PLAN.md`'
         'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-3-2' = 'before you write `PLAN.md`'
         'plan-format-4' = 'before you write `PLAN.md`'
         'plan-format-5' = 'before you write `PLAN.md`'
         'plan-format-6' = 'before you write `PLAN.md`'
@@ -2011,6 +2014,7 @@ $issuePartCases = [ordered]@{
         'plan-format-1' = 'before you write `PLAN.md`'
         'plan-format-2' = 'before you write `PLAN.md`'
         'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-3-2' = 'before you write `PLAN.md`'
         'plan-format-4' = 'before you write `PLAN.md`'
         'plan-format-5' = 'before you write `PLAN.md`'
         'plan-format-6' = 'before you write `PLAN.md`'
@@ -2080,7 +2084,7 @@ $m = @(Get-MissingText $triageFiles ('epic:#<number>', 'ready after #<number>', 
 $m += @(Get-MissingText $issuePlanFiles ('it is an Epic', 'say to run decompose-issue with it instead', 'that the request doesn''t name'))
 $m += @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.claude\commands\triage-issues.md') 'a `Bug` is a bugfix')
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('never runs ahead of that entry', 'naming the blocker'))
-$m += @(Get-MissingText $shipFiles ('link it as a sub-issue of the epic', 'closed the epic''s last open story', 'prompt its retrospective'))
+$m += @(Get-MissingText $shipFiles ('link each issue this stage files as a sub-issue of the epic', 'closed the epic''s last open story', 'prompt its retrospective'))
 $m += @(Get-MissingText ($followUpShipFiles + 'workflow\templates\ship-plan.md') ('The epic''s repository is the one its `parent_issue_url` names', 'and a `<parent number>` of ASCII digits alone', 'read the epic with `gh api repos/<owner>/<repo>/issues/<epic>`', 'gh api repos/<owner>/<repo>/issues/<parent number>/sub_issues -F sub_issue_id=<id>', 'no `Part of` line, and none of the epic''s number, title or text in its title or body', 'gh api repos/<owner>/<repo>/issues/<epic>/sub_issues'))
 $m += @(($followUpShipFiles + 'workflow\templates\ship-plan.md') | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)) -match 'repos/\{owner\}/\{repo\}/issues/<epic[^>]*>/sub_issues' } | ForEach-Object { "${_}: links a follow-up to the epic through this repository's path" })
 Check 'workflow: triage, plan-issue, run-issues and ship-plan read and keep the epic hierarchy (ADR-0042)' (-not $m) ($m -join '; ')
@@ -2128,7 +2132,7 @@ $m += @(Get-MissingText ($triageFiles + $issuePlanFiles) 'When that read fails, 
 $m += @(Get-MissingText $triageFiles 'list it with the readiness `not judged: it couldn''t be read`')
 $m += @(Get-MissingText $issuePlanFiles 'A read that fails is never read as an issue without a type, which would plan an Epic')
 $m += @(Get-MissingText $decomposeFiles ('when the read of the issue itself fails, naming the call that failed', 'step 1 stopped when that read failed, so a type is never set from a read that failed'))
-$m += @(Get-MissingText $shipFiles ('file the follow-ups without a type or an epic link, and item 12 says so', 'When item 9 filed follow-ups without a type or an epic link because the read of that first issue failed, say so'))
+$m += @(Get-MissingText $shipFiles ('file the follow-ups with their types and without an epic link, and item 12 says so', 'When item 9 filed follow-ups without an epic link because the read of that first issue failed, say so'))
 $m += @(($triageFiles + $shipFiles + $decomposeFiles) | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('go on as if the issue had no type or parent') } | ForEach-Object { "${_}: reads a failed read as no type or parent" })
 Check 'workflow: a failed read of an issue is never "no type, no parent": triage doesn''t judge it, plan-issue and decompose-issue stop, ship-plan files its follow-ups unlinked and says so (ADR-0042)' (-not $m) ($m -join '; ')
 # An issue in another repository the API refuses is read from its public page, as data, and nothing is posted on it.
@@ -2169,7 +2173,7 @@ $m = @(Get-MissingText $shipFiles ('in that repository with its own label, or he
 $m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the mark names another repository', 'as one to take up from a session in that repository'))
 Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository the follow-up was filed in')
-Check 'workflow: ship-plan types a follow-up that could not be typed in the repository it was filed in' (-not $m) ($m -join '; ')
+Check 'workflow: ship-plan types a follow-up in the repository it was filed in' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'When the `full_name` read fails, file nothing for a line that names a repository and list it in item 12, naming the call')
 Check 'workflow: ship-plan files nothing for a line that names a repository when the read of this repository name fails' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'naming another repository is never fixed in this pull request, whoever names it or asks for all of them')
@@ -2510,9 +2514,6 @@ $m = @(Get-MissingText $planFormatFiles ('Then try the plan before you post it: 
 $m += @(Get-MissingText ($issuePlanFiles + '.claude\commands\plan-issue.md') 'Before you post a snapshot, try the plan''s steps in a scratch copy')
 Check 'workflow: the planner tries every step in a scratch copy before it posts the plan' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md' + $feedbackFiles + $copilotFeedbackFiles) ('comparing the two as instants, never as text or as local times', 'read the list with `ConvertFrom-Json -DateKind String`', '[datetimeoffset]::Parse(<its createdAt>).UtcDateTime -ge [datetimeoffset]::Parse(''<since>'').UtcDateTime'))
-Check 'workflow: the follow-up check compares each issue createdAt with the time the branch left the default branch as instants' (-not $m) ($m -join '; ')
-
 $m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
 Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
 
@@ -2636,7 +2637,7 @@ Check 'workflow: the plan format cites the comment limit GitHub''s REST API enfo
 $m = @(Get-MissingText $planFormatFiles ('Completes: <open follow-up issues, and issues a `Completes #<number>` decision names, that the plan''s work completes', 'such as one a scheduled workflow keeps open until a dependency is taken, add the decision `- Completes #<number>: <what the plan does that completes it>`', 'judges each issue such a decision names against the branch''s diff, whatever its labels'))
 Check 'workflow: the plan format records an issue the plan completes that isn''t a follow-up in a Completes decision' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('and which any plan writes for an open issue of this repository it completes that isn''t a follow-up', 'Judge too each issue of this repository such a decision names that the list doesn''t hold, whatever its labels and whenever it was created', 'list no labelled issue, and judge only the issues a `Completes #<number>` decision names'))
+$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('and which any plan writes for an open issue of this repository it completes that isn''t a follow-up', 'Judge too each issue of this repository such a decision names that the list doesn''t hold, whatever its labels', 'list no labelled issue, and judge only the issues a `Completes #<number>` decision names'))
 Check 'workflow: the follow-up check judges each issue a Completes decision names, whatever its labels' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($issuePlanFiles + $triageFiles) ('| `follow-up` | by its type and text, as below |', 'names no kind either: such an issue takes its kind from its type and text the same way'))
@@ -2686,6 +2687,8 @@ Check 'workflow: decompose-issue names run-epic as the run that takes an epic wh
 
 $m = @(Get-MissingText $epicRunnerFiles ('When the epic''s `sub_issues_summary.total` is 0, it has no stories yet', '`/decompose-issue <epic ref>`, which splits it into stories'))
 Check 'workflow: run-epic runs nothing on an epic with no stories yet and names decompose-issue' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('When its `sub_issues_summary.completed` equals that total, every story is closed and neither answer to the mode question starts one', 'When the request holds no mode word and Start item 4 doesn''t answer it, ask me this one question'))
+Check 'workflow: run-epic asks no mode question when every story of the epic is closed' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('right after `plan-issue` returns and before any step runs, read the `- Files:` line of each step of `PLAN.md`', 'my next message in this session that authorizes them goes on from this stop to `orchestrate-plan`'))
 $m += @(Get-MissingText $epicRunnerFiles 'its stop right after `plan-issue` returns when a step''s `- Files:` line names a protected path')
@@ -2754,6 +2757,8 @@ Check 'workflow: ship-plan links no follow-up under an epic in a repository the 
 
 $m = @(Get-MissingText $followUpShipFiles ('so `/plan-issue` would find it not ready to plan by the Definition of Ready, give that issue its type but link it under no epic either', '`/run-epic` would start it as a story only to stop it'))
 Check 'workflow: ship-plan links no follow-up under an epic when its line is not ready to plan, since run-epic would stop on it as a story' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('Give every issue this stage files a type, whatever its repository, its mark and whether the plan has an epic', 'The bullet below decides only the link to an epic.'))
+Check 'workflow: ship-plan gives every follow-up it files a type, with or without an epic' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $followUpShipFiles ('Give each follow-up item 9 filed, as `<repository>#<number> <title>`', 'say that the stage is waiting and that running this command again once the pull request merges files them'))
 Check 'workflow: ship-plan reports each follow-up it filed with its epic or why it has none, and says when filing waits for the merge' (-not $m) ($m -join '; ')
@@ -2917,6 +2922,9 @@ Check 'workflow: execute-step and review-plan-diff read a plan longer than one r
 # Git merges two identical notes without a conflict, and the pull request's description is written from the plan.
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('for a bare number in a note, `git grep -n -w ''<old>'' -- <file>`', 'keep `<old>` and add `<number>` beside it, in ascending order', 'or when it names this plan''s decision record by the number a Decision Number Step of the plan replaced', 'wherever its Goal, Decisions, Facts, Review checklist or Follow-ups name this plan''s record'))
 Check 'workflow: ship-plan''s Decision Number Step finds a bare number in a note, keeps both numbers where two records amend one, and writes the new number into the plan and an open pull request''s description' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('Leave out each path that `git mv` or `git rm` has already staged as gone', 'Read what isn''t staged too, `git -c core.quotePath=false diff --no-renames --name-only`'))
+$m += @(Get-MissingText $shipFiles ('- Files: `<record>` (rename to `<new record>`)<named>', '`<named>` holds the path of each other file the step''s Change changes'))
+Check 'workflow: a step''s commit leaves out no renamed file''s edits: orchestrate-plan leaves a path git mv staged out of git add and reads what isn''t staged, and the Decision Number Step names each file it changes' (-not $m) ($m -join '; ')
 # An executor that commits the merge leaves the coordinator nothing to check.
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\skills\ship-plan\SKILL.md') ('A file that merges clean but that the merged tree needs changed', 'and stage each file with `git add` once it is resolved, before the check runs', 'The coordinator makes that commit, as for any step, once its own checks have passed'))
 Check 'workflow: ship-plan''s Merge Step lists a file that merges clean but breaks, stages each resolved file before its check, and leaves the commit of a merge to the coordinator, as its Catch-Up Step does' (-not $m) ($m -join '; ')
@@ -2928,8 +2936,16 @@ $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.git
 Check 'workflow: ship-plan saves an open pull request''s description before it pushes, and turns auto-merge off before a push that moves the release' (-not $m) ($m -join '; ')
 # A review whose reviewer failed still gets a completed check run titled `No findings`, so a run reads the review's
 # summary before it counts the head as reviewed.
-$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\skills\run-issues\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('before you count a head as reviewed, read NCode Review''s own summary of it', 'post one more `/review` comment for that head and await it as after a push, unless this run already did so for that head', 'recommend no merge of it, and name the failure, with the summary''s URL'))
-Check 'workflow: a run that watches a pull request counts no head as reviewed whose review summary says that a reviewer failed, asks once more for its review, and then recommends no merge of it (ADR-0957)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\skills\run-issues\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('before you count a head as reviewed, read NCode Review''s own summaries of it', 'The head is reviewed once any one of them, not only the newest, shows that every reviewer that review started ran (ADR-0965)', 'post one more `/review` comment for that head and await it as after a push, unless this run already did so for that head', 'recommend no merge of it, and name the failure, with the summary''s URL'))
+Check 'workflow: a run that watches a pull request counts a head as reviewed once any review of it ran every reviewer, and none whose only reviews say that a reviewer failed, asks once more for its review, and then recommends no merge of it (ADR-0957, ADR-0965)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $bugfixCopies ('counts as reproduced when the error is the same and a control run without the suspected cause passes', 'this run may plan the diagnostic instrument alone', 'the regression test checks that the setting is in effect'))
+Check 'workflow: the bug rules take a reproduction under a stronger setting with a control run, a plan for the diagnostic instrument alone, and a test that a workaround''s setting is in effect' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('`Partly planned: <the plan''s title>, on <branch>.', 'It never starts with `Plan snapshot.`, which would make the issue read as planned in full.'))
+Check 'workflow: the plan format gives an issue planned only in part one short comment that is no plan snapshot' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('The whole of `PLAN-CONTEXT.md` stays under 40,000 characters, and a loosely related issue gets one line in it', 'cut the longest quotations first, each to its file and line'))
+Check 'workflow: the Fable planners keep PLAN-CONTEXT.md within a budget and a loosely related issue to one line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $decomposeFiles ('When a record''s address is 100 characters or longer, which a session''s proxy can rewrite into a broken link, link the records'' index instead', 'After each create or rewrite of a body, read it back'))
+Check 'workflow: decompose-issue links the index for a record whose address is long, and reads each filed body back' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\skills\run-issues\SKILL.md', 'template\.claude\commands\run-feedback.md', 'template\.github\skills\run-feedback\SKILL.md') ('try the alert reads as Watch the Pull Request item 4 says of the run summary', 'that it recommends the merge and leaves the landing to me, naming the call and its message', 'leave it as it is, since the merge is then that person''s'))
 Check 'workflow: under merge: auto a run tries both alert reads before its summary, promises no landing when its session is refused one, and leaves a person''s auto-merge alone' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\run-issues-all-in.md', 'template\.github\skills\run-issues-all-in\SKILL.md') ('unless an alert read `run-issues`'' Start item 5 tries was refused'))
@@ -3126,6 +3142,11 @@ Check 'workflow: every planning command makes no Plan commit when its task says 
 # A planning command brings a plan branch with no commit of its own up to the default branch, before research and PLAN.md.
 $m = @(Get-MissingText $createCopies ('bring the plan''s branch up to the default branch when it holds no commit of its own', 'and again right before you write `PLAN.md`', 'run `git merge --ff-only <default>`', 'that `git diff --name-only "HEAD@{1}" HEAD` lists', 'and when that fails too, stop and say so, naming the command', 'When a `git rev-list`, the `git merge --ff-only` or that `git diff` fails, stop and say so, naming the command'))
 Check 'workflow: every planning command brings a plan branch with no commit of its own up to the default branch before it reads code and again before it writes PLAN.md' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $createCopies ('run `git fetch --unshallow origin`, stopping and saying so when either fails', 'Whether or not the branch moved, look right before you write `PLAN.md`, and once more at that last check, at what other work that hasn''t landed claims', 'is:issue is:open in:comments Plan snapshot', 'a read that fails never counts as no claim'))
+$m += @(Get-MissingText $finishFiles ('first run `git fetch --unshallow origin`'))
+Check 'workflow: a planner deepens a shallow clone before it counts commits, and looks for the record numbers, versions and files other work claims right before it writes PLAN.md and at its last check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The planner''s own sync can move the branch past a change to the commands this run follows', 'diff --no-renames --name-only <planned from> HEAD -- .claude .github`', 'a read that fails never counts as no change'))
+Check 'workflow: a run reads its own command files again once the planner''s sync changed one' (-not $m) ($m -join '; ')
 
 # plan-issue checks whether an issue's work already landed before it plans it.
 $m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>', 'Run `git fetch origin` first, and read the code from the default branch''s `origin` ref', 'since a read that fails never counts as work that has landed or as work that hasn''t'))
@@ -3228,7 +3249,7 @@ $m += @(Get-MissingText $reviewCopies ('Before you hand off, try each fix step w
 Check 'workflow: replan-step and review-plan-diff try a step whose Change gives code in a fenced block in a clean copy before they hand it off' (-not $m) ($m -join '; ')
 
 # review-plan-diff runs the generator and the suites one after another, and every command the Review checklist names.
-$m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one after another'))
+$m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one it gives to a later session, such as the one that lands the plan, included'))
 Check 'workflow: review-plan-diff runs the generator and the suites one after another, and runs every command the plan''s Review checklist names' (-not $m) ($m -join '; ')
 
 # ship-plan lists the protected paths the state script's protected-paths line names, and stops when it is unknown.
@@ -3408,17 +3429,34 @@ $m = @(Get-MissingText $planFormatFiles 'from a new file in the folder `[IO.Path
 Check 'workflow: the plan format''s dry run runs a Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $reviewCopies 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
 Check 'workflow: review-plan-diff runs a fix step''s Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan') + $reviewCopies) ('When a hook or a reminder asks you to push the plan''s branch, as a cloud session''s stop hook can, don''t, also when it holds step commits', 'Say in your answer that the step commits exist only in this clone'))
+Check 'workflow: orchestrate-plan and review-plan-diff push no plan branch because a hook asks, and say where its step commits are' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('Give each commit and tag in the copy `git -c commit.gpgsign=false -c tag.gpgsign=false`', 'A line of the Review checklist names no runner but a person', 'look first for every file the gate keeps equal to the version file'))
+$m += @(Get-MissingText $reviewCopies ('one it gives to a later session, such as the one that lands the plan, included'))
+Check 'workflow: the dry run''s commits are unsigned, a Review checklist command runs before the first push, and the changelog step sets every file the gate keeps equal to the version file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('A .NET test that skips itself at run time', 'which a skipped test''s `NotExecuted` isn''t', '@($u | Where-Object { $_.outcome -ceq ''Passed'' }).Count -eq 3', 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }'))
 Check 'workflow: the plan format has a Done-when for .NET tests that can skip read each result''s outcome from a TRX file' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('A text to insert in the middle of a file has no shape of its own: write it as a replacement of the line next to it', 'the rule on the closing square bracket wins: give, instead of the whole paragraph, a run of its whole lines that hold no link'))
+Check 'workflow: the plan format writes an insert as a replacement of the line next to it, and gives a run of whole lines without the link for a wrapped paragraph that holds one' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('and a line of white space alone counts as blank: the script refuses it, naming the edit'))
+Check 'workflow: the plan format says that a line of white space alone counts as a blank line at the edge of a text to find or its replacement' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles ('Before you design its steps, read the plans of the other worktrees', 'give it the path and name that plan gives it', 'Read the other worktrees'' plans again the same way before you post any snapshot'))
 Check 'workflow: plan-issue reads the other worktrees'' plans before it designs its steps, follows the paths and names a sibling plan chose, and reads them again before it posts a snapshot' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('or the extra instructions say `protected-paths`, read the open pull request''s number and description', 'isn''t the list the bullet above that opens a pull request would write now', 'keep the description''s list as it is, and say so, naming that line'))
 Check 'workflow: ship-plan rewrites an open pull request''s Protected paths changed list when a push changed it, and keeps it when the list can''t be built' (-not $m) ($m -join '; ')
 # The TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits,
 # and warn, naming the folder, when it is still there, in every copy.
-$m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }; $u = @(([xml](Get-Content -Raw -LiteralPath $t[0].FullName)).TestRun.Results.UnitTestResult); $ok = @(')
+$m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }; [xml]$x = Get-Content -Raw -LiteralPath $t[0].FullName; $u = @($x.TestRun.Results.UnitTestResult); $ok = @(')
 $m += @(((Get-CommandCopies 'plan-bugfix') + $planFormatFiles + 'template\.claude\commands\plan-fable.md') | Select-Object -Unique | Where-Object { $x = Read-GeneratedText (Join-Path $repoRoot $_); $x.Contains('if ($t.Count -ne 1) { exit 1 }') -or $x.Contains('-ErrorAction SilentlyContinue; exit 1 }') } | ForEach-Object { "${_}: a TRX example still exits before it removes its temporary folder, or without naming the folder it can't remove" })
 Check 'workflow: the TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits, and warn naming it when it stays, in every copy' (-not $m) ($m -join '; ')
+# A planner copies a sample command as it stands, so none breaks the format's own rule against a closing square bracket
+# right before an opening parenthesis.
+$m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'workflow/templates') -Filter *.md) {
+        foreach ($span in [regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?<!`)`([^`\n]+)`(?!`)')) {
+            if ($span.Groups[1].Value.Contains('$') -and $span.Groups[1].Value.Contains('](')) { "$($file.Name): $($span.Groups[1].Value)" }
+        }
+    })
+Check 'workflow: no sample command in the templates holds a closing square bracket right before an opening parenthesis' (-not $m) ($m -join '; ')
 # A choice among ways to carry out one rule is the planner's, and one that changes a record, an instruction file or a
 # convention's reach needs a decision, in every copy of the Definition of Ready.
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('two wordings of the same rule or two places to fix one bug, is no such choice: the planner makes it and records it under the plan''s Decisions', 'or that sets how far a convention of the whole repository reaches'))
@@ -3573,12 +3611,9 @@ $m = @(Get-MissingText $reviewCopies ('list what the default branch changed sinc
 $m += @(Get-MissingText $reviewCopies 'In an outside plan, run this comparison''s git commands as `git -C <clone>`')
 Check 'workflow: review-plan-diff compares a decision record a plan writes with the records the default branch gained since the plan branched' (-not $m) ($m -join '; ')
 # After a merge commit the default branch holds the plan's own commits, so the range up to HEAD is empty.
-$m = @(Get-MissingText $shipFiles ('`<first>` is the last commit `git rev-list --first-parent "<merge>^1..<merge>^2"` prints', 'read `git diff "<merge>^1...<merge>^2"`'))
+$m = @(Get-MissingText $shipFiles 'read `git diff "<merge>^1...<merge>^2"`')
 $m += @(Get-MissingText $shipFiles ('--json number,title,body,url,state,labels', 'With `integrate: direct`, a landed branch leaves neither range'))
-Check 'workflow: the follow-up check takes the branch''s commits and diff from the merge commit once the plan landed with one' (-not $m) ($m -join '; ')
-# A plan can do part of a follow-up filed long before its branch.
-$m = @(Get-MissingText $shipFiles 'and each one the plan''s `## Goal`, `## Decisions` or `## Follow-ups` names that carries `<label>`, whenever it was created')
-Check 'workflow: the follow-up check judges an older follow-up issue the plan''s Goal, Decisions or Follow-ups name' (-not $m) ($m -join '; ')
+Check 'workflow: the follow-up check takes the branch''s diff from the merge commit once the plan landed with one' (-not $m) ($m -join '; ')
 # A title that counts the work goes stale with it.
 $m = @(Get-MissingText $shipFiles ('When its title counts or names work the plan did, such as `Place 14 addresses` with five left, give it one that fits what remains', 'one `Partly completes <issue reference>` line for each line of `## Follow-ups` that ends with ` — partly completes #<number>`'))
 $m += @(Get-MissingText $shipFiles 'neither comment nor rewrite it, and only append the mark')
@@ -3598,6 +3633,9 @@ Check 'workflow: ship-plan under release: tag reads the published line it can''t
 # A workflow that follows the tag workflow never sees a tag a person or a session pushed.
 $m = @(Get-MissingText $shipFiles ('`gh run rerun <run id> --failed`', 'Then check that the release is there, not only the tag'))
 Check 'workflow: ship-plan runs the tag workflow''s failed jobs again once it pushed the tag, and checks the release, not only the tag' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('it tags nothing and says so, because that release is the plan''s (ADR-0963', '**A later release that holds the merge.**', '**A session that can''t push tags.** A Claude Code cloud session''s proxy refuses every tag push'))
+$m += @(Get-MissingText $stopFiles ('when a later release already holds the commit it ran on (ADR-0963)', 'then `git tag --points-at <commit>` and `git tag --contains <commit>`, and it does when the first prints no version tag and the second prints one.'))
+Check 'workflow: a merge that a later release holds gets no tag and no re-run of its release run, and ship-plan says what a session that can''t push tags does' (-not $m) ($m -join '; ')
 # A workflow_run run is filed under the default branch's newest commit, so the merge commit's runs never show it.
 $m = @(Get-MissingText $shipFiles ('look for one: a `.github/workflows/*.yml` or `*.yaml` file on `origin/<default>`, read with `git show`, whose `on:` holds `workflow_run`', 'so find it by its trigger: `gh api "repos/{owner}/{repo}/actions/workflows/<file name>/runs?event=workflow_run&per_page=100"`'))
 $m += @(Get-MissingText $shipFiles ('First wait, as above, until the tag workflow''s run on `<landed commit>` is `completed`', 'take the oldest one created at or after'))
@@ -3825,6 +3863,9 @@ Check 'workflow: review-plan-diff reads the comments an issue gained after its p
 $closingStepText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_closing-step.md')).Body.Trim()
 $m = @(foreach ($p in @($planFormatFiles) + @($reviewCopies) + @($replanCopies)) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($closingStepText)) { "${p}: doesn't hold _closing-step.md" } })
 Check 'workflow: one text says when work added after the changelog step needs no closing step, in the plan format, review-plan-diff and replan-step' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles + $reviewCopies + $replanCopies) ('a done step whose Done-when ran the gate, such as a last check step, shows that its acceptance needs it'))
+$m += @(Get-MissingText $replanCopies ('as a done step whose Done-when runs the gate shows it does'))
+Check 'workflow: a done step whose Done-when runs the gate shows that the plan''s acceptance needs the gate, in the closing-step rule' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles ('Once the worktree exists and the first sync below has run, compare this command''s own files in it', 'that list names this command''s own file or one of its parts, read the changed ones again, whole', 'Whether or not that last check moves the branch, run the state script then and compare the `Release:` line', 'a plan without that line skips this check and the rest of this paragraph', 'or prints `releasing: unknown` or `earlier-request: unknown`, stop', 'or `releasing` names the plan''s version or a later one'))
 Check 'workflow: a planning command compares its own files after the first sync and after each one that changes them, and checks the release at the last sync whether or not the branch moved' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') 'When you follow `replan-fable`, skip each sync this paragraph names')

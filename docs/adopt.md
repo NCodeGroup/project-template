@@ -545,6 +545,7 @@ This section is for a GitHub project with NCode Review, after [0.3](#03-ncode-re
 - **Where:** `https://github.com/<owner>/<name>/settings/pages`.
 - **Do:**
   - Do as NCodeGroup/Buffers' `docs.yml` does, which builds `docs/site/` with the NCodeGroup/docs toolchain.
+    - That build is the link check for the site's `.mdx` pages, so have it run on pull requests too: `.template/check-markdown.mjs`, which CI's `Markdown checks` job runs, reads only `.md` files.
   - Set Pages' source to GitHub Actions.
     - The `github-pages` environment deploys from the default branch only.
   - Set the custom domain, such as `buffers.ncode.io`, with its DNS record, and Enforce HTTPS.

@@ -9,6 +9,7 @@
     for the script and every process it starts. When the script ends, also with an error, it puts both variables back
     and deletes the file, with a warning that names it when it is still there, so a run in the user's own session leaves
     their signing as it was. Changes no Git config of the user's. Ends with the script's exit code.
+    First deletes the work folders that failed or killed runs left more than a day ago, with Remove-OldTestWork.ps1.
 
 .PARAMETER Path
     The test script to run.
@@ -22,6 +23,8 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Path, [Collections.IDictionary]$Parameters = @{})
 $ErrorActionPreference = 'Stop'
+$sweep = Join-Path $PSScriptRoot 'Remove-OldTestWork.ps1'
+if (Test-Path -LiteralPath $sweep) { & $sweep }
 $savedGlobal = $env:GIT_CONFIG_GLOBAL
 $savedUnsigned = $env:TEST_GIT_UNSIGNED
 $config = Join-Path ([IO.Path]::GetTempPath()) "project-template-unsigned-$([guid]::NewGuid().ToString('N')).gitconfig"
