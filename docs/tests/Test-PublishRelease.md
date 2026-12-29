@@ -47,6 +47,7 @@
     - `release.yml` finds the commit to tag on a run that no push started, then tags and publishes that commit, with `contents: write`
     - `release.yml` also runs every hour and by hand
     - `tag-release.yml` is named Tag and publish release, reads the release policy, the visibility and the commit to tag in a job that only reads and keeps no token, and runs its write job only for `release: tag` or `tag+release` and a commit to tag
+    - `release.yml` and `tag-release.yml` let every run wait its turn, with `queue: max` beside `cancel-in-progress: false`, so a merge's run never replaces the one that waits
     - `tag-release.yml` runs every hour where `AGENTS.md` tags releases
     - `tag-release.yml` tests and tags only the run's own commit, calls `ci.yml` with no input, and signs only where the policy job read the repository as public
     - `release.yml`'s and `tag-release.yml`'s target step, run with a stand-in for `Publish-Release.ps1`, fails naming the exit code, before it writes `target=`, when `-Find` exits non-zero, and writes the commit `-Find` prints, or a push's own commit
