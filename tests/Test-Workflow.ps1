@@ -3148,6 +3148,12 @@ Check 'workflow: a planner deepens a shallow clone before it counts commits, and
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The planner''s own sync can move the branch past a change to the commands this run follows', 'diff --no-renames --name-only <planned from> HEAD -- .claude .github`', 'a read that fails never counts as no change'))
 Check 'workflow: a run reads its own command files again once the planner''s sync changed one' (-not $m) ($m -join '; ')
 
+# A pull request for another issue can make the plan's change while the plan is written: the planner stops on it, and
+# only on one of the project's own.
+$m = @(Get-MissingText $createCopies ('compare what it changes there, `git diff "<default>...origin/<its head.ref>" -- <file>`, with the step''s change', 'Compare only a pull request whose `head.repo.full_name` is this repository', 'and never the one this plan''s `Pull request:` line names', 'When it already makes a step''s change, whichever issue it names, stop', 'or adds the same helper, key or line for other work, stops nothing'))
+$m += @(Get-MissingText $issuePlanFiles 'When it already makes a step''s change, stop, as the look at other work before the `Plan:` commit says.')
+Check 'workflow: a planner stops when an open pull request of the project''s own people already makes a step''s change, and a shared file alone stops nothing' (-not $m) ($m -join '; ')
+
 # plan-issue checks whether an issue's work already landed before it plans it.
 $m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>', 'Run `git fetch origin` first, and read the code from the default branch''s `origin` ref', 'since a read that fails never counts as work that has landed or as work that hasn''t'))
 Check 'workflow: plan-issue stops on an issue whose work has landed, and in a plan for several issues keeps it on the Issue line with no step' (-not $m) ($m -join '; ')

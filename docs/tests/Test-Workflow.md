@@ -65,6 +65,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A planner deepens a shallow clone before it counts commits, as `finish-plan` does before its fast-forward, and looks for the record numbers, versions and files that branches, pull requests and other plans' snapshots claim, right before it writes `PLAN.md` and at its last check (ADR-0964)
   - **For:** Always
+- A planner stops, with no `Plan:` commit and no snapshot, when an open pull request of the project's own people already makes a step's change, whichever issue it names; one that only changes the same file stops nothing
+  - **For:** Always
 - A run that delegates `plan-issue` reads its own command files again, from the worktree, once the planner's sync moved the branch past a change to one
   - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
