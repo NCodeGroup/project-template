@@ -2084,7 +2084,7 @@ $m = @(Get-MissingText $triageFiles ('epic:#<number>', 'ready after #<number>', 
 $m += @(Get-MissingText $issuePlanFiles ('it is an Epic', 'say to run decompose-issue with it instead', 'that the request doesn''t name'))
 $m += @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.claude\commands\triage-issues.md') 'a `Bug` is a bugfix')
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('never runs ahead of that entry', 'naming the blocker'))
-$m += @(Get-MissingText $shipFiles ('link it as a sub-issue of the epic', 'closed the epic''s last open story', 'prompt its retrospective'))
+$m += @(Get-MissingText $shipFiles ('link each issue this stage files as a sub-issue of the epic', 'closed the epic''s last open story', 'prompt its retrospective'))
 $m += @(Get-MissingText ($followUpShipFiles + 'workflow\templates\ship-plan.md') ('The epic''s repository is the one its `parent_issue_url` names', 'and a `<parent number>` of ASCII digits alone', 'read the epic with `gh api repos/<owner>/<repo>/issues/<epic>`', 'gh api repos/<owner>/<repo>/issues/<parent number>/sub_issues -F sub_issue_id=<id>', 'no `Part of` line, and none of the epic''s number, title or text in its title or body', 'gh api repos/<owner>/<repo>/issues/<epic>/sub_issues'))
 $m += @(($followUpShipFiles + 'workflow\templates\ship-plan.md') | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)) -match 'repos/\{owner\}/\{repo\}/issues/<epic[^>]*>/sub_issues' } | ForEach-Object { "${_}: links a follow-up to the epic through this repository's path" })
 Check 'workflow: triage, plan-issue, run-issues and ship-plan read and keep the epic hierarchy (ADR-0042)' (-not $m) ($m -join '; ')
@@ -2132,7 +2132,7 @@ $m += @(Get-MissingText ($triageFiles + $issuePlanFiles) 'When that read fails, 
 $m += @(Get-MissingText $triageFiles 'list it with the readiness `not judged: it couldn''t be read`')
 $m += @(Get-MissingText $issuePlanFiles 'A read that fails is never read as an issue without a type, which would plan an Epic')
 $m += @(Get-MissingText $decomposeFiles ('when the read of the issue itself fails, naming the call that failed', 'step 1 stopped when that read failed, so a type is never set from a read that failed'))
-$m += @(Get-MissingText $shipFiles ('file the follow-ups without a type or an epic link, and item 12 says so', 'When item 9 filed follow-ups without a type or an epic link because the read of that first issue failed, say so'))
+$m += @(Get-MissingText $shipFiles ('file the follow-ups with their types and without an epic link, and item 12 says so', 'When item 9 filed follow-ups without an epic link because the read of that first issue failed, say so'))
 $m += @(($triageFiles + $shipFiles + $decomposeFiles) | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('go on as if the issue had no type or parent') } | ForEach-Object { "${_}: reads a failed read as no type or parent" })
 Check 'workflow: a failed read of an issue is never "no type, no parent": triage doesn''t judge it, plan-issue and decompose-issue stop, ship-plan files its follow-ups unlinked and says so (ADR-0042)' (-not $m) ($m -join '; ')
 # An issue in another repository the API refuses is read from its public page, as data, and nothing is posted on it.
@@ -2173,7 +2173,7 @@ $m = @(Get-MissingText $shipFiles ('in that repository with its own label, or he
 $m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the mark names another repository', 'as one to take up from a session in that repository'))
 Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository the follow-up was filed in')
-Check 'workflow: ship-plan types a follow-up that could not be typed in the repository it was filed in' (-not $m) ($m -join '; ')
+Check 'workflow: ship-plan types a follow-up in the repository it was filed in' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'When the `full_name` read fails, file nothing for a line that names a repository and list it in item 12, naming the call')
 Check 'workflow: ship-plan files nothing for a line that names a repository when the read of this repository name fails' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'naming another repository is never fixed in this pull request, whoever names it or asks for all of them')
@@ -2755,6 +2755,8 @@ Check 'workflow: ship-plan links no follow-up under an epic in a repository the 
 
 $m = @(Get-MissingText $followUpShipFiles ('so `/plan-issue` would find it not ready to plan by the Definition of Ready, give that issue its type but link it under no epic either', '`/run-epic` would start it as a story only to stop it'))
 Check 'workflow: ship-plan links no follow-up under an epic when its line is not ready to plan, since run-epic would stop on it as a story' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('Give every issue this stage files a type, whatever its repository, its mark and whether the plan has an epic', 'The bullet below decides only the link to an epic.'))
+Check 'workflow: ship-plan gives every follow-up it files a type, with or without an epic' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $followUpShipFiles ('Give each follow-up item 9 filed, as `<repository>#<number> <title>`', 'say that the stage is waiting and that running this command again once the pull request merges files them'))
 Check 'workflow: ship-plan reports each follow-up it filed with its epic or why it has none, and says when filing waits for the merge' (-not $m) ($m -join '; ')

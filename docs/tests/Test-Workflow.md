@@ -863,6 +863,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` links no follow-up under an epic when its line is not ready to plan by the Definition of Ready, since `run-epic` would start it as a story only to stop it
   - **For:** Always
+- `ship-plan` gives every follow-up it files a type, `Bug` or `Task`, with or without an epic
+  - **For:** Always
 - `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
   - **For:** Always
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
