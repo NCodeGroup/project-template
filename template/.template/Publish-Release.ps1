@@ -964,7 +964,7 @@ if ($containing) {
     if (Test-GitHubRelease $containing.Tag) { "GitHub has the release $($containing.Tag) already."; exit 0 }
     $sha = $containing.Commit
     $planned = [pscustomobject]@{ Number = ''; Version = $containing.Tag }
-    $lines = @(Get-ChangelogAt $sha)
+    $lines = Get-ChangelogAt $sha
     $newest = Get-NewestRelease $lines
     if ($newest -and $newest.Number -ne ($containing.Tag -replace '^v') -and -not ((Test-EntryLayout $sha) -and $tags -ccontains "$prefix$($newest.Number)")) {
         throw "$($containing.Tag) has no GitHub release, and $changelogName at its commit $sha names $($newest.Number) as the newest, so its notes can't be told: nothing is published. Publish that release by hand."
