@@ -933,6 +933,27 @@ $ownWant = @("7 helper CONTRIBUTOR fixture/app $($ownShas[2])", "6 outsider NONE
 Check 'gh: the list of pull requests names a fork''s head repository and an outsider''s login and association, and fixture-owner, OWNER and the listed repository for an entry that gives none' (
     ($ownRead -join ' | ') -ceq ($ownWant -join ' | ')) ($ownRead -join ' | ')
 
+# An entry with no headRefOid gets its open branch's tip on origin as its head commit, and null when that branch isn't on
+# origin, the pull request is closed or a fork's, or the host folder names no origin.
+$tipOrigin = Join-Path $Work 'gh-list-tip.git'
+$tipSeed = Join-Path $Work 'gh-list-tip-seed'
+Invoke-Git -c core.autocrlf=false init -q -b topic $tipSeed
+Invoke-Git -C $tipSeed commit -q --allow-empty -m 'List tip seed'
+Invoke-Git init -q --bare $tipOrigin
+Invoke-Git --git-dir=$tipOrigin fetch -q $tipSeed topic:topic
+$tipSha = "$(git -C $tipSeed rev-parse HEAD)".Trim()
+Write-Text (Join-Path $pageHost 'prs.json') '[{"number":1,"state":"OPEN","headRefName":"topic"},{"number":2,"state":"OPEN","headRefName":"gone"},{"number":3,"state":"CLOSED","headRefName":"topic"},{"number":4,"state":"OPEN","headRefName":"topic","isCrossRepository":true}]'
+Write-Text (Join-Path $pageHost 'origin.txt') $tipOrigin
+$tipReads = @('with origin', 'without origin' | ForEach-Object {
+        if ($_ -ceq 'without origin') { Remove-Item -LiteralPath (Join-Path $pageHost 'origin.txt') }
+        $tipList = @(Invoke-GhJson @('api', 'repos/{owner}/{repo}/pulls?state=all&per_page=100&page=1'))
+        "${_}: " + (@($tipList | ForEach-Object { "$($_.number) $(if ($null -eq $_.head.sha) { 'null' } else { "'$($_.head.sha)'" })" }) -join ', ')
+    })
+Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json')
+Check 'gh: the list of pull requests gives an open one without headRefOid its branch''s tip on origin as head commit, and null when origin lacks the branch, it is closed or a fork''s, or there is no origin' (
+    $tipSha -cmatch '^[0-9a-f]{40}\z' -and
+    ($tipReads -join ' | ') -ceq "with origin: 4 null, 3 null, 2 null, 1 '$tipSha' | without origin: 4 null, 3 null, 2 null, 1 null") ($tipReads -join ' | ')
+
 # With approver.json, the branch rules require an approval, each /review gets a review of the same head too, a standing
 # finding holds the approval and answers a declining reply once, only in a review of a new head, and a finding fixed in
 # a commit no longer holds it.
