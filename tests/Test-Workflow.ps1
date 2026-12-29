@@ -3129,6 +3129,8 @@ Check 'workflow: every planning command brings a plan branch with no commit of i
 $m = @(Get-MissingText $createCopies ('run `git fetch --unshallow origin`, stopping and saying so when either fails', 'Whether or not the branch moved, look right before you write `PLAN.md`, and once more at that last check, at what other work that hasn''t landed claims', 'is:issue is:open in:comments Plan snapshot', 'a read that fails never counts as no claim'))
 $m += @(Get-MissingText $finishFiles ('first run `git fetch --unshallow origin`'))
 Check 'workflow: a planner deepens a shallow clone before it counts commits, and looks for the record numbers, versions and files other work claims right before it writes PLAN.md and at its last check' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The planner''s own sync can move the branch past a change to the commands this run follows', 'diff --no-renames --name-only <planned from> HEAD -- .claude .github`', 'a read that fails never counts as no change'))
+Check 'workflow: a run reads its own command files again once the planner''s sync changed one' (-not $m) ($m -join '; ')
 
 # plan-issue checks whether an issue's work already landed before it plans it.
 $m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>', 'Run `git fetch origin` first, and read the code from the default branch''s `origin` ref', 'since a read that fails never counts as work that has landed or as work that hasn''t'))
