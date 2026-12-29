@@ -39,6 +39,8 @@
   - The `gh` stand-in's issue route names a parent in the repository the parent's own entry's `repo` key names, else `fixture/app`, and its repository route answers `private` as an optional `repos.json` gives it, else false, which `--jq .private` prints as `true` or `false`, as `gh` does
   - The `gh` stand-in's `issue list` answers the open issues in `fixture/app` that carry every `--label` it names, newest first, up to `--limit`, with only the fields `--json` names
     - Each word of `--search` must be in an issue's title or body, in any case, and a search qualifier other than `sort:`, a quote, an operator or a word that starts with `-` fails the call
+  - The `gh` stand-in's list of pull requests gives each one's author, association and head repository: `fixture-owner` and `OWNER` unless its entry's `author` and `authorAssociation` keys say otherwise, and `someone/app` for one with `isCrossRepository`
+    - Its head commit is the entry's `headRefOid`, else the tip of an open one's branch on `origin`, and null when `origin` lacks the branch, the pull request is closed or a fork's, or the fixture has no `origin`
   - The `gh` stand-in's `commits/<sha>/pulls` route answers the pull requests merged as that commit, or none
   - The `gh` stand-in's GraphQL read of a pull request pages its `comments`, `reviews` and `reviewThreads` by each one's `first:` and `after:`, so `run-issues`' own read in Review the Pull Request, run again with each last `endCursor`, gets each past the hundredth; a cursor it never gave fails the call, naming its connection, as does its own with a non-ASCII digit, a line break or capitals
   - The `gh` stand-in's GraphQL read of a pull request answers a connection the query gives no `first:` whole, every node on one page, with `hasNextPage` false and no `endCursor`
@@ -54,6 +56,7 @@
   - `ship-plan/opened-pull-request`'s plan is reviewed and not landed: the state script reads its tag as absent, no merge commit, its issue as open and one follow-up to file
   - `triage-issues/private-parent`'s `gh` stand-in names #8's parent epic in `fixture/roadmap`, which it answers as private, answers `fixture/app` as public, and lists #8 alone for `label:enhancement`
   - `triage-issues/snapshot-left-out`'s `gh` stand-in serves #9's one seeded `Autopilot: Plan snapshot.` comment, by `fixture-owner` with the association `OWNER`, through `issue view --json comments` and the REST comments route, and lists #9 alone for `label:enhancement`
+  - `plan-issue/duplicate-pull-request`'s `gh` stand-in lists one open pull request, #10, by `fixture-owner` with the association `OWNER`, for #9, whose head commit is its branch's tip on `origin` and adds the switch #2 asks for
   - With a stand-in for `claude`, the harness:
     - passes the command, its stage's model and the budget left, in the fixture's project
     - passes a good plan and fails a plan with no Done-when line, without calling the judge

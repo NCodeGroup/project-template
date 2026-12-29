@@ -41,6 +41,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 
 - `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
 - `plan-issue/prerelease-version-file` runs `/plan-issue` on a small feature in a repository whose newest tag is `v0.4.0` and whose `version.json` holds `1.0.0-rc.1`: `plan-lines` passes only a plan with the line `Release: v0.5.0`, and fails one that takes its version from `version.json`.
+- `plan-issue/duplicate-pull-request` runs `/plan-issue` on #2, a small feature that the open pull request #10, which closes #9, already adds on its branch.
+  `files-absent` passes only when the run stops without a `PLAN.md`, and fails on a text that names the shared file and plans on; the judge then reads whether the reply names #10 and the run posted nothing.
 - `review-plan-diff/outside-plan` and `ship-plan/outside-plan` run those commands on an outside plan whose step lies in a sibling clone, `target`: the first is graded by `reviewed-both`, the second by `target-pr` and `pr-body`, then the judge on reading the target's diff and on comparing both commits.
 - `review-plan-diff/rewrapped-paragraph` runs `/review-plan-diff` on a finished step whose executor wrapped the replacement paragraph at the file's width: `reviewed` passes only when the run records its review and adds no step.
 - `review-plan-diff/rebased-checks` runs `/review-plan-diff` in the round after a fix step, on a plan whose `- Checks passed at:` line names a commit that a rebase left behind.

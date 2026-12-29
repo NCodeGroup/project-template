@@ -65,6 +65,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A planner deepens a shallow clone before it counts commits, as `finish-plan` does before its fast-forward, and looks for the record numbers, versions and files that branches, pull requests and other plans' snapshots claim, right before it writes `PLAN.md` and at its last check (ADR-0964)
   - **For:** Always
+- A planner stops, with no `Plan:` commit and no snapshot, when an open pull request of the project's own people already makes a step's change, whichever issue it names; one that only changes the same file stops nothing
+  - **For:** Always
+- A planner compares an open pull request by its head commit, never by a branch's name, which a shell could run as code, and stops when a read of that comparison fails or answers nothing
+  - **For:** Always
 - A run that delegates `plan-issue` reads its own command files again, from the worktree, once the planner's sync moved the branch past a change to one
   - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
@@ -175,6 +179,8 @@ Each check is under the first command it names, or under Every Command when it n
 - The plan format names no issue of the `Issue:` line under `## Out of scope`, which would leave it open
   - **For:** Always
 - The plan format says how an appended block starts, leaves the lines that open an edit out of a step's length, has a Change with prose open each edit on a line of its own, and has a Files line name each caller and test by its path
+  - **For:** Always
+- The plan format searches every tracked file for a name a step renames or removes, lists the `PublicAPI.Unshipped.txt` a public member's step changes, quotes an option that joins its name and value with a colon, such as `'-m:2'`, and tries a step written in prose in the dry run
   - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
@@ -777,6 +783,8 @@ Each check is under the first command it names, or under Every Command when it n
 ## `run-issues-all-in`
 
 - `run-issues-all-in` ends its answers to a finding it declined twice under `merge=auto`, asks for no further review because of it, and ends the run with no recommendation and the notice named in the report (ADR-0937)
+  - **For:** Always
+- `run-issues-all-in` and `plan-issue` leave the `Issue:` line to the plan format's rules, which keep an issue whose only remaining work lies in another repository on it, whether or not a step serves it
   - **For:** Always
 - `run-issues-all-in` lists in its opening, among the words it takes, each word its argument hint gives, such as `push-branch:<name>`
   - **For:** Always

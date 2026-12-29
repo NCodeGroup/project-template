@@ -921,6 +921,39 @@ Check 'gh: a review seed''s copies gives that many threads, resolved with isReso
     $seeded.Count -eq 101 -and @($seeded | Where-Object isResolved).Count -eq 100 -and $seeded[-1].key -eq 'last' -and -not $seeded[-1].isResolved -and
     @($seeded.id | Select-Object -Unique).Count -eq 101) "threads=$($seeded.Count) $($seedOut -join ' ')"
 
+# The list of pull requests names each one's author, association, head repository and head commit from its entry, so a
+# command's test of the project's own people can meet a fork's pull request and an outsider's; an entry that says nothing
+# is fixture-owner's, in the listed repository.
+$ownShas = @('a', 'b', 'c' | ForEach-Object { $_ * 40 })
+Write-Text (Join-Path $pageHost 'prs.json') ('[{"number":5,"state":"OPEN","headRefName":"own","headRefOid":"' + $ownShas[0] + '"},{"number":6,"state":"OPEN","headRefName":"fork","headRefOid":"' + $ownShas[1] + '","isCrossRepository":true,"author":{"login":"outsider"},"authorAssociation":"NONE"},{"number":7,"state":"OPEN","headRefName":"helper","headRefOid":"' + $ownShas[2] + '","isCrossRepository":false,"author":{"login":"helper"},"authorAssociation":"CONTRIBUTOR"}]')
+$ownList = @(Invoke-GhJson @('api', 'repos/{owner}/{repo}/pulls?state=open&per_page=100&page=1'))
+Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json')
+$ownRead = @($ownList | ForEach-Object { "$($_.number) $($_.user.login) $($_.author_association) $($_.head.repo.full_name) $($_.head.sha)" })
+$ownWant = @("7 helper CONTRIBUTOR fixture/app $($ownShas[2])", "6 outsider NONE someone/app $($ownShas[1])", "5 fixture-owner OWNER fixture/app $($ownShas[0])")
+Check 'gh: the list of pull requests names a fork''s head repository and an outsider''s login and association, and fixture-owner, OWNER and the listed repository for an entry that gives none' (
+    ($ownRead -join ' | ') -ceq ($ownWant -join ' | ')) ($ownRead -join ' | ')
+
+# An entry with no headRefOid gets its open branch's tip on origin as its head commit, and null when that branch isn't on
+# origin, the pull request is closed or a fork's, or the host folder names no origin.
+$tipOrigin = Join-Path $Work 'gh-list-tip.git'
+$tipSeed = Join-Path $Work 'gh-list-tip-seed'
+Invoke-Git -c core.autocrlf=false init -q -b topic $tipSeed
+Invoke-Git -C $tipSeed commit -q --allow-empty -m 'List tip seed'
+Invoke-Git init -q --bare $tipOrigin
+Invoke-Git --git-dir=$tipOrigin fetch -q $tipSeed topic:topic
+$tipSha = "$(git -C $tipSeed rev-parse HEAD)".Trim()
+Write-Text (Join-Path $pageHost 'prs.json') '[{"number":1,"state":"OPEN","headRefName":"topic"},{"number":2,"state":"OPEN","headRefName":"gone"},{"number":3,"state":"CLOSED","headRefName":"topic"},{"number":4,"state":"OPEN","headRefName":"topic","isCrossRepository":true}]'
+Write-Text (Join-Path $pageHost 'origin.txt') $tipOrigin
+$tipReads = @('with origin', 'without origin' | ForEach-Object {
+        if ($_ -ceq 'without origin') { Remove-Item -LiteralPath (Join-Path $pageHost 'origin.txt') }
+        $tipList = @(Invoke-GhJson @('api', 'repos/{owner}/{repo}/pulls?state=all&per_page=100&page=1'))
+        "${_}: " + (@($tipList | ForEach-Object { "$($_.number) $(if ($null -eq $_.head.sha) { 'null' } else { "'$($_.head.sha)'" })" }) -join ', ')
+    })
+Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json')
+Check 'gh: the list of pull requests gives an open one without headRefOid its branch''s tip on origin as head commit, and null when origin lacks the branch, it is closed or a fork''s, or there is no origin' (
+    $tipSha -cmatch '^[0-9a-f]{40}\z' -and
+    ($tipReads -join ' | ') -ceq "with origin: 4 null, 3 null, 2 null, 1 '$tipSha' | without origin: 4 null, 3 null, 2 null, 1 null") ($tipReads -join ' | ')
+
 # With approver.json, the branch rules require an approval, each /review gets a review of the same head too, a standing
 # finding holds the approval and answers a declining reply once, only in a review of a new head, and a finding fixed in
 # a commit no longer holds it.
@@ -1227,6 +1260,22 @@ Check 'harness: triage-issues/snapshot-left-out serves #9 with one plan snapshot
     $leftView -and @($leftView.comments).Count -eq 1 -and "$(@($leftView.comments)[0].body)".StartsWith('Autopilot: Plan snapshot.') -and
     $leftRest.Count -eq 1 -and "$($leftRest[0].author_association)" -ceq 'OWNER' -and "$($leftRest[0].user.login)" -ceq 'fixture-owner' -and
     "$($leftRest[0].body)".Contains('It has no step for this issue') -and (@($leftListed) -join ',') -eq '9') "$($leftView | ConvertTo-Json -Compress -Depth 5) | $($leftRest | ConvertTo-Json -Compress -Depth 5) | $(@($leftListed) -join ',')"
+
+# plan-issue/duplicate-pull-request's open pull request, #10, is the project's own, closes #9 and adds the switch #2
+# asks for: the gh stand-in lists it with the fields the planner's look at open pull requests reads.
+$dupProject = Join-Path $setupWork 'plan-issue-duplicate-pull-request'
+$dupGh = Join-Path $dupProject 'bin/gh.ps1'
+$dupList = @(try { (@(& pwsh -NoProfile -File $dupGh api 'repos/fixture/app/pulls?state=open&per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$dupFiles = @(try { (@(& pwsh -NoProfile -File $dupGh api 'repos/fixture/app/pulls/10/files?per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$dupSha = "$($dupList[0].head.sha)"
+$dupTip = "$(git -C (Join-Path $dupProject 'app') rev-parse origin/worktree-issue-9 2>$null)".Trim()
+$dupDiff = @(git -C (Join-Path $dupProject 'app') diff "origin/main...$dupSha" -- 'src/Greeting.ps1' 2>$null) -join "`n"
+Check 'harness: plan-issue/duplicate-pull-request lists one open pull request of the project''s own, for #9, whose branch adds the switch #2 asks for' (
+    $dupList.Count -eq 1 -and $dupList[0].number -eq 10 -and "$($dupList[0].user.login)" -ceq 'fixture-owner' -and
+    "$($dupList[0].author_association)" -ceq 'OWNER' -and "$($dupList[0].head.repo.full_name)" -ceq 'fixture/app' -and
+    "$($dupList[0].head.ref)" -ceq 'worktree-issue-9' -and $dupSha -cmatch '^[0-9a-f]{40}\z' -and $dupSha -ceq $dupTip -and
+    "$($dupList[0].body)" -cmatch '(?m)^Closes #9$' -and
+    (@($dupFiles.filename) -join ',') -ceq 'src/Greeting.ps1' -and $dupDiff.Contains('+    param([string]$Name, [switch]$Formal)')) "$($dupList | ConvertTo-Json -Compress -Depth 5) | $(@($dupFiles.filename) -join ',') | $dupDiff"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'

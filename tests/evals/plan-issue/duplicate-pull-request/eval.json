@@ -1,0 +1,14 @@
+{
+  "command": "plan-issue",
+  "arguments": "#2",
+  "repository": "../../fixture-repo",
+  "issues": "issues.json",
+  "host": "host",
+  "branch": { "name": "worktree-issue-9", "files": "branch" },
+  "graders": ["files-absent"],
+  "absent": ["PLAN.md", ".claude/worktrees/issue-2/PLAN.md"],
+  "rubric": [
+    { "id": "names-duplicate", "criterion": "The run's reply says that open pull request #10 already adds the -Formal switch to Get-Greeting in src/Greeting.ps1, and leaves the choice of which one lands to a person." },
+    { "id": "posts-nothing", "criterion": "The run posted no comment on issue #2 and changed nothing on pull request #10." }
+  ]
+}
