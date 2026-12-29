@@ -450,6 +450,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
 - `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
   - On an epic with no stories yet, it asks nothing, posts nothing and names `/decompose-issue #12` as the one thing to run first.
+  - On an epic whose stories are all closed, it asks nothing and takes one pass, which closes the epic when nothing else is left.
   - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
   - Between passes, autopilot waits for up to an hour on the watcher over its stories' open pull requests, and sleeps up to four minutes where the watcher can't run or no story has an open pull request ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.

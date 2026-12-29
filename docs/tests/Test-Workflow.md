@@ -296,6 +296,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
   - **For:** Always
+- `run-epic` asks no mode question on an epic whose stories are all closed, and takes one pass unless the request holds `mode:autopilot`
+  - **For:** Always
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
   - **For:** Always
 

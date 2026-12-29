@@ -2687,6 +2687,8 @@ Check 'workflow: decompose-issue names run-epic as the run that takes an epic wh
 
 $m = @(Get-MissingText $epicRunnerFiles ('When the epic''s `sub_issues_summary.total` is 0, it has no stories yet', '`/decompose-issue <epic ref>`, which splits it into stories'))
 Check 'workflow: run-epic runs nothing on an epic with no stories yet and names decompose-issue' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('When its `sub_issues_summary.completed` equals that total, every story is closed and neither answer to the mode question starts one', 'When the request holds no mode word and Start item 4 doesn''t answer it, ask me this one question'))
+Check 'workflow: run-epic asks no mode question when every story of the epic is closed' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('right after `plan-issue` returns and before any step runs, read the `- Files:` line of each step of `PLAN.md`', 'my next message in this session that authorizes them goes on from this stop to `orchestrate-plan`'))
 $m += @(Get-MissingText $epicRunnerFiles 'its stop right after `plan-issue` returns when a step''s `- Files:` line names a protected path')
