@@ -664,7 +664,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues`
 
-- `run-issues` and `run-feedback` count no head as reviewed whose review summary says that a reviewer failed or nothing was reviewed, ask once more for its review and then recommend no merge of that head (ADR-0957)
+- `run-issues` and `run-feedback` count a head as reviewed once any review of it ran every reviewer it started, and none whose reviews all say that a reviewer failed or nothing was reviewed, for which they ask once more and then recommend no merge (ADR-0957, ADR-0965)
   - **For:** Always
 - `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage's commands a time limit and no open standard input, as `replan-step`'s and `review-plan-diff`'s dry runs do
   - **For:** Always
