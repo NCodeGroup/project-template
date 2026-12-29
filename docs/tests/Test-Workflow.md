@@ -395,6 +395,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-fable` and `replan-fable` bound each fact-gathering subagent's report, and give several that run at once a part file each, which the session joins into `PLAN-CONTEXT.md` in a fixed order
   - **For:** Always
+- `plan-fable` and `replan-fable` keep `PLAN-CONTEXT.md` under 40,000 characters, with one line for a loosely related issue
+  - **For:** Always
 - `plan-fable` and `replan-fable` coordinate when the harness's call and the system prompt name different models, and their Fable planner syncs its branch before it designs, checks the gathered facts again and may run its own code in a scratch clone (ADR-0954)
   - **For:** Always
 - `plan-fable` has a Sonnet subagent count roughly before the legwork, stops only when the low end of its estimate passes the limit, counts tables of measured values whole, sizes a bug from the planner's design note, lists the open pull requests and issues that touch the work, and posts what a stopped run found (ADR-0954)
