@@ -3419,6 +3419,8 @@ $m = @(Get-MissingText $planFormatFiles 'from a new file in the folder `[IO.Path
 Check 'workflow: the plan format''s dry run runs a Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $reviewCopies 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
 Check 'workflow: review-plan-diff runs a fix step''s Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan') + $reviewCopies) ('When a hook or a reminder asks you to push the plan''s branch, as a cloud session''s stop hook can, don''t, also when it holds step commits', 'Say in your answer that the step commits exist only in this clone'))
+Check 'workflow: orchestrate-plan and review-plan-diff push no plan branch because a hook asks, and say where its step commits are' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('Give each commit and tag in the copy `git -c commit.gpgsign=false -c tag.gpgsign=false`', 'A line of the Review checklist names no runner but a person', 'look first for every file the gate keeps equal to the version file'))
 $m += @(Get-MissingText $reviewCopies ('one it gives to a later session, such as the one that lands the plan, included'))
 Check 'workflow: the dry run''s commits are unsigned, a Review checklist command runs before the first push, and the changelog step sets every file the gate keeps equal to the version file' (-not $m) ($m -join '; ')

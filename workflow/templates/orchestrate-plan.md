@@ -26,6 +26,8 @@ When this session can't start that subagent, stop before the re-plan, say that i
 
 {{PROMPT:_git-hooks}}
 
+{{PROMPT:_no-hook-push}}
+
 For each step whose heading starts with `### [ ]`, in order:
 
 {{PART:steps-1|every run}}

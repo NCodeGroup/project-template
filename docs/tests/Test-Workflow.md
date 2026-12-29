@@ -87,6 +87,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` leaves a path `git mv` or `git rm` has staged out of `git add`, and stages again when a file the step names has edits that aren't staged; `ship-plan`'s Decision Number Step names each file it changes
   - **For:** Always
+- `orchestrate-plan` and `review-plan-diff` push no plan branch because a hook asks, and say that its step commits exist only in that clone
+  - **For:** Always
 - No sample command in `workflow/templates/` holds a closing square bracket right before an opening parenthesis, which the plan format keeps out of a Done-when
   - **For:** Always
 - The plan format's dry run commits unsigned, `review-plan-diff` runs every command of the Review checklist before the first push, and the changelog step sets each file the gate keeps equal to the version file
