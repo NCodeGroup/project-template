@@ -10,7 +10,8 @@
     when the run passes. Also checks that the runner runs each -SetupOnly line of the workflow in the parent of -Path
     after the suites, in the workflow's order, fails the run for a setup that fails, skips a line without -SetupOnly,
     gives each setup a log and a -Work folder of its own, and finds the workflow for a relative -Path.
-    Also checks that tests/Remove-TestWork.ps1 deletes a work folder or says it couldn't, and that every suite with
+    Also checks that tests/Remove-TestWork.ps1 deletes a work folder or says it couldn't, that
+    tests/Remove-OldTestWork.ps1 deletes only an old run's default folder, and that every suite with
     -Work defaults to a folder of its own, kept on a failure and deleted through it on a pass, and, through a trap
     line, kept with its path printed when the suite stops with an error, and that every such suite that builds a
     template snapshot keeps Copier's mirrors in its work folder, not the user's cache. Also checks that
@@ -266,6 +267,46 @@ $gone = Join-Path $Work 'cleanup-gone'
 New-Fixture (Join-Path $gone 'sub') @{ 'file.txt' = 'x' }
 $out = @(& $cleanup $gone)
 Check 'cleanup: deletes the work folder and prints nothing' ((-not (Test-Path -LiteralPath $gone)) -and ($out.Count -eq 0)) ($out -join "`n")
+
+# tests/Remove-OldTestWork.ps1 deletes only an old default work folder whose process has ended. No process has the ID
+# 999999999: Linux's and Windows's stay far below it.
+$sweepRoot = Join-Path $Work 'sweep'
+$old = [DateTime]::UtcNow.AddDays(-2)
+$sweepFolders = [ordered]@{
+    'project-template-test-999999999'         = $old
+    'project-template-all-tests-999999999'    = $old
+    'project-template-evals-999999999'        = [DateTime]::UtcNow
+    "project-template-test-$PID"              = $old
+    'project-template-my-own-work-999999999'  = $old
+    'project-template-test-kept'              = $old
+}
+foreach ($name in $sweepFolders.Keys) {
+    New-Fixture (Join-Path $sweepRoot "$name/sub") @{ 'file.txt' = 'x' }
+    (Get-Item -LiteralPath (Join-Path $sweepRoot $name)).LastWriteTimeUtc = $sweepFolders[$name]
+}
+$out = @(& (Join-Path $PSScriptRoot 'Remove-OldTestWork.ps1') -Path $sweepRoot)
+$left = @(Get-ChildItem -LiteralPath $sweepRoot -Directory | ForEach-Object Name | Sort-Object)
+$expected = @('project-template-evals-999999999', 'project-template-my-own-work-999999999', "project-template-test-$PID", 'project-template-test-kept' | Sort-Object)
+Check 'cleanup: Remove-OldTestWork.ps1 deletes an old default work folder whose process has ended, and leaves a new one, a running one''s and any other name' ((($left -join ',') -ceq ($expected -join ',')) -and ($out.Count -eq 0)) "left: $($left -join ', ')`n$($out -join "`n")"
+# Both scripts sweep the temporary folder as a run starts: each runs here with an empty suite and a temporary folder
+# of its own.
+$sweepEmpty = Join-Path $Work 'sweep-empty'
+New-Fixture $sweepEmpty @{ 'Test-Empty.ps1' = "exit 0`n" }
+$savedTemp = $env:TMPDIR, $env:TMP, $env:TEMP
+$m = @(foreach ($run in @('Invoke-Unsigned.ps1', (Join-Path $sweepEmpty 'Test-Empty.ps1')), @('Invoke-AllTests.ps1', '-Path', $sweepEmpty)) {
+        $temp = Join-Path $Work "sweep-$($run[0])"
+        $stale = Join-Path $temp 'project-template-test-999999999'
+        New-Fixture $stale @{ 'file.txt' = 'x' }
+        (Get-Item -LiteralPath $stale).LastWriteTimeUtc = $old
+        try {
+            $env:TMPDIR = $env:TMP = $env:TEMP = $temp
+            $null = & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot $run[0]) @($run | Select-Object -Skip 1) 2>&1
+            if ($LASTEXITCODE) { "$($run[0]): exited $LASTEXITCODE" }
+        }
+        finally { $env:TMPDIR, $env:TMP, $env:TEMP = $savedTemp }
+        if (Test-Path -LiteralPath $stale) { "$($run[0]): left $stale" }
+    })
+Check 'cleanup: Invoke-Unsigned.ps1 and Invoke-AllTests.ps1 delete an old work folder as a run starts' (-not $m.Count) ($m -join ', ')
 
 # A file held open (Windows) or a folder without write permission (elsewhere) keeps the folder from being deleted.
 $held = Join-Path $Work 'cleanup-held'

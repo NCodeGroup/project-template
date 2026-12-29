@@ -61,6 +61,7 @@ $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 $pwsh = (Get-Process -Id $PID).Path
 function Format-Elapsed([TimeSpan]$Elapsed) { '{0}:{1:00}' -f [int][Math]::Floor($Elapsed.TotalMinutes), $Elapsed.Seconds }
 $run = [Diagnostics.Stopwatch]::StartNew()
+& (Join-Path $PSScriptRoot 'Remove-OldTestWork.ps1')
 
 if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force $Work | Out-Null

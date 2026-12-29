@@ -167,6 +167,7 @@
 - `tests/Test-BreakGlassRevert.ps1`: Test the break-glass revert, `tools/break-glass-revert.mjs`
 - `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
 - `tests/Remove-TestWork.ps1`: Delete a passing run's own work folder, or say it couldn't
+- `tests/Remove-OldTestWork.ps1`: Delete the work folders that failed or killed runs left in the temporary folder more than a day ago
 - `tests/Invoke-Unsigned.ps1`: Run a test script with Git's signing turned off, whatever the user's Git config says, and leave that config as it was
 - `tests/New-WorkflowRender.ps1`: Render the `library` or the `deployable` project, the two that `test-template.yml`'s `workflows` job analyzes with CodeQL ([ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md))
 - `tests/New-TemplateSnapshot.ps1`: Build the tagged snapshot of the working tree that these render from and adopt from

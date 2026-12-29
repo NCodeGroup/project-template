@@ -8,6 +8,7 @@
 Each suite works in a folder of its own there, named for the suite and its process ID, such as `project-template-test-<PID>`, so two runs at once, from two worktrees or two sessions, don't collide.
 
 A run that passes deletes its folder through `tests/Remove-TestWork.ps1`, which says so when it can't, and one that fails, or stops with an error, keeps it and prints its path. `-Work` picks the folder instead, and leaves it in place.
+A later run deletes such a kept folder, or one a killed run left, once it is more than a day old and its process has ended, through `tests/Remove-OldTestWork.ps1`: copy one you still need, or give it another name. It never deletes a folder `-Work` named, unless that name is a default one.
 
 A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cache` folder in its work folder instead of the user's Copier cache, unless `COPIER_CACHE_DIR` is already set, as `tests/Invoke-AllTests.ps1` sets it to its own folder for the suites it runs. `tests/Test-Template.ps1` gives each render a folder of its own there.
 
