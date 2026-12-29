@@ -67,6 +67,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A planner stops, with no `Plan:` commit and no snapshot, when an open pull request of the project's own people already makes a step's change, whichever issue it names; one that only changes the same file stops nothing
   - **For:** Always
+- A planner compares an open pull request by its head commit, never by a branch's name, which a shell could run as code, and stops when a read of that comparison fails or answers nothing
+  - **For:** Always
 - A run that delegates `plan-issue` reads its own command files again, from the worktree, once the planner's sync moved the branch past a change to one
   - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
