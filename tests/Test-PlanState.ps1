@@ -1237,6 +1237,14 @@ try {
     Invoke-Git -C $gh.Repo tag -d v0.2.0 | Out-Null
     $r = Test-State (Get-State $gh.Repo) @{ landed = 'yes'; release = 'v0.2.0'; tag = 'absent'; next = 'ship-plan' }
     Check 'tag: with entry files, a landed merge that no version tag holds has no tag, and next is ship-plan' $r.Ok $r.Detail
+    # Git can't list the tags that hold a merge commit the clone lacks, which is no answer. The clone's main holds HEAD
+    # here, so the plan reads as landed without that commit.
+    Set-MergedRequest '1234567890123456789012345678901234567890' $gh.Head
+    Invoke-Git -C $gh.Repo update-ref refs/remotes/origin/main HEAD
+    $r = Test-State (Get-State $gh.Repo -NoFetch) @{ landed = 'yes'; merge = '1234567890123456789012345678901234567890'; release = 'v0.2.0'; tag = 'unknown'; next = 'ship-plan' }
+    Check 'tag: unknown when Git can''t list the tags that hold the landed merge' $r.Ok $r.Detail
+    Invoke-Git -C $gh.Repo update-ref refs/remotes/origin/main $gh.Squash
+    Set-MergedRequest $gh.Squash $gh.Head
     $laterAlone = "$(git -C $tagSeed commit-tree 'HEAD^{tree}' -p HEAD -m 'A tag alone')".Trim()
     Invoke-Git -C $tagSeed push -q origin "${laterAlone}:refs/tags/v0.6.0"
     $r = Test-State (Get-State $gh.Repo -NoFetch) @{ landed = 'yes'; release = 'v0.2.0'; tag = 'unknown'; next = 'ship-plan' }

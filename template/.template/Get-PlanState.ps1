@@ -508,12 +508,17 @@ function Get-MergeTag([string]$Merge, [string[]]$Lines) {
 # The lowest version tag on origin whose commit holds the commit $Merge, from the lines Get-OriginTags returned: Tag, or
 # $null when none does, and Unread, whether Git couldn't tell for a tag, such as one whose commit the clone lacks. It
 # reads the clone's own tags in one call, and asks for each tag of origin alone only where the clone's differs.
+# Publish-Release.ps1's Get-ContainingTag keeps the same rule, the lowest version tag whose commit holds the merge (the
+# template's ADR-0963): change both together.
 function Get-ContainingTag([string]$Merge, [string[]]$Lines) {
     $holds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($line in @(& git for-each-ref "--contains=$Merge" '--format=%(objectname)%09%(refname)' refs/tags 2>$null)) { $null = $holds.Add($line) }
+    $held = @(& git for-each-ref "--contains=$Merge" '--format=%(objectname)%09%(refname)' refs/tags 2>$null)
+    $unread = [bool]$LASTEXITCODE
+    foreach ($line in $held) { $null = $holds.Add($line) }
     $all = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($line in @(& git for-each-ref '--format=%(objectname)%09%(refname)' refs/tags 2>$null)) { $null = $all.Add($line) }
-    $unread = (& git rev-parse --is-shallow-repository 2>$null) -cne 'false'
+    $shallow = & git rev-parse --is-shallow-repository 2>$null
+    if ($shallow -cne 'false') { $unread = $true }
     $found = @(foreach ($line in $Lines) {
             if ("$line" -cnotmatch '^[0-9a-f]+\trefs/tags/([^^]+)\z') { continue }
             $name = $Matches[1]

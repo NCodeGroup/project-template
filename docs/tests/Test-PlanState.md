@@ -33,7 +33,7 @@
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `taken`, and names no next command but `none`, once its pull request merged and `origin`'s tag for the version names a commit that holds neither the merge commit nor the plan's `HEAD`, and as `unknown`, naming `ship-plan` with no other line changed, when the clone lacks that commit, which `git merge-base` then can't read
-    - A landed merge with no version tag of its own takes the lowest version whose commit holds it as its release, with entry files or without, and `finish-plan` once that is published; the tag is `absent` when no version tag holds the merge, and `unknown` when a version tag's commit can't be read and no other holds it
+    - A landed merge with no version tag of its own takes the lowest version whose commit holds it as its release, with entry files or without, and `finish-plan` once that is published; the tag is `absent` when no version tag holds the merge, and `unknown` when a version tag's commit can't be read and no other holds it, or when Git can't list the tags that hold it
     - A shallow clone gets the history it lacks from the script's fetch, and stays shallow with `-NoFetch`
     - It reads the tag as `unknown` while the pull requests can't be read and the tag's commit doesn't hold `HEAD`
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read

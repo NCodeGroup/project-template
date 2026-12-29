@@ -347,7 +347,8 @@ function Get-RemoteTagCommit {
 
 # The lowest version tag of the remote, with the commit it names, whose commit contains $Sha without being it, or $null
 # when no tag's does or $Sha has a version tag of its own. $Tags maps each tag to its commit, as Get-RemoteTagCommit
-# gives them. The remote's newest commit has nothing after it, so that common case fetches nothing.
+# gives them. The remote's newest commit has nothing after it, so that common case fetches nothing. Get-PlanState.ps1's
+# Get-ContainingTag keeps the same rule (the template's ADR-0963): change both together.
 function Get-ContainingTag([string]$Sha, [hashtable]$Tags) {
     $names = @($Tags.Keys | Where-Object { $_ -cmatch $versionTagPattern } | Sort-Object { [version]($_ -replace '^v') })
     if (-not $names.Count -or @($names | Where-Object { $Tags[$_] -eq $Sha }).Count) { return $null }
