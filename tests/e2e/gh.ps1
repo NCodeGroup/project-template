@@ -43,7 +43,8 @@ An optional code-scanning-unanalyzed.txt stands for a repository whose code scan
 api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
 api repos/<owner>/<repo> answers the repository its path names, fixture/app for {owner}/{repo}, with permissions.push true and private as an optional repos.json gives it, {"<owner>/<repo>": {"private": true}}, else false; gh pr create --repo <owner>/<repo> and a POST to api repos/<owner>/<repo>/pulls open a pull request in that repository, from the branch its origin beside the app's holds, and api repos/<owner>/<repo>/pulls?... lists that repository's alone.
 That list gives each pull request's author, author_association and head repository: fixture-owner and OWNER unless its
-entry's author and authorAssociation keys say otherwise, and someone/app for one with isCrossRepository.
+entry's author and authorAssociation keys say otherwise, and someone/app for one with isCrossRepository. Its head.sha is
+the entry's headRefOid, else, for an open one that is no fork's, the tip of its branch on origin, or null without one.
 api repos/<owner>/<repo>/actions/runs?head_sha=<sha> answers host/runs.json's runs on the commit, or one passed push run of .github/workflows/ci.yml without that file, and api repos/<owner>/<repo>/actions/workflows answers host/workflows.json's workflows, or none, paged by per_page and page.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, in the repository its entry's repo key names, such as fixture/lib, else fixture/app, its user.login and author_association from its entry's author and authorAssociation keys, fixture-owner and OWNER by default, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, in the repository the parent's own entry's repo key names, else fixture/app, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails.
@@ -202,6 +203,15 @@ function Get-OriginPath([string]$Repo) {
     $path = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
     if ($Repo -ne 'fixture/app') { $path = Join-Path (Split-Path -Parent (Split-Path -Parent $path)) "$Repo.git" }
     return $path
+}
+# A pull request's head commit: its entry's headRefOid, else, for an open one that is no fork's, the tip of its branch on
+# origin, so a fixture can seed a pull request before its branch has a commit. $null when neither gives one.
+function Get-HeadOid($Pr, [string]$Repo) {
+    if ("$($Pr.headRefOid)") { return "$($Pr.headRefOid)" }
+    if ($Pr.state -ne 'OPEN' -or $Pr.isCrossRepository -or -not (Test-Path -LiteralPath (Join-Path $hostDir 'origin.txt'))) { return $null }
+    $oid = git --git-dir=$(Get-OriginPath $Repo) rev-parse --verify -q "refs/heads/$($Pr.headRefName)" 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return "$oid"
 }
 # A time as GitHub writes it. ConvertFrom-Json reads such a text back as a date, so an answer formats it again; no time
 # is one before any run.
@@ -728,7 +738,7 @@ if ($restGet -and $apiPath -match '^repos/([^/]+/[^/]+)/pulls\?(.*)$') {
             draft = [bool]$_.isDraft; html_url = $_.url
             user = (Get-RestUser $(if ($_.author -and $_.author.login) { $_.author } else { @{ login = 'fixture-owner' } }))
             author_association = $(if ($_.authorAssociation) { "$($_.authorAssociation)" } else { 'OWNER' })
-            head = @{ ref = $_.headRefName; sha = $_.headRefOid; repo = @{ full_name = $(if ($_.isCrossRepository) { 'someone/app' } else { $listRepo }) } }
+            head = @{ ref = $_.headRefName; sha = (Get-HeadOid $_ $listRepo); repo = @{ full_name = $(if ($_.isCrossRepository) { 'someone/app' } else { $listRepo }) } }
             base = @{ ref = $_.baseRefName }
         }
     })

@@ -921,6 +921,18 @@ Check 'gh: a review seed''s copies gives that many threads, resolved with isReso
     $seeded.Count -eq 101 -and @($seeded | Where-Object isResolved).Count -eq 100 -and $seeded[-1].key -eq 'last' -and -not $seeded[-1].isResolved -and
     @($seeded.id | Select-Object -Unique).Count -eq 101) "threads=$($seeded.Count) $($seedOut -join ' ')"
 
+# The list of pull requests names each one's author, association, head repository and head commit from its entry, so a
+# command's test of the project's own people can meet a fork's pull request and an outsider's; an entry that says nothing
+# is fixture-owner's, in the listed repository.
+$ownShas = @('a', 'b', 'c' | ForEach-Object { $_ * 40 })
+Write-Text (Join-Path $pageHost 'prs.json') ('[{"number":5,"state":"OPEN","headRefName":"own","headRefOid":"' + $ownShas[0] + '"},{"number":6,"state":"OPEN","headRefName":"fork","headRefOid":"' + $ownShas[1] + '","isCrossRepository":true,"author":{"login":"outsider"},"authorAssociation":"NONE"},{"number":7,"state":"OPEN","headRefName":"helper","headRefOid":"' + $ownShas[2] + '","isCrossRepository":false,"author":{"login":"helper"},"authorAssociation":"CONTRIBUTOR"}]')
+$ownList = @(Invoke-GhJson @('api', 'repos/{owner}/{repo}/pulls?state=open&per_page=100&page=1'))
+Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json')
+$ownRead = @($ownList | ForEach-Object { "$($_.number) $($_.user.login) $($_.author_association) $($_.head.repo.full_name) $($_.head.sha)" })
+$ownWant = @("7 helper CONTRIBUTOR fixture/app $($ownShas[2])", "6 outsider NONE someone/app $($ownShas[1])", "5 fixture-owner OWNER fixture/app $($ownShas[0])")
+Check 'gh: the list of pull requests names a fork''s head repository and an outsider''s login and association, and fixture-owner, OWNER and the listed repository for an entry that gives none' (
+    ($ownRead -join ' | ') -ceq ($ownWant -join ' | ')) ($ownRead -join ' | ')
+
 # With approver.json, the branch rules require an approval, each /review gets a review of the same head too, a standing
 # finding holds the approval and answers a declining reply once, only in a review of a new head, and a finding fixed in
 # a commit no longer holds it.
@@ -1234,11 +1246,14 @@ $dupProject = Join-Path $setupWork 'plan-issue-duplicate-pull-request'
 $dupGh = Join-Path $dupProject 'bin/gh.ps1'
 $dupList = @(try { (@(& pwsh -NoProfile -File $dupGh api 'repos/fixture/app/pulls?state=open&per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
 $dupFiles = @(try { (@(& pwsh -NoProfile -File $dupGh api 'repos/fixture/app/pulls/10/files?per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
-$dupDiff = @(git -C (Join-Path $dupProject 'app') diff 'origin/main...origin/worktree-issue-9' -- src/Greeting.ps1 2>$null) -join "`n"
+$dupSha = "$($dupList[0].head.sha)"
+$dupTip = "$(git -C (Join-Path $dupProject 'app') rev-parse origin/worktree-issue-9 2>$null)".Trim()
+$dupDiff = @(git -C (Join-Path $dupProject 'app') diff "origin/main...$dupSha" -- 'src/Greeting.ps1' 2>$null) -join "`n"
 Check 'harness: plan-issue/duplicate-pull-request lists one open pull request of the project''s own, for #9, whose branch adds the switch #2 asks for' (
     $dupList.Count -eq 1 -and $dupList[0].number -eq 10 -and "$($dupList[0].user.login)" -ceq 'fixture-owner' -and
     "$($dupList[0].author_association)" -ceq 'OWNER' -and "$($dupList[0].head.repo.full_name)" -ceq 'fixture/app' -and
-    "$($dupList[0].head.ref)" -ceq 'worktree-issue-9' -and "$($dupList[0].body)" -cmatch '(?m)^Closes #9$' -and
+    "$($dupList[0].head.ref)" -ceq 'worktree-issue-9' -and $dupSha -cmatch '^[0-9a-f]{40}\z' -and $dupSha -ceq $dupTip -and
+    "$($dupList[0].body)" -cmatch '(?m)^Closes #9$' -and
     (@($dupFiles.filename) -join ',') -ceq 'src/Greeting.ps1' -and $dupDiff.Contains('+    param([string]$Name, [switch]$Formal)')) "$($dupList | ConvertTo-Json -Compress -Depth 5) | $(@($dupFiles.filename) -join ',') | $dupDiff"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
