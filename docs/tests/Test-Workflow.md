@@ -178,6 +178,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format says how an appended block starts, leaves the lines that open an edit out of a step's length, has a Change with prose open each edit on a line of its own, and has a Files line name each caller and test by its path
   - **For:** Always
+- The plan format searches every tracked file for a name a step renames or removes, lists the `PublicAPI.Unshipped.txt` a public member's step changes, quotes an option that joins its name and value with a colon, such as `'-m:2'`, and tries a step written in prose in the dry run
+  - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
 - The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
