@@ -309,17 +309,23 @@ $m = @(foreach ($run in @('Invoke-Unsigned.ps1', (Join-Path $sweepEmpty 'Test-Em
 Check 'cleanup: Invoke-Unsigned.ps1 and Invoke-AllTests.ps1 delete an old work folder as a run starts' (-not $m.Count) ($m -join ', ')
 
 # A file held open (Windows) or a folder without write permission (elsewhere) keeps the folder from being deleted.
-$held = Join-Path $Work 'cleanup-held'
+$heldRoot = Join-Path $Work 'cleanup-held'
+$held = Join-Path $heldRoot 'project-template-test-999999999'
 $heldDir = Join-Path $held 'locked'
 New-Fixture $heldDir @{ 'held.txt' = 'x' }
+(Get-Item -LiteralPath $held).LastWriteTimeUtc = $old
 if (-not $IsWindows -and (id -u) -eq '0') { 'SKIP  cleanup: a folder it can''t delete (root can delete any file)' }
 else {
     $handle = $null
     if ($IsWindows) { $handle = [IO.File]::Open((Join-Path $heldDir 'held.txt'), 'Open', 'Read', 'None') } else { chmod 555 $heldDir }
     $threw = ''
-    try { $out = @(& $cleanup $held) }
+    try {
+        $swept = @(& (Join-Path $PSScriptRoot 'Remove-OldTestWork.ps1') -Path $heldRoot 3>&1)
+        $out = @(& $cleanup $held)
+    }
     catch { $threw = "$_" }
     finally { if ($handle) { $handle.Dispose() } else { chmod 755 $heldDir } }
+    Check 'cleanup: Remove-OldTestWork.ps1 warns of an old work folder it can''t delete, naming it, and goes on' ((-not $threw) -and ($swept.Count -eq 1) -and ("$($swept[0])" -ceq "Couldn't delete the old work folder: $held")) "$threw$($swept -join "`n")"
     Check 'cleanup: a folder it can''t delete prints its path and doesn''t fail the run' ((-not $threw) -and ($out -contains "Couldn't delete the work folder: $held") -and (Test-Path -LiteralPath $held)) "$threw$($out -join "`n")"
 }
 

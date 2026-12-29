@@ -9,7 +9,7 @@
     Deletes a folder there only when its name is a default work folder's, as the -Work parameters of the scripts in
     tests and tests/e2e give it, project-template-<suite>-<process ID>, when nothing was added to or removed from it for
     -Days days, and when no process has that ID now. Leaves every other folder, one named with -Work included, and a
-    link. Prints nothing, and goes on past a folder it can't delete.
+    link. Prints nothing but a warning that names each folder it can't delete, and goes on past it.
 
 .PARAMETER Path
     The folder to look in. Defaults to the temporary folder.
@@ -33,4 +33,5 @@ foreach ($folder in @(Get-ChildItem -LiteralPath $Path -Directory -Filter 'proje
     if ($Matches.name -cnotin $names -or $folder.LinkType -or $folder.LastWriteTimeUtc -gt $before) { continue }
     if (Get-Process -Id $id -ErrorAction SilentlyContinue) { continue }
     Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $folder.FullName) { Write-Warning "Couldn't delete the old work folder: $($folder.FullName)" }
 }

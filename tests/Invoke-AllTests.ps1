@@ -3,6 +3,7 @@
     Run every tests/Test-*.ps1 suite and every end-to-end fixture setup CI runs, and print one result line per run.
 
 .DESCRIPTION
+    First deletes the work folders that failed or killed runs left more than a day ago, with Remove-OldTestWork.ps1.
     Runs each Test-*.ps1 script in the folder in its own PowerShell process, up to -ThrottleLimit at once, and decides
     its result by its exit code. It then runs each "run: ./tests/e2e/<script>.ps1 ... -SetupOnly ..." line of
     .github/workflows/test-template.yml in the parent of -Path, with that line's arguments and -Work e2e-<n> in the

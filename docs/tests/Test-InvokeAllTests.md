@@ -16,7 +16,7 @@
   - It runs two suites at once and prints their results in name order, not the order they finish, and one at a time with `-Serial` or `-ThrottleLimit 1`
   - Two runs at once without `-Work` log to folders of their own, deleted when the run passes or finds no suites and kept when one fails
   - `tests/Remove-TestWork.ps1` deletes a folder or says it couldn't
-  - `tests/Remove-OldTestWork.ps1` deletes a default work folder older than a day whose process has ended, and leaves a new one, one whose process runs and any other name; `tests/Invoke-Unsigned.ps1` and `tests/Invoke-AllTests.ps1` call it
+  - `tests/Remove-OldTestWork.ps1` deletes a default work folder older than a day whose process has ended, leaves a new one, one whose process runs and any other name, and warns of one it can't delete, naming it; `tests/Invoke-Unsigned.ps1` and `tests/Invoke-AllTests.ps1` call it
   - Every suite with `-Work` keeps a folder of its own on a failure, or on an error, when it prints its path, and deletes it on a pass
   - Every suite that builds a template snapshot keeps Copier's mirrors in its work folder, not the user's cache
   - Every script that commits or tags in a fixture runs through `tests/Invoke-Unsigned.ps1`, which turns signing off for it under a config that signs, passes its parameters and exit code on, leaves the session's Git config as it was, also after an error, and warns, naming the file, when it can't delete its own
