@@ -191,6 +191,30 @@ try {
     $notesD = if (Test-Path -LiteralPath (Join-Path $releases 'v0.5.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.5.0') } else { '' }
     Check 'push: a line that [Unreleased] gained joins the entry files under one heading' ($run.Code -eq 0 -and ([regex]::Matches($notesD, '### Changed')).Count -eq 1 -and $notesD.IndexOf('- Old-style entry.') -ge 0 -and $notesD.IndexOf('- Old-style entry.') -lt $notesD.IndexOf('- D change.')) "$($run.Output) | $notesD"
 
+    # A merge whose own run never tagged it, and that a later release's commit contains, gets no tag of its own (the
+    # template's ADR-0963): neither a full clone nor a shallow one of the older merge offers a version above it.
+    $late = New-EntryClone 'late'
+    $shaLateA = Add-Commit $late @{ 'changelog.d/plan-a.md' = "### Added`n`n- Late A.`n" } 'Plan A'
+    $lateShallow = Join-Path $temp 'late-shallow'
+    & git clone -q --depth 1 --branch main ('file:///' + ((Join-Path $temp 'late.git') -replace '\\', '/')) $lateShallow 2>$null
+    $shaLateB = Add-Commit $late @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Late B.`n" } 'Plan B'
+    Set-Pulls $shaLateB 'Release: v0.3.1'
+    $null = Invoke-Publish $late @('-Commit', $shaLateB)
+    $lateNotes = Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.1')
+    Set-Pulls $shaLateA 'Release: v0.3.0'
+    $runs = @(foreach ($clone in $late, $lateShallow) { foreach ($more in @(), @('-WhatIf')) { Invoke-Publish $clone (@('-Commit', $shaLateA) + $more) } })
+    $wrong = @($runs | Where-Object { $_.Code -ne 0 -or -not $_.Output.Contains("The release v0.3.1 contains $shaLateA, so it is this merge's release: nothing to tag.") } | ForEach-Object { "exit $($_.Code): $($_.Output)" })
+    Check 'later release: a merge it contains gets no tag, in a full clone and a shallow one, with and without -WhatIf' (-not $wrong -and $lateNotes.Contains('- Late A.') -and $lateNotes.Contains('- Late B.') -and ((Get-OriginTag $late) -join ' ') -ceq 'v0.2.0 v0.3.1') "$($wrong -join ' | ') | $((Get-OriginTag $late) -join ' ') | $lateNotes"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.3.1') -Force
+    $run = Invoke-Publish $late @('-Commit', $shaLateA)
+    $lateAgain = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.1')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.1') } else { '' }
+    Check 'later release: its missing GitHub release is published with its own notes, those of every merge it holds' ($run.Code -eq 0 -and $lateAgain -ceq $lateNotes) "exit $($run.Code): $($run.Output) | $lateAgain"
+
+    & git -C $late remote set-url origin (Join-Path $temp 'late-gone.git')
+    $run = Invoke-Publish $late @('-Commit', $shaLateA)
+    Check 'later release: tags that can''t be read stop the script' ($run.Code -ne 0) $run.Output
+
     # Several entry files in one release come in the order they reached the branch, not by name, also in a
     # shallow clone like the release workflow's.
     $order = New-EntryClone 'order'
