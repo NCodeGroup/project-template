@@ -3598,6 +3598,9 @@ Check 'workflow: ship-plan under release: tag reads the published line it can''t
 # A workflow that follows the tag workflow never sees a tag a person or a session pushed.
 $m = @(Get-MissingText $shipFiles ('`gh run rerun <run id> --failed`', 'Then check that the release is there, not only the tag'))
 Check 'workflow: ship-plan runs the tag workflow''s failed jobs again once it pushed the tag, and checks the release, not only the tag' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('it tags nothing and says so, because that release is the plan''s (ADR-0963', '**A later release that holds the merge.**', '**A session that can''t push tags.** A Claude Code cloud session''s proxy refuses every tag push'))
+$m += @(Get-MissingText $stopFiles ('when a later release already holds the commit it ran on (ADR-0963)', 'then `git tag --contains <commit>`'))
+Check 'workflow: a merge that a later release holds gets no tag and no re-run of its release run, and ship-plan says what a session that can''t push tags does' (-not $m) ($m -join '; ')
 # A workflow_run run is filed under the default branch's newest commit, so the merge commit's runs never show it.
 $m = @(Get-MissingText $shipFiles ('look for one: a `.github/workflows/*.yml` or `*.yaml` file on `origin/<default>`, read with `git show`, whose `on:` holds `workflow_run`', 'so find it by its trigger: `gh api "repos/{owner}/{repo}/actions/workflows/<file name>/runs?event=workflow_run&per_page=100"`'))
 $m += @(Get-MissingText $shipFiles ('First wait, as above, until the tag workflow''s run on `<landed commit>` is `completed`', 'take the oldest one created at or after'))

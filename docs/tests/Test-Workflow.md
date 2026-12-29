@@ -819,6 +819,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` runs the tag workflow's failed jobs again once it pushed the tag, and checks the release, not only the tag
   - **For:** Always
+- A merge that a later release holds gets no tag of its own and no re-run of its release run, in `ship-plan` and Stop the Line, and `ship-plan` says what a session that can't push tags does (ADR-0963)
+  - **For:** Always
 - `ship-plan` under `release: tag` reads the `published` line it can't have as `yes`, so a tag that is there ends item 7
   - **For:** Always
 - `ship-plan` waits for a workflow of the project's own that runs off the tag workflow, found by its trigger, and reports no release it didn't see succeed
