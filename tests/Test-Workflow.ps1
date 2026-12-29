@@ -3236,7 +3236,7 @@ $m += @(Get-MissingText $reviewCopies ('Before you hand off, try each fix step w
 Check 'workflow: replan-step and review-plan-diff try a step whose Change gives code in a fenced block in a clean copy before they hand it off' (-not $m) ($m -join '; ')
 
 # review-plan-diff runs the generator and the suites one after another, and every command the Review checklist names.
-$m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one after another'))
+$m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one it gives to a later session, such as the one that lands the plan, included'))
 Check 'workflow: review-plan-diff runs the generator and the suites one after another, and runs every command the plan''s Review checklist names' (-not $m) ($m -join '; ')
 
 # ship-plan lists the protected paths the state script's protected-paths line names, and stops when it is unknown.
@@ -3416,6 +3416,9 @@ $m = @(Get-MissingText $planFormatFiles 'from a new file in the folder `[IO.Path
 Check 'workflow: the plan format''s dry run runs a Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $reviewCopies 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
 Check 'workflow: review-plan-diff runs a fix step''s Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('Give each commit and tag in the copy `git -c commit.gpgsign=false -c tag.gpgsign=false`', 'A line of the Review checklist names no runner but a person', 'look first for every file the gate keeps equal to the version file'))
+$m += @(Get-MissingText $reviewCopies ('one it gives to a later session, such as the one that lands the plan, included'))
+Check 'workflow: the dry run''s commits are unsigned, a Review checklist command runs before the first push, and the changelog step sets every file the gate keeps equal to the version file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('A .NET test that skips itself at run time', 'which a skipped test''s `NotExecuted` isn''t', '@($u | Where-Object { $_.outcome -ceq ''Passed'' }).Count -eq 3', 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }'))
 Check 'workflow: the plan format has a Done-when for .NET tests that can skip read each result''s outcome from a TRX file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('A text to insert in the middle of a file has no shape of its own: write it as a replacement of the line next to it', 'the rule on the closing square bracket wins: give, instead of the whole paragraph, a run of its whole lines that hold no link'))
