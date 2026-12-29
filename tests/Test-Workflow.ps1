@@ -3426,9 +3426,17 @@ $m = @(Get-MissingText $shipFiles ('or the extra instructions say `protected-pat
 Check 'workflow: ship-plan rewrites an open pull request''s Protected paths changed list when a push changed it, and keeps it when the list can''t be built' (-not $m) ($m -join '; ')
 # The TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits,
 # and warn, naming the folder, when it is still there, in every copy.
-$m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }; $u = @(([xml](Get-Content -Raw -LiteralPath $t[0].FullName)).TestRun.Results.UnitTestResult); $ok = @(')
+$m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }; [xml]$x = Get-Content -Raw -LiteralPath $t[0].FullName; $u = @($x.TestRun.Results.UnitTestResult); $ok = @(')
 $m += @(((Get-CommandCopies 'plan-bugfix') + $planFormatFiles + 'template\.claude\commands\plan-fable.md') | Select-Object -Unique | Where-Object { $x = Read-GeneratedText (Join-Path $repoRoot $_); $x.Contains('if ($t.Count -ne 1) { exit 1 }') -or $x.Contains('-ErrorAction SilentlyContinue; exit 1 }') } | ForEach-Object { "${_}: a TRX example still exits before it removes its temporary folder, or without naming the folder it can't remove" })
 Check 'workflow: the TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits, and warn naming it when it stays, in every copy' (-not $m) ($m -join '; ')
+# A planner copies a sample command as it stands, so none breaks the format's own rule against a closing square bracket
+# right before an opening parenthesis.
+$m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'workflow/templates') -Filter *.md) {
+        foreach ($span in [regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?<!`)`([^`\n]+)`(?!`)')) {
+            if ($span.Groups[1].Value.Contains('$') -and $span.Groups[1].Value.Contains('](')) { "$($file.Name): $($span.Groups[1].Value)" }
+        }
+    })
+Check 'workflow: no sample command in the templates holds a closing square bracket right before an opening parenthesis' (-not $m) ($m -join '; ')
 # A choice among ways to carry out one rule is the planner's, and one that changes a record, an instruction file or a
 # convention's reach needs a decision, in every copy of the Definition of Ready.
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('two wordings of the same rule or two places to fix one bug, is no such choice: the planner makes it and records it under the plan''s Decisions', 'or that sets how far a convention of the whole repository reaches'))

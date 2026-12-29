@@ -83,6 +83,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format writes an insert in the middle of a file as a replacement of the line next to it, and gives a run of whole lines without the link as the text to find in a wrapped paragraph that holds one
   - **For:** Always
+- No sample command in `workflow/templates/` holds a closing square bracket right before an opening parenthesis, which the plan format keeps out of a Done-when
+  - **For:** Always
 - The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
   - **For:** Always
 - The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
