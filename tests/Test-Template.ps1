@@ -225,7 +225,7 @@ foreach ($linkCase in $linkCases.Keys) {
 }
 
 $common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig', '.github\copilot\settings.json',
-    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
+    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\check-instructions.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
@@ -608,6 +608,9 @@ Check 'tools/repeated-rules.mjs: every node --test case passes' ($LASTEXITCODE -
 $applyOutput = node --test "$repoRoot/tests/node/apply-plan-step.test.mjs" 2>&1 | Out-String
 Check 'template/.template/apply-plan-step.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $applyOutput.Trim()
 # template/.template/read-skill.mjs has no suite of its own either, so this suite runs its cases.
+$instructionOutput = node --test "$repoRoot/tests/node/check-instructions.test.mjs" 2>&1 | Out-String
+Check 'template/.template/check-instructions.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $instructionOutput.Trim()
+
 $readSkillOutput = node --test "$repoRoot/tests/node/read-skill.test.mjs" 2>&1 | Out-String
 Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $readSkillOutput.Trim()
 # workflow/watch-pull-requests.mjs has no suite of its own either, so this suite runs its cases.
@@ -704,6 +707,21 @@ foreach ($case in $cases) {
             }) | Out-String
     } finally { Pop-Location }
     Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
+    # The check lists the project's files with git, so it runs over a repository of its own whose folder isn't the render's.
+    $instructionGit = Join-Path $Work "$name-instructions"
+    git -c core.autocrlf=false init -q $instructionGit
+    Push-Location -LiteralPath $dest
+    try {
+        $env:GIT_DIR = Join-Path $instructionGit '.git'
+        $env:GIT_WORK_TREE = $dest
+        $instructionOut = node .template/check-instructions.mjs 2>&1 | Out-String
+        $instructionExit = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE -ErrorAction SilentlyContinue
+        Pop-Location
+    }
+    Remove-Item -LiteralPath $instructionGit -Recurse -Force
+    Check "${name}: the instruction files load within the limits of .template/check-instructions.mjs" ($instructionExit -eq 0 -and $instructionOut.Contains('Instruction files: every session loads')) $instructionOut
     # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
     # may write it without the heading (#674).
     $headingLinks = @(Get-ProjectHeadingLink $dest ($markdownFiles | ForEach-Object { $_.Replace('\', '/') }) $skipIfExists)
