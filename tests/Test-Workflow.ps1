@@ -3984,6 +3984,9 @@ Check 'workflow: the plan format has a Done-when test the exit code right after 
 $m = @(Get-MissingText ((Get-CommandCopies 'execute-step')) ('and never escalate for that alone', 'Its exit code 3 means that the step holds no such edit'))
 $m += @(Get-MissingText ($planFormatFiles) ('A step that restores whole files from a commit copies none of their text', 'No step tells its executor to run the script'))
 Check 'workflow: a step can be done without the apply script and can restore whole files from a commit' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles) 'For each type of file a step writes, read the instructions that apply to it')
+$m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'against the instruction files that apply to that file')
+Check 'workflow: a planner and an executor check a step against the instruction files that apply to its files' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
