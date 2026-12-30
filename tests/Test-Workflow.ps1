@@ -3935,6 +3935,9 @@ Check 'workflow: a fixed thread is resolved before the approval is awaited, also
 $m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('look for a file Git ignores, which `git status` never shows', 'any other exit code is a failed read: commit nothing, stop and say so', 'never stage it with `git add -f`, and never leave the step `[x]`'))
 $m += @(Get-MissingText $planFormatFiles ('A step that runs a generator names every file it writes, or the folder or set that holds them', 'one it prints is ignored, and the coordinator escalates the step'))
 Check 'workflow: orchestrate-plan escalates a step whose file Git ignores, and the plan format lists each file a generator writes' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('A text to find that has to take one in, such as a line with a Markdown link that the step moves or deletes', 'matches it literally, and `PLAN.md`, not the snapshot, is what runs'))
+$m += @(Get-MissingText (@($planFormatFiles) + (Get-CommandCopies 'replan-step')) 'one step that hasn''t run ends its Done-when with the gate, the highest-numbered one')
+Check 'workflow: a text to find may hold a Markdown link a step moves or deletes, and one final gate stays on the highest-numbered step' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
