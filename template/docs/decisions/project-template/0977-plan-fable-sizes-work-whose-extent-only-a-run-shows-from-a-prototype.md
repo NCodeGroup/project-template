@@ -1,4 +1,4 @@
-# 0976. /plan-fable sizes work whose extent only a run shows from a prototype
+# 0977. /plan-fable sizes work whose extent only a run shows from a prototype
 
 - **Status:** Accepted
 - **Date:** 2026-12-30

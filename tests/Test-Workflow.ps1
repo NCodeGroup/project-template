@@ -4000,7 +4000,7 @@ Check 'workflow: every planning command stops on a closed issue unless the reque
 $m = @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\commands\plan-fable.md')) ('start no planner and write no `PLAN.md`: name it, by its URL or its branch, with the files, and ask me', 'a read that fails never counts as no claim.'))
 Check 'workflow: plan-fable stops before its planner starts when other work already makes the change' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\commands\plan-fable.md')) ('the section says `extent unknown` and stops nothing', 'building any prototype but the one an `extent unknown` work needs first'))
-Check 'workflow: plan-fable sizes work whose extent only a run shows from a prototype (ADR-0976)' (-not $m) ($m -join '; ')
+Check 'workflow: plan-fable sizes work whose extent only a run shows from a prototype (ADR-0977)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues')) 'Leave out an entry when one of its issues has a plan already, also one posted from another clone')
 $m += @(Get-MissingText ((Get-CommandCopies 'run-issues-all-in')) 'one that has a plan already, since a plan snapshot by the project''s own people that isn''t stale is among its comments')
 Check 'workflow: a run leaves out an issue that has a plan already before its summary' (-not $m) ($m -join '; ')
