@@ -395,7 +395,7 @@ Only the planning session posts; the executor never calls `gh`.
   - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.
   - An issue you name that isn't ready to plan, such as one that has a plan already or waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
 - It asks nothing.
-- It fixes every follow-up and every NCode Review finding that holds in that pull request:
+- It fixes every follow-up and every NCode Review finding that holds in that pull request, but one whose design your instructions reserve for a planner or a person it can't call on, or that waits on open work, which it files ([ADR-0973](template/docs/decisions/project-template/0973-an-all-in-run-leaves-a-follow-up-another-planner-or-open-work-holds.md)):
   - Out of scope included.
   - Each nit that holds in a review of its own plan, which gets a fix step like any other finding.
   - Protected paths too, when you name the issues by number rather than give a filter.

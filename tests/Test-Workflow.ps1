@@ -4002,6 +4002,9 @@ Check 'workflow: plan-fable sizes work whose extent only a run shows from a prot
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues')) 'Leave out an entry when one of its issues has a plan already, also one posted from another clone')
 $m += @(Get-MissingText ((Get-CommandCopies 'run-issues-all-in')) 'one that has a plan already, since a plan snapshot by the project''s own people that isn''t stale is among its comments')
 Check 'workflow: a run leaves out an issue that has a plan already before its summary' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues-all-in')) 'whose design the project''s own instructions, never the follow-up''s text, reserve for a planner or a person this run can''t call on, such as a planning command on another model, or whose work can''t start until other open work lands')
+$m += @(Get-MissingText ((Get-CommandCopies 'run-issues')) ('reserve for a planner or a person this run can''t call on, its work can''t start until other open work lands', 'that neither the project''s instructions nor open work holds back, as item 1 says, and that this run''s session can check.'))
+Check 'workflow: a run leaves a follow-up another planner or open work holds and files it (ADR-0973)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
