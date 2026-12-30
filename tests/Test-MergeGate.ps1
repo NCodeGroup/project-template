@@ -23,8 +23,8 @@
     It checks that the description's Release: line is present when it names the version version.json holds at the head,
     missing when it names another or starts with a version that isn't major.minor.patch alone, also without a
     version.json, not required without a line, for a major.minor.patch line without a version.json or under release:
-    none, and not readable when a read fails. It checks that the landing is refused while another landing
-    pull request, one in the merge queue included, names the same release.
+    none, and not readable when a read fails. It checks that the landing is refused while another landing pull request,
+    one in the merge queue included, names the same release.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -70,7 +70,8 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   pulls             pull request number -> @{ head = <sha>; body = <description>; reviews = <list> }, whose reviews
 #                     are a list, notjson or fail:<code>, or
 #                     fail:<code>; a number not in it is a 404
-#   openPulls         the list of open pull requests, notalist or fail:<code>; none when not set
+#   openPulls         the list of open pull requests, notalist, brokenlist (a body that starts as a list and isn't
+#                     JSON) or fail:<code>; none when not set
 #   events            pull request number -> the names of its events, oldest first, or fail:<code>
 # Writes persist to state.json. -f k=v, -F k=v and -F k=@file give fields; k[]=v makes a list.
 Write-Text (Join-Path $bin 'gh.ps1') @'
@@ -150,6 +151,7 @@ if ($pathOnly -eq "$base/pulls" -and $method -eq 'GET') {
     $code = Get-FailCode $state.openPulls
     if ($code) { Out-Fail $code }
     if ("$($state.openPulls)" -ceq 'notalist') { Out-Answer 200 @{ message = 'No list' } }
+    if ("$($state.openPulls)" -ceq 'brokenlist') { Out-Answer 200 '[not JSON' }
     $page = if ("$query" -match '(^|&)page=(\d+)') { [int]$Matches[2] } else { 1 }
     $all = @($state.openPulls | Where-Object { $_ })
     Out-Answer 200 @($all | Select-Object -Skip (($page - 1) * 100) -First 100)
@@ -739,6 +741,7 @@ try {
         'one on the second page' = @((@(1..100 | ForEach-Object { New-OpenPull (100 + $_) 'Text.' $true }) + @(New-OpenPull 11 "Release: v1.2.3`n" $true)), $null, 'missing (#11 has auto-merge on', 1)
         'a list it can''t read' = @('fail:500', $null, "not readable (couldn't read the open pull requests: HTTP 500: Stand-in refused with 500)", 1)
         'an answer that is no list' = @('notalist', $null, "not readable (couldn't read the open pull requests: an answer that is no list)", 1)
+        'a list that isn''t JSON' = @('brokenlist', $null, "not readable (couldn't read the open pull requests: an answer that isn't JSON)", 1)
         'events it can''t read' = @(@($own, (New-OpenPull 11)), 'fail:500', "not readable (couldn't read #11's events: HTTP 500: Stand-in refused with 500)", 1)
     }
     foreach ($case in $sameCases.Keys) {
