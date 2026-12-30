@@ -3981,6 +3981,9 @@ $m += @(Get-MissingText ($bugfixCopies) '--results-directory $r ''--'' RunConfig
 Check 'workflow: the plan format and the bugfix kind quote a bare -- in their dotnet test examples' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($planFormatFiles) ('A Done-when command goes on after a script that ends with `exit 1`', 'if ($LASTEXITCODE) { ''Test-AdrIndex failed''; exit 1 }'))
 Check 'workflow: the plan format has a Done-when test the exit code right after each script and native command' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'execute-step')) ('and never escalate for that alone', 'Its exit code 3 means that the step holds no such edit'))
+$m += @(Get-MissingText ($planFormatFiles) ('A step that restores whole files from a commit copies none of their text', 'No step tells its executor to run the script'))
+Check 'workflow: a step can be done without the apply script and can restore whole files from a commit' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

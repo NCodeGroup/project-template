@@ -342,6 +342,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `execute-step` and `review-plan-diff` find a long plan's headings first and read only the sections and steps they need
   - **For:** Always
+- `execute-step` makes a step's edits by hand where the repository lacks `.template/apply-plan-step.mjs`, and the plan format says how a step restores whole files from a commit
+  - **For:** Always
 
 ## `finish-plan`
 
