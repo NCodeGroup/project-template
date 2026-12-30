@@ -3938,6 +3938,11 @@ Check 'workflow: orchestrate-plan escalates a step whose file Git ignores, and t
 $m = @(Get-MissingText $planFormatFiles ('A text to find that has to take one in, such as a line with a Markdown link that the step moves or deletes', 'matches it literally, and `PLAN.md`, not the snapshot, is what runs'))
 $m += @(Get-MissingText (@($planFormatFiles) + (Get-CommandCopies 'replan-step')) 'one step that hasn''t run ends its Done-when with the gate, the highest-numbered one')
 Check 'workflow: a text to find may hold a Markdown link a step moves or deletes, and one final gate stays on the highest-numbered step' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('A withdrawn snapshot, one where the comment''s second line that isn''t blank starts with `Withdrawn:`, is stale once the first two hold', 'leave out one that was withdrawn, its second line that isn''t blank starting with `Withdrawn:`'))
+$m += @(Get-MissingText $epicRunnerFiles 'unless it was withdrawn, its second line that isn''t blank starting with `Withdrawn:` (ADR-0966)')
+$m += @(Get-MissingText $planFormatFiles ('A session that gives up a plan it posted', 'the snapshot still counts'))
+$m += @(Get-MissingText (Get-CommandCopies 'replan-step') 'mark this plan''s snapshot on the dropped issue as withdrawn')
+Check 'workflow: a withdrawn plan snapshot stops no planning command, claims nothing and puts no story in progress, and a session that gives up a plan marks its snapshot so (ADR-0966)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
