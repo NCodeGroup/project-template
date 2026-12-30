@@ -281,6 +281,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - `reproducible-build` for a .NET library (`stack: dotnet` and `nuget_package: true`).
   - `Check sign-off` where `contributions: open`.
   - `Markdown checks` for every project: the `markdown` job of `ci.yml`, which runs `.template/check-markdown.mjs` on the Markdown files Git tracks outside any `vendor/` folder, whose copies keep their source's links, so a relative link or heading anchor that points nowhere fails it.
+    - It also fails when the project's instruction files load too much, as `.template/check-instructions.mjs` finds.
   - `Dependency review` for every project: `.github/workflows/dependency-review.yml`, which fails a pull request that adds a dependency with a known vulnerability of moderate severity or above.
     - A merge group passes at once, and so does a private repository, where GitHub offers dependency review only with GitHub Advanced Security ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
   - `Container image` where the `container_dockerfile` answer names one or more Dockerfiles: `.github/workflows/container-image.yml` builds each image for each platform, runs its own check and scans it with Grype, and its one `Container image` job fails when any image doesn't build or has a vulnerability of high severity or above that has a fix.
