@@ -3932,6 +3932,9 @@ $m = @(Get-MissingText $epicRunFiles ('The `finish` action of a story that has n
 Check 'workflow: in a cloud session, the run-epic pass finishes a merged story itself when it has no worker and no worktree holds its plan' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('Go through the threads at every check, before item 2 and before the recommendation', 'at most once for each head, and await its review like any other', 'this case doesn''t wait for the approval either', 'first resolve, under `merge=auto`, each thread that Land the Pull Request item 3 lets the run resolve'))
 Check 'workflow: a fixed thread is resolved before the approval is awaited, also for a fix outside the commits, and one more review of the head is asked for (ADR-0066)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') ('look for a file Git ignores, which `git status` never shows', 'any other exit code is a failed read: commit nothing, stop and say so', 'never stage it with `git add -f`, and never leave the step `[x]`'))
+$m += @(Get-MissingText $planFormatFiles ('A step that runs a generator names every file it writes, or the folder or set that holds them', 'one it prints is ignored, and the coordinator escalates the step'))
+Check 'workflow: orchestrate-plan escalates a step whose file Git ignores, and the plan format lists each file a generator writes' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
