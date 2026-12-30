@@ -324,6 +324,11 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `node .template/watch-pull-requests.mjs --until <time> --commit <commit>` runs `.template/check-default-branch.mjs`'s check on a commit, such as a pull request's merge commit, until two checks in a row print `state=runs`, one prints `state=stopped` or the time passes, and prints the last check's lines
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, and that no list item is only a link to a decision record, which names its title too, skipping code and links with a scheme; CI's `Markdown checks` job runs it
   - A documentation site's `.mdx` pages are left to the site's build
+  - Given no file, it runs `.template/check-instructions.mjs` after the links
+- `.template/check-instructions.mjs`: Bounds what the project's instruction files put into an agent's context ([ADR-0976](../template/docs/decisions/project-template/0976-an-instruction-file-loads-with-the-files-its-rules-govern-within-a-size-limit.md))
+  - It fails on an instruction file over 65,000 characters, and on more than 160,000 that every session loads or that touching one file adds
+  - It also fails on a shared file with no `applyTo`, on an `@` import Copilot CLI would load twice, and on a scoped file no `.claude/rules/` file names for the same paths
+  - `.github/instructions/budgets.json`, which `--write` writes, raises a limit for a project whose split waits
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
   - `/audit-conventions` runs it to find a file that needs the paved path for high-churn files ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))

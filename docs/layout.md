@@ -204,6 +204,7 @@
   - `transcript-review.test.mjs`, the `node --test` cases of `tools/transcript-review.mjs`, which drive it with seeded transcripts and a stand-in `gh`.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
   - `repeated-rules.test.mjs`, the `node --test` cases of `tools/repeated-rules.mjs`, which drive it with two fixture repositories and a stand-in `gh`.
+  - `check-instructions.test.mjs`, the `node --test` cases of `template/.template/check-instructions.mjs`, which drive it on plain values and small Git repositories.
   - `markdown.mjs`, which `tests/Test-Markdown.ps1` runs:
     - Checks the table rows, long lines and relative links of `README.md`, `USAGE.md`, `CONTRIBUTING.md` and the `docs/` pages.
     - Rewrites a table as a list.
