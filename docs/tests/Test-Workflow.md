@@ -716,6 +716,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `run-issues` and `run-feedback` count a head as reviewed once any review of it ran every reviewer it started, and none whose reviews all say that a reviewer failed or nothing was reviewed, for which they ask once more and then recommend no merge (ADR-0957, ADR-0965)
   - **For:** Always
+- `run-issues` and `run-feedback` land a pull request whose alerts their session is refused only when a person asks for it there, the gate shows both parts and CodeQL passed (ADR-0975)
+  - **For:** Always
 - `run-issues` and `run-issues-all-in` leave a follow-up whose design the project reserves for another planner, or whose work waits on open work, and file it (ADR-0973)
   - **For:** Always
 - `run-issues` and `run-issues-all-in` leave out an issue whose plan snapshot isn't stale before the run summary, naming the comment

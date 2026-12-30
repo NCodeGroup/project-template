@@ -4009,6 +4009,8 @@ $m = @(Get-MissingText ($bugfixCopies) ('When the bug is a flaky test, which fai
 Check 'workflow: the bugfix kind has a case for a flaky test no test can make fail on demand' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies 'run-issues') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) 'or one that pins vendored files by hash, such as `brand.lock.json`: every `*.lock.json` and `*.lock` file is one')
 Check 'workflow: the protected-path rule counts a lock file that pins vendored files by hash (ADR-0974)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('A refused read alone never permits it.', 'My word covers this pull request alone and lifts no other condition of Land the Pull Request.', 'printed `code scanning by CodeQL: present` and `secret scanning push protection: present`', 'but where that item''s last bullet lets my word land it', 'this session lands no pull request without my word'))
+Check 'workflow: a session refused the alert reads lands a pull request only on a person''s word in that session (ADR-0975)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
