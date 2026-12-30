@@ -3979,6 +3979,8 @@ Check 'workflow: a follow-up title takes at most 70 characters before the suffix
 $m = @(Get-MissingText ($planFormatFiles) ('--results-directory $r ''--'' RunConfiguration.TreatNoTestsAsError=true', 'PowerShell drops an unquoted one'))
 $m += @(Get-MissingText ($bugfixCopies) '--results-directory $r ''--'' RunConfiguration.TreatNoTestsAsError=true')
 Check 'workflow: the plan format and the bugfix kind quote a bare -- in their dotnet test examples' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles) ('A Done-when command goes on after a script that ends with `exit 1`', 'if ($LASTEXITCODE) { ''Test-AdrIndex failed''; exit 1 }'))
+Check 'workflow: the plan format has a Done-when test the exit code right after each script and native command' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
