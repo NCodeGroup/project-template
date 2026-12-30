@@ -3951,6 +3951,8 @@ $m = @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'make the check a
 $m += @(Get-MissingText $issuePlanFiles 'that `/run-issues #<number>` makes it and records the result')
 $m += @(Get-MissingText $triageFiles 'So is one whose only work is a check that changes no file: when a session can make it, its next command is `/run-issues #<number>`')
 Check 'workflow: run-issues-all-in, plan-issue and triage-issues send a check that changes no file to the run that makes it (ADR-0967)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@($replanCopies) + @($reviewCopies) + @($planFormatFiles)) ('When the clone, the checkout in it or a move into the folder fails, stop the dry run', 'only once `git rev-parse --show-toplevel` names the copy, not the plan''s checkout', 'clone into a new folder under the one `[IO.Path]::GetTempPath()` names instead'))
+Check 'workflow: `replan-step`, `review-plan-diff` and the plan format stop a dry run whose copy can''t be made or entered, and make every write there with the copy''s path' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

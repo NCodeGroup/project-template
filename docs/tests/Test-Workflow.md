@@ -550,6 +550,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` and `review-plan-diff` try a step whose Change gives code or a fixed text in a fenced block in a clone beside the main checkout before they hand it off
   - **For:** Always
+- `replan-step`, `review-plan-diff` and the plan format stop a dry run whose copy can't be made or entered, and make every write there with the copy's path
+  - **For:** Always
 - replan-step writes no closing step for a brief that keeps what the shipped code does in a file its plan already changes, and keeps other sessions' build servers
   - **For:** Always
 
