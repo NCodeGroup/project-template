@@ -22,12 +22,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { main as checkInstructions } from './check-instructions.mjs';
+import { fenceTracker, main as checkInstructions } from './check-instructions.mjs';
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
-// A fence opens and closes at any indentation, so a fenced block indented under a list item, as CommonMark reads one
-// there, is skipped too.
-const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 const INLINE_CODE = /`[^`]*`/g;
 const VENDORED = /(^|\/)vendor\//i;
 const ENTRY_FILE = /(^|\/)changelog\.d\/(?!README\.md$)[^/]+\.md$/i;
@@ -42,22 +39,6 @@ function continuesItem(item, next) {
   if (next === undefined || next.trim() === '') return false;
   const indent = (line) => line.length - line.trimStart().length;
   return indent(next) > indent(item) && !ITEM_OR_FENCE.test(next);
-}
-
-// Returns a function that takes a text's lines in order and returns true for each line that opens, is inside or closes
-// a fenced code block. A block closes only on a bare run of its opening character at least as long, and an unclosed
-// block runs to the end.
-function fenceTracker() {
-  let open = '';
-  return (line) => {
-    const match = FENCE.exec(line);
-    if (open === '') {
-      if (match) open = match[1];
-      return match !== null;
-    }
-    if (match && match[1][0] === open[0] && match[1].length >= open.length && match[2].trim() === '') open = '';
-    return true;
-  };
 }
 
 /**

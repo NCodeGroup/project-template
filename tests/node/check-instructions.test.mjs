@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ALWAYS_LIMIT,
   FILE_LIMIT,
   SCOPED_LIMIT,
   globPattern,
@@ -56,12 +57,20 @@ test('scopeOf reads a string, a list and a missing key', () => {
   assert.deepEqual(scopeOf(rule(['a/**', 'b.md'], 'n'), 'paths'), ['a/**', 'b.md']);
   assert.deepEqual(scopeOf('---\r\npaths: ["a", "b"]\r\n---\r\n', 'paths'), ['a', 'b']);
   assert.equal(scopeOf('---\ndescription: d\n---\n', 'applyTo'), null);
+  assert.equal(scopeOf('---\napplyTo: ""\n---\n', 'applyTo'), null);
+  assert.equal(scopeOf('---\npaths:\n---\n', 'paths'), null);
   assert.equal(scopeOf('# No front matter\n', 'applyTo'), null);
 });
 
 test('importsOf resolves each @ path from the file and skips code and an address', () => {
   const text = 'See @docs/a.md.\n- @./b.md — b\n`@c.md` and ``a `b` @d.md``\n```\n@e.md\n```\nme@example.com\n';
   assert.deepEqual(importsOf('.claude/rules/x.md', text), ['.claude/rules/docs/a.md', '.claude/rules/b.md']);
+});
+
+test('importsOf closes a fence only on a bare run as long as its opening, and an unclosed one runs to the end', () => {
+  const closed = '````md\n```js\n@a.md\n```\n@b.md\n`````\n@c.md\n';
+  assert.deepEqual(importsOf('AGENTS.md', closed), ['c.md']);
+  assert.deepEqual(importsOf('AGENTS.md', '@a.md\n~~~\n~~~ js\n@b.md\n'), ['a.md']);
 });
 
 test('survey tells what every session loads from what a touched file adds', () => {
@@ -102,7 +111,7 @@ test('survey names a scoped file no Claude Code rule names for each of its paths
   const { problems } = survey(Object.keys(files), (path) => files[path]);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /a\.instructions\.md: no \.claude\/rules\/ file names it for lib\/\*\*, /);
-  const { '.claude/rules/a.md': a, '.claude/rules/b.md': b, ...copilotOnly } = files;
+  const copilotOnly = Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith('.claude/')));
   assert.deepEqual(survey(Object.keys(copilotOnly), (path) => copilotOnly[path]).problems, []);
 });
 
@@ -138,6 +147,37 @@ test('the command fails on a file and on a touched file over their limits, and -
   assert.ok(!existsSync(join(root, budgets)));
 });
 
+test('the command accepts each size at its limit and fails one character past it', (t) => {
+  const name = (letter) => `.github/instructions/${letter}.instructions.md`;
+  // Files of at most FILE_LIMIT characters with one scope and the given total size.
+  const scoped = (applyTo, total) => {
+    const files = {};
+    for (let left = total, letter = 97; left > 0; letter += 1) {
+      const size = Math.min(left, FILE_LIMIT);
+      files[name(String.fromCharCode(letter))] = shared(applyTo, size - shared(applyTo).length);
+      left -= size;
+    }
+    return { ...files, 'a.cs': '' };
+  };
+  assert.equal(run(project(t, { 'AGENTS.md': 'x'.repeat(FILE_LIMIT) })).status, 0);
+  assert.equal(run(project(t, { 'AGENTS.md': 'x'.repeat(FILE_LIMIT + 1) })).status, 1);
+
+  assert.equal(run(project(t, scoped('**/*.cs', SCOPED_LIMIT))).status, 0);
+  const touched = run(project(t, scoped('**/*.cs', SCOPED_LIMIT + 1)));
+  assert.equal(touched.status, 1);
+  assert.match(touched.out, /^Touching a\.cs loads 160,001 characters of scoped instructions, over 160,000; /);
+
+  assert.equal(run(project(t, scoped('**', ALWAYS_LIMIT))).status, 0);
+  const root = project(t, scoped('**', ALWAYS_LIMIT + 1));
+  const always = run(root);
+  assert.equal(always.status, 1);
+  assert.match(always.out, /^Every session loads 160,001 characters of instructions, over 160,000; /);
+  assert.equal(run(root, 'check-instructions.mjs', '--write').status, 0);
+  const budgets = JSON.parse(readFileSync(join(root, '.github/instructions/budgets.json'), 'utf8'));
+  assert.deepEqual(budgets, { always: ALWAYS_LIMIT + 1 });
+  assert.equal(run(root).status, 0);
+});
+
 test('the command names a budget nothing needs and exits 2 when a read fails', (t) => {
   const file = '.github/instructions/budgets.json';
   const root = project(t, { 'AGENTS.md': 'x', [file]: JSON.stringify({ files: { 'gone.md': FILE_LIMIT + 1, 'AGENTS.md': 5 } }) });
@@ -145,8 +185,10 @@ test('the command names a budget nothing needs and exits 2 when a read fails', (
   assert.equal(stale.status, 1);
   assert.match(stale.out, /gone\.md is no instruction file/);
   assert.match(stale.out, /AGENTS\.md needs no budget of 5/);
-  writeFileSync(join(root, file), '{');
-  assert.equal(run(root).status, 2);
+  for (const invalid of ['{', '{"always":0}', '{"scoped":1.5}', '{"files":{"AGENTS.md":"70000"}}']) {
+    writeFileSync(join(root, file), invalid);
+    assert.equal(run(root).status, 2, invalid);
+  }
   assert.equal(run(project(t, { 'AGENTS.md': 'x' }, false)).status, 2);
 });
 

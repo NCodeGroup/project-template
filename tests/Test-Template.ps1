@@ -607,10 +607,10 @@ Check 'tools/repeated-rules.mjs: every node --test case passes' ($LASTEXITCODE -
 # template/.template/apply-plan-step.mjs has no suite of its own either, so this suite runs its cases.
 $applyOutput = node --test "$repoRoot/tests/node/apply-plan-step.test.mjs" 2>&1 | Out-String
 Check 'template/.template/apply-plan-step.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $applyOutput.Trim()
-# template/.template/read-skill.mjs has no suite of its own either, so this suite runs its cases.
+# template/.template/check-instructions.mjs has no suite of its own either, so this suite runs its cases.
 $instructionOutput = node --test "$repoRoot/tests/node/check-instructions.test.mjs" 2>&1 | Out-String
 Check 'template/.template/check-instructions.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $instructionOutput.Trim()
-
+# template/.template/read-skill.mjs has no suite of its own either, so this suite runs its cases.
 $readSkillOutput = node --test "$repoRoot/tests/node/read-skill.test.mjs" 2>&1 | Out-String
 Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $readSkillOutput.Trim()
 # workflow/watch-pull-requests.mjs has no suite of its own either, so this suite runs its cases.
@@ -719,8 +719,8 @@ foreach ($case in $cases) {
     } finally {
         Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE -ErrorAction SilentlyContinue
         Pop-Location
+        Remove-Item -LiteralPath $instructionGit -Recurse -Force
     }
-    Remove-Item -LiteralPath $instructionGit -Recurse -Force
     Check "${name}: the instruction files load within the limits of .template/check-instructions.mjs" ($instructionExit -eq 0 -and $instructionOut.Contains('Instruction files: every session loads')) $instructionOut
     # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
     # may write it without the heading (#674).

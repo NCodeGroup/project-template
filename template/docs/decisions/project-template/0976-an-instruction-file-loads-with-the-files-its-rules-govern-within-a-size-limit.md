@@ -5,9 +5,10 @@
 
 ## Context
 
-An agent's instructions take part of the context window that its work needs. Copilot CLI and Claude Code load `AGENTS.md`
-and `CLAUDE.md` in every session, and a scoped file, one with an `applyTo` in `.github/instructions/` or `paths` in
-`.claude/rules/`, when the agent touches a file its globs name.
+An agent's instructions take part of the context window that its work needs.
+[Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-instructions-locations)
+and Claude Code load `AGENTS.md` and `CLAUDE.md` in every session, and a scoped file, one with an `applyTo` in
+`.github/instructions/` or `paths` in `.claude/rules/`, when the agent touches a file its globs name.
 
 [ADR-0001](0001-conventions-and-lessons-live-in-the-repository.md) has each lesson written into an instruction file, so
 these files only grow. A file scoped to a whole language, such as `**/*.cs`, becomes the place for every lesson about
@@ -16,7 +17,8 @@ with "Static system messages and tool definitions exceed the model's usable cont
 room for the task.
 
 A long file isn't read whole either: one read returns at most 25,000 tokens in Claude Code and about 20 KB in Copilot
-CLI, so a rule late in the file can go unread.
+CLI ([ADR-0906](0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md)), so a rule late in
+the file can go unread.
 
 Nothing showed the growth: each change adds a few lines, and a review sees only those.
 

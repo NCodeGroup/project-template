@@ -29,6 +29,26 @@ const ENTRIES = ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md', 'GEMINI.md', '.g
 const SHARED = /^\.github\/instructions\/.+\.instructions\.md$/;
 const RULE = /^\.claude\/rules\/.+\.md$/;
 
+// A fence opens and closes at any indentation, so a fenced block indented under a list item, as CommonMark reads one
+// there, is skipped too.
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
+
+// Returns a function that takes a text's lines in order and returns true for each line that opens, is inside or closes
+// a fenced code block. A block closes only on a bare run of its opening character at least as long, and an unclosed
+// block runs to the end.
+export function fenceTracker() {
+  let open = '';
+  return (line) => {
+    const match = FENCE.exec(line);
+    if (open === '') {
+      if (match) open = match[1];
+      return match !== null;
+    }
+    if (match && match[1][0] === open[0] && match[1].length >= open.length && match[2].trim() === '') open = '';
+    return true;
+  };
+}
+
 /** Splits a list of globs at its commas, but for the commas inside braces, and expands each brace. */
 export function globsOf(list) {
   const parts = [];
@@ -63,7 +83,7 @@ export function globPattern(glob) {
   return new RegExp(`^${source}$`);
 }
 
-/** The globs a front matter's key holds, as a string or a list, or null when it has no such key. */
+/** The globs a front matter's key holds, as a string or a list, or null when it has no such key or it names none. */
 export function scopeOf(text, key) {
   const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!front) return null;
@@ -79,12 +99,14 @@ export function scopeOf(text, key) {
     if (!item) break;
     items.push(...globsOf(unquote(item[1])));
   }
-  return items;
+  return items.length > 0 ? items : null;
 }
 
 /** The paths a file imports with @, outside code, resolved from its folder. */
 export function importsOf(path, text) {
-  const prose = text.replace(/^\s*(`{3,}|~{3,})[\s\S]*?^\s*\1.*$/gm, '').replace(/(`+)[^`][\s\S]*?\1/g, '');
+  const inFence = fenceTracker();
+  const lines = text.split(/\r?\n/).filter((line) => !inFence(line));
+  const prose = lines.join('\n').replace(/(`+)[^`][\s\S]*?\1/g, '');
   return [...prose.matchAll(/(?:^|\s)@([\w./~-]+)/g)].map(([, target]) => {
     const file = target.replace(/\.+$/, '');
     return posix.normalize(posix.join(posix.dirname(path), file));
@@ -119,7 +141,7 @@ export function survey(paths, read) {
     const globs = scopeOf(text, shared ? 'applyTo' : 'paths');
     if (!shared) rules.push({ text, globs });
     if (globs === null && shared) {
-      problems.push(`${path}: has no applyTo, so Copilot CLI loads it in every session; name the files it governs`);
+      problems.push(`${path}: has no applyTo that names a file, so Copilot CLI loads it in every session; name the files it governs`);
     }
     if (globs === null || everyFile(globs)) always.push({ path, size });
     else scoped.push({ path, size, globs, patterns: globs.map(globPattern) });
