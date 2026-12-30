@@ -3999,6 +3999,9 @@ $m = @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\com
 Check 'workflow: plan-fable stops before its planner starts when other work already makes the change' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\commands\plan-fable.md')) ('the section says `extent unknown` and stops nothing', 'building any prototype but the one an `extent unknown` work needs first'))
 Check 'workflow: plan-fable sizes work whose extent only a run shows from a prototype (ADR-0972)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues')) 'Leave out an entry when one of its issues has a plan already, also one posted from another clone')
+$m += @(Get-MissingText ((Get-CommandCopies 'run-issues-all-in')) 'one that has a plan already, since a plan snapshot by the project''s own people that isn''t stale is among its comments')
+Check 'workflow: a run leaves out an issue that has a plan already before its summary' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
