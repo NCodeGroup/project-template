@@ -1004,6 +1004,12 @@ foreach ($case in $cases) {
             $nestedRootOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedMissingRoot 2>&1 | ForEach-Object { "$_" })
             $nestedRootCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 exits 2 and names the folder for a -Root that doesn't exist" ($nestedRootCode -eq 2 -and ($nestedRootOut -join "`n") -ceq "No such folder: $nestedMissingRoot") ($nestedRootOut -join ' | ')
+            # An anonymous object creation runs its type's constructor, so an argument that holds one is a site.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'anonymous') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'anonymous\Anonymous.cs'), "class Anonymous`n{`n    void M()`n    {`n        Foo(new { });`n        Foo(new { A = G() });`n        Foo(items.Select(x => new { x }));`n    }`n}`n")
+            $nestedAnonymousOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'anonymous') 2>&1 | ForEach-Object { "$_" })
+            $nestedAnonymousWant = "anonymous/Anonymous.cs:5:13: new { } in an argument of Foo`nanonymous/Anonymous.cs:6:13: new { A = G() } in an argument of Foo`nanonymous/Anonymous.cs:7:13: items.Select(x => new { x }) in an argument of Foo`nNested calls: 3 found"
+            Check "${name}: .template/Test-NestedCalls.ps1 names an anonymous object creation in an argument, and none in a lambda passed as one" (($nestedAnonymousOut -join "`n") -ceq $nestedAnonymousWant) ($nestedAnonymousOut -join ' | ')
             # -Base: the working tree adds a nested call to a committed file and holds one in a file Git doesn't track.
             $nestedRepo = Join-Path $nestedFolder 'repo'
             Invoke-Git -C $nestedRepo init -q
@@ -1024,6 +1030,14 @@ foreach ($case in $cases) {
             $nestedPrefixCode = $LASTEXITCODE
             $nestedBaseWant = "Old.cs:4:19: D() in an argument of C`nNew.cs:3:19: F() in an argument of E`nNested calls: 2 found"
             Check "${name}: .template/Test-NestedCalls.ps1 -Base names only the sites on the lines that differ from that commit, in a changed file and in an untracked one, and exits 2 when Git can't read the commit, and reads each path whichever prefix Git's diff.mnemonicPrefix or diff.noprefix gives it" ($nestedBaseCode -eq 1 -and ($nestedBaseOut -join "`n") -ceq $nestedBaseWant -and $nestedPrefixCode -eq 1 -and ($nestedPrefixOut -join "`n") -ceq $nestedBaseWant -and $nestedBadCode -eq 2 -and ($nestedBadOut -join "`n").Contains('git diff no-such-commit failed')) "$($nestedBaseOut -join ' | ') || $($nestedBadOut -join ' | ')"
+            # Once the base branch edits a line, its tip differs from the branch there, though the branch never changed it.
+            Invoke-Git -C $nestedRepo checkout -q -- Old.cs
+            Invoke-Git -C $nestedRepo switch -q -c moved
+            [IO.File]::WriteAllText((Join-Path $nestedRepo 'Old.cs'), "class Old`n{`n    void M() => A(1);`n}`n")
+            Invoke-Git -C $nestedRepo -c commit.gpgsign=false commit -q -a -m 'Edit Old.cs on the base branch'
+            Invoke-Git -C $nestedRepo switch -q -
+            $nestedMovedOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base moved 2>&1 | ForEach-Object { "$_" })
+            Check "${name}: .template/Test-NestedCalls.ps1 with a -Base that moved on names only the sites added since the merge base" (($nestedMovedOut -join "`n") -ceq "New.cs:3:19: F() in an argument of E`nNested calls: 1 found") ($nestedMovedOut -join ' | ')
         }
     }
     $releasesBullet = [regex]::Match($rulesText, '(?m)^- Releases: .*$').Value
