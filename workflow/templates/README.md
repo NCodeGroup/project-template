@@ -165,6 +165,7 @@ In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer a
 | [_plan-length.md](_plan-length.md) | How a command that appends steps to a plan keeps `PLAN.md` within its 65,000 characters by cutting done steps, unless the plan's Decisions say the limit was lifted; included in `review-plan-diff`, `replan-step` and `ship-plan` |
 | [_shell-command-file.md](_shell-command-file.md) | How a session whose shell tool isn't PowerShell runs a gate or a check with its prelude: from a temporary `.ps1` file, never through `pwsh -Command`; included in `ship-plan`, `review-plan-diff` and `replan-step`, while `execute-step` and `orchestrate-plan` always run a Done-when from a file |
 | [_closing-step.md](_closing-step.md) | When a step added after the changelog step needs no closing step of its own; included in the plan format, `review-plan-diff` and `replan-step` |
+| [_session-check.md](_session-check.md) | How a run makes a check that changes no file in its own session, records the result on the issue, files each fault and closes it; included in `run-issues` and `run-issues-copilot` |
 | [_session-labels.md](_session-labels.md) | What the label `needs-local-session` means, which sessions are hosted, and how the maintainer's own request lifts that label or `needs-person`; included in `plan-issue` and `run-issues` |
 
 ## Template Syntax

@@ -3943,6 +3943,10 @@ $m += @(Get-MissingText $epicRunnerFiles 'unless it was withdrawn, its second li
 $m += @(Get-MissingText $planFormatFiles ('A session that gives up a plan it posted', 'the snapshot still counts'))
 $m += @(Get-MissingText (Get-CommandCopies 'replan-step') 'mark this plan''s snapshot on the dropped issue as withdrawn')
 Check 'workflow: a withdrawn plan snapshot stops no planning command, claims nothing and puts no story in progress, and a session that gives up a plan marks its snapshot so (ADR-0966)' (-not $m) ($m -join '; ')
+$sessionCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_session-check.md')).Body.Trim()
+$m = @(foreach ($p in @($runFiles) + @($copilotRunFiles)) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($sessionCheckText)) { "${p}: doesn't hold _session-check.md" } })
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'is no entry either: make the check as Checks That Change No File below says')
+Check 'workflow: run-issues makes a check that changes no file in its own session, with no worktree, plan or pull request (ADR-0967)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
