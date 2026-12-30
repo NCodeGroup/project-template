@@ -3930,6 +3930,8 @@ $m = @(Get-MissingText $epicRunnerFiles ('A bare number, one or more ASCII digit
 Check 'workflow: run-epic reads a bare number as an issue of this repository' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunFiles ('The `finish` action of a story that has no worker starts none when no worktree of the story''s repository''s clone holds the story''s plan', 'When that listing or a read of a `PLAN.md` fails, the action goes to a worker.'))
 Check 'workflow: in a cloud session, the run-epic pass finishes a merged story itself when it has no worker and no worktree holds its plan' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('Go through the threads at every check, before item 2 and before the recommendation', 'at most once for each head, and await its review like any other', 'this case doesn''t wait for the approval either', 'first resolve, under `merge=auto`, each thread that Land the Pull Request item 3 lets the run resolve'))
+Check 'workflow: a fixed thread is resolved before the approval is awaited, also for a fix outside the commits, and one more review of the head is asked for (ADR-0066)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
