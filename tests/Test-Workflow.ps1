@@ -3973,6 +3973,9 @@ $m = @(Get-MissingText ($followUpShipFiles) 'such as `ship-<a new GUID>.md` in t
 $m += @(Get-MissingText ((Get-CommandCopies 'triage-issues') + (Get-CommandCopies 'decompose-issue') + (Get-CommandCopies 'plan-issue') + (Get-CommandCopies 'replan-step') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-epic') + (Get-CommandCopies 'run-feedback') + (Get-CommandCopies 'run-issues')) 'a new temporary file, named with a new GUID, outside the repository')
 $m += @(Get-MissingText ((Get-CommandCopies 'ship-plan')) 'to a new `.ps1` file, named with a new GUID, in the temporary folder')
 Check 'workflow: every command that writes a text to a temporary file names the file with a new GUID' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($followUpShipFiles) 'comes on top of the 70 characters, which are for the words that name the work')
+$m += @(Get-MissingText ((Get-CommandCopies 'ship-plan') + (Get-CommandCopies 'decompose-issue')) ('(blocked on <owner/repo>#<number>)`, a suffix no limit on the title''s length counts', '(waits on <what>)`, a suffix no limit on the title''s length counts'))
+Check 'workflow: a follow-up title takes at most 70 characters before the suffix that says what it waits for' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

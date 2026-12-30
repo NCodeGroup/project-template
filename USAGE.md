@@ -651,7 +651,7 @@ When the default branch has changed files the plan also changed, so the pull req
 - When another plan also took the number of a decision record this plan adds, `/ship-plan` first adds the step that renumbers this plan's record, then, in the same run, the renumber or merge step the state calls for, so one execution and one review cover them all.
 - A branch that merges cleanly isn't merged in: the pull request merges it.
 
-Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word.
+Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word; a `(blocked on …)` or `(waits on …)` suffix comes on top.
 
 Before it opens the pull request, and each time it pushes to an open one, it also looks at every open issue with that label, whenever it was filed, since a plan can complete a follow-up filed long before it and name it nowhere, such as one waiting for a cooldown that a template update ends.
 
