@@ -8,10 +8,10 @@
 
 [ADR-0947](0947-coordinators-stay-thin-stages-run-in-fresh-contexts-and-code-does-the-mechanics-and-the-waiting.md)
 decision 8 gives every project `.github/copilot/settings.json` with `model`, so Copilot CLI starts on Sonnet there.
-Copilot CLI (1.0.129) applies that `model` in an interactive session as a new model choice, and drops the context tier
-the person's own settings name: a session whose user settings hold `contextTier: long_context` runs on the default
-context window. A project whose instructions are long then fails with "Static system messages and tool definitions
-exceed the model's usable context budget". Tried on 2026-12-30 with that user setting:
+Copilot CLI applies that `model` in an interactive session as a new model choice, and drops the context tier the
+person's own settings name: a session whose user settings hold `contextTier: long_context` runs on the default context
+window. A project whose instructions are long then fails with "Static system messages and tool definitions exceed the
+model's usable context budget". Tried on 2026-12-30 with that user setting:
 
 - `model` alone in the repository's settings: no tier, also with `--context long_context` on the command line.
 - `model` with `contextTier: long_context`: `long_context`.
