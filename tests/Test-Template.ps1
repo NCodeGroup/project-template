@@ -1949,7 +1949,7 @@ foreach ($case in $cases) {
     }
     $copilotSettingsPath = Join-Path $dest '.github/copilot/settings.json'
     $copilotSettings = if (Test-Path -LiteralPath $copilotSettingsPath) { Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json }
-    Check "${name}: .github/copilot/settings.json starts Copilot CLI on the installer's -CliStageModel and turns its co-author trailer off" ($installerCliStageModel -and ($copilotSettings.model -ceq $installerCliStageModel) -and ($copilotSettings.includeCoAuthoredBy -is [bool]) -and -not $copilotSettings.includeCoAuthoredBy) "model: $($copilotSettings.model); includeCoAuthoredBy: $($copilotSettings.includeCoAuthoredBy); installer: $installerCliStageModel"
+    Check "${name}: .github/copilot/settings.json starts Copilot CLI on the installer's -CliStageModel with its long context window and turns its co-author trailer off" ($installerCliStageModel -and ($copilotSettings.model -ceq $installerCliStageModel) -and ($copilotSettings.contextTier -ceq 'long_context') -and ($copilotSettings.includeCoAuthoredBy -is [bool]) -and -not $copilotSettings.includeCoAuthoredBy) "model: $($copilotSettings.model); contextTier: $($copilotSettings.contextTier); includeCoAuthoredBy: $($copilotSettings.includeCoAuthoredBy); installer: $installerCliStageModel"
     $readme = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
     Check "${name}: README for the chosen tools" (($readme.Contains('| Claude Code |') -eq $claude) -and ($readme.Contains('| Copilot CLI |') -eq ('copilot' -in $tools)) -and ($readme.Contains('Hybrid Planner') -eq $local))
     Check "${name}: answers record v0.1.0" ((Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw) -match '(?m)^_commit: v0\.1\.0$')
