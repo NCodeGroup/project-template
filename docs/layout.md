@@ -160,6 +160,7 @@
 - `tests/Test-Evals.ps1`: Test the evals' graders, fixtures and harness against a stand-in for `claude`
 - `tests/Test-SignOff.ps1`: Test the sign-off check an open repository gets, `template/.template/check-sign-off.mjs`
 - `tests/Test-ClaimReplies.ps1`: Test the claim reply an open repository can turn on, `template/.template/answer-claim.mjs`
+- `tests/Test-CommitMessage.ps1`: Test the commit message check every project gets, `template/.template/check-commit-message.mjs`, and the `commit-msg` hook that runs it
 - `tests/Test-MergeHotspots.ps1`: Test the merge hotspot report every project gets, `template/.template/find-merge-hotspots.mjs`
 - `tests/Test-DefaultBranchCheck.ps1`: Test the default-branch check every project gets, `template/.template/check-default-branch.mjs`
 - `tests/Test-CodeQLAlerts.ps1`: Test the check that fails on a CodeQL alert ADR-0077 doesn't accept, `tests/node/codeql-alerts.mjs`

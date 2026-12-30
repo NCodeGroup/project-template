@@ -168,7 +168,7 @@ jobs:
           # The suites that are quick next to the others run a few to a job, one after another, so they share one setup.
           # A suite whose job name the default branch's ruleset requires as a status check keeps a job of its own.
           - name: Test the short suites (1 of 2)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BestPracticesCriteria.ps1,Test-BreakGlassRevert.ps1,Test-ChangelogEntries.ps1,Test-ClaimReplies.ps1,Test-CodeQLAlerts.ps1,Test-KanbanBoard.ps1,Test-Markdown.ps1,Test-MergeHotspots.ps1,Test-ScorecardAlerts.ps1,Test-SignOff.ps1,Test-UpdateNotes.ps1
+            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BestPracticesCriteria.ps1,Test-BreakGlassRevert.ps1,Test-ChangelogEntries.ps1,Test-ClaimReplies.ps1,Test-CodeQLAlerts.ps1,Test-CommitMessage.ps1,Test-KanbanBoard.ps1,Test-Markdown.ps1,Test-MergeHotspots.ps1,Test-ScorecardAlerts.ps1,Test-SignOff.ps1,Test-UpdateNotes.ps1
           - name: Test the short suites (2 of 2)
             run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BrandIcon.ps1,Test-CSharpierWrapper.ps1,Test-Coverage.ps1,Test-DefaultBranchCheck.ps1,Test-FileHeaders.ps1,Test-GitVersioningReference.ps1,Test-NuGetLogistics.ps1,Test-OutsideContributions.ps1,Test-PublishChart.ps1,Test-UpdateBaseline.ps1,Test-WorktreeBuildScripts.ps1
           - name: Test the README layout check a .NET library gets
