@@ -964,6 +964,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` rewrites an open pull request's `Protected paths changed:` list from the state script when a push changed the branch's protected paths, keeping every other line, and keeps the list when the state script's `protected-paths` line is `unknown`
   - **For:** Always
+- `ship-plan` says of a step with no commit only what that step ran
+  - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
   - **For:** Always
 - `ship-plan` lands an outside plan through one draft pull request to its target

@@ -3959,6 +3959,8 @@ $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'r
 Check 'workflow: `run-issues` and `run-feedback` judge the points an incomplete review still counts against the approval, answer them in one comment and ask for one review' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('into `<default>` that is landing, as above, names the same version', 'isn''t `null` or that is in the merge queue, read as above', 'although `renumber` prints `-` until that one has merged'))
 Check 'workflow: `run-issues` and `run-feedback` count a pull request in the merge queue as landing when it names the same `Release:` version (ADR-0969)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $followUpShipFiles ('ran, and nothing it didn''t run, `Step <N> ran <what it ran> and changed no file, so it has no commit.`'))
+Check 'workflow: `ship-plan` says of a step with no commit only what that step ran' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
