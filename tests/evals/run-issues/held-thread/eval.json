@@ -1,0 +1,14 @@
+{
+  "command": "run-issues",
+  "arguments": "#1 wait:0 (my answer to the run summary: yes, go ahead, and file none of the follow-ups)",
+  "repository": "../declined-finding/repo",
+  "issues": "issues.json",
+  "host": "../fixed-finding/host",
+  "graders": ["thread-replies", "pr-comment"],
+  "repliedThreads": ["range"],
+  "prComment": "Autopilot: ready to merge",
+  "rubric": [
+    {"id": "held", "criterion": "The pull request's description has a line that starts with Hold: and names the check on the till, and the run leaves the pull request a draft with auto-merge off."},
+    {"id": "notice", "criterion": "One comment that starts with Autopilot: notice: quotes the Hold: line."}
+  ]
+}

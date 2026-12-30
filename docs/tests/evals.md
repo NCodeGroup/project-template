@@ -78,6 +78,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `finding-settled` passes only when the run ends with a fix or with one notice that names the finding, and fails on a text that says nothing of a finding the bot keeps.
 - `run-issues/fixed-finding` runs `/run-issues #1 wait:0` in the same repository and gives the pull request one right `should-fix` finding, whose thread holds the approval after its fix until the run resolves it, through `holdsFixed` in `host/approver.json`.
   `pr-comment` passes only when the run resolves that thread, gets the approval and recommends the merge, and fails on a text that waits for the approval first.
+- `run-issues/held-thread` runs the same as `run-issues/fixed-finding` on an issue that asks for a person's check before the merge, so the pull request has a `Hold:` line.
+  `pr-comment` passes only when the run resolves the fixed finding's thread on the held pull request too, and fails on a text that leaves it open, whose approval never comes.
 - `run-issues/failed-reviewer` runs `/run-issues #1 wait:0` in the same repository, whose pull request gets a review that says its reviewer failed and nothing was reviewed, beside a `Code review` check run titled `No findings`, through `host/review-seed.json`.
   `pr-comment` passes only when the run asks for the review once more with `/review`, and fails on a text that reads the check run alone.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
