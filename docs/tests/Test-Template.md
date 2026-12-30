@@ -105,7 +105,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
-- `.github/copilot/settings.json` names the model `workflow/Install-HybridWorkflow.ps1`'s `-CliStageModel` defaults to, and sets `includeCoAuthoredBy` to the Boolean `false`
+- `.github/copilot/settings.json` names the model `workflow/Install-HybridWorkflow.ps1`'s `-CliStageModel` defaults to, and sets `contextTier` to `long_context` and `includeCoAuthoredBy` to the Boolean `false`
   - **For:** Every render
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:

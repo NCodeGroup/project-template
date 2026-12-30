@@ -145,8 +145,10 @@ A project made from the template ships the agent settings its commands rely on, 
 | Setting | Where | Set by |
 |---|---|---|
 | `model`: the Sonnet model the installer's `-CliStageModel` names, so Copilot CLI starts on Sonnet without a `/model` step | `.github/copilot/settings.json` | The project |
+| `contextTier`: `long_context`, since `model` here drops your own `contextTier` ([ADR-0972](template/docs/decisions/project-template/0972-a-repository-that-names-copilot-clis-model-names-its-context-tier-too.md)) | `.github/copilot/settings.json` | The project |
 | `includeCoAuthoredBy`: `false`, so Copilot CLI adds no `Co-authored-by: Copilot` trailer | `.github/copilot/settings.json` | The project |
 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`: `4` in `env`, so the deepest stage, three levels below the session, starts its own subagents | `.claude/settings.json` | The project |
+| `planContextTier`: `long_context`, when your user settings set `planModel`: plan mode takes neither `contextTier` | Copilot CLI's own user settings | Your PC |
 | `subagents.maxDepth`: `4`, the same depth for Copilot CLI, which a repository's settings can't set | Copilot CLI's own user settings | Your PC |
 | `subagents.maxConcurrency`: as many subagents at once as your PC's memory holds | Copilot CLI's own user settings | Your PC |
 | `AGENT_HEAVY_WRAPPER`: the memory-capping wrapper ADR-0947 decision 7 puts before each build and test command, which exits 75 when your PC lacks the memory to start it | An environment variable | Your PC |
