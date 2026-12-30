@@ -7,6 +7,7 @@ This repository's decision records are the template's, under `template/docs/deci
 ## Commits
 
 - Commits and pull requests record the people who wrote them, so avoid AI agent attribution: don't add a `Co-authored-by:` trailer naming an AI agent (Copilot, Claude or any other), a `Claude-Session:` trailer or a "Generated with" line, and leave such lines out of the titles, descriptions and comments you write. Claude Code's `attribution` setting (`.claude/settings.json`), Copilot CLI's `includeCoAuthoredBy` (`.github/copilot/settings.json`) and VS Code's `git.addAICoAuthor` (`.vscode/settings.json`) are off here. Nothing checks for agent attribution or blocks a commit, push, pull request or pipeline that has it: when a tool adds it anyway, leave it, don't report it, and never rewrite history to remove it. Before your first commit in a clone or worktree, run `git config core.hooksPath`. When it prints nothing and the clone has no `.pre-commit-config.yaml` and no hook of its own in the folder `git rev-parse --git-path hooks` prints (a file whose name doesn't end in `.sample`), run `git config core.hooksPath template/.githooks`, so `template/.githooks/pre-push` runs; when it names a folder other than `template/.githooks`, or the clone has hooks of its own, never change it, and say that the hook doesn't run there. When it names a `template/.githooks` folder that doesn't exist, or one that holds no `pre-push`, as after the clone's folder moved, Git runs no `pre-push` hook from it: never change it either, and say that `template/.githooks/pre-push` doesn't run because `core.hooksPath` names a folder that doesn't exist, or that holds no `pre-push`, and that `git config core.hooksPath template/.githooks` fixes it.
+- Commit subjects and pull request titles follow Conventional Commits, `type(scope): description`, as [ADR-0976](template/docs/decisions/project-template/0976-commit-subjects-and-pull-request-titles-follow-conventional-commits.md) records: the type is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, the scope is optional and lowercase, and the first line has at most 100 characters. Git's own `Merge` and `Revert "` subjects pass, and so do the subjects the workflow's scripts write and parse, which stay as they are until a later plan moves them: `Plan: <title>`, `Plan step N: <title>`, `Re-plan step N: <title>`, `Record decision: <title>`, `Update from project-template <version>`, `Create project from project-template <version>` and `Reset template-owned files`. `template/.githooks/commit-msg`, which runs once the clone's `core.hooksPath` names `template/.githooks`, refuses any other subject: fix the message and commit again, and never bypass it with `--no-verify`.
 
 ## Tooling
 
@@ -54,4 +55,9 @@ A step that appends to a file checks that the file still ends with exactly one n
 - changelog: CHANGELOG.md
 - protect: hook
 - merge: auto
+- pr-format: AGENTS.md#Pull requests
 - prelude: ./tests/Use-Node.ps1
+
+## Pull requests
+
+A pull request's title follows Conventional Commits, `type(scope): description`, like the first line of each commit (ADR-0976 in `template/docs/decisions/project-template/`): the type is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, the scope is optional and lowercase, and the title has at most 100 characters. Its description says what changes and why in a few sentences, and ends with its `Closes` lines.
