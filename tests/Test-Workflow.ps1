@@ -2472,10 +2472,10 @@ Check 'workflow: plan-bugfix plans a bug whose state the session cannot have fro
 $m = @(Get-MissingText $orchestrateCopies ('so the re-plan keeps it in the step or reverts it. When it returns, treat the step as item 4 treats one the re-plan completed', 'without delegating the step again'))
 $m += @(Get-MissingText $replanCopies ('or it passed its check but the coordinator found an edit in its diff that its Change doesn''t ask for', '- An edit the step''s Change doesn''t ask for, in work that passed its check:', 'edit it back by hand, since `git checkout` would drop that work too', 'unless you completed the step or it had passed its check'))
 Check 'workflow: a re-plan of a step whose passing work holds an edit its Change does not ask for keeps or reverts that edit, and the step is not delegated again' (-not $m) ($m -join '; ')
-# A re-plan of a step that passed its check and matches its Change, but whose Change misses texts outside its Files
+# A re-plan of a step that passed its check and matches its Change, but whose Change misses texts, in its Files or not,
 # that its work makes stale, extends the step or splits off a new one, and keeps [x] only when no added edit is left
 # for the executor.
-$m = @(Get-MissingText ($replanCopies + @('template\.github\agents\hybrid-planner.agent.md', 'template\.claude\commands\replan-fable.md', '.claude\commands\replan-fable.md')) ('or texts outside its Files that its work makes stale and its Change misses', 'or it passed its check and matches its Change, but its Change misses texts outside its Files that its work makes stale', '- Texts its Change misses, in work that passed its check and matches its Change:', 'an extended step''s `- Change:` then asks only for the added edits', 'unless you completed the step or it had passed its check and no added edit is left for its executor'))
+$m = @(Get-MissingText ($replanCopies + @('template\.github\agents\hybrid-planner.agent.md', 'template\.claude\commands\replan-fable.md', '.claude\commands\replan-fable.md')) ('or texts, in its Files or outside them, that its work makes stale and its Change misses', 'or it passed its check and matches its Change, but its Change misses texts, in its Files or outside them, that its work makes stale', '- Texts its Change misses, in work that passed its check and matches its Change:', 'an extended step''s `- Change:` then asks only for the added edits', 'unless you completed the step or it had passed its check and no added edit is left for its executor'))
 Check 'workflow: a re-plan of a step that passed its check but whose Change misses texts its work makes stale extends or splits the step, and keeps it done only when no added edit is left for the executor' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it', 'A plan whose `Release:` version is below 1.0.0 needs no such step, as The Changelog below says, and the state script prints `unshipped-api: -` for it'))
@@ -3989,6 +3989,8 @@ $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'against the instru
 Check 'workflow: a planner and an executor check a step against the instruction files that apply to its files' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($reviewCopies) 'and then the rest of it by hand, its command last, since that script runs no command')
 Check 'workflow: a review runs the command of a fix step by hand in its dry run' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'names a text that the step''s work makes stale or false and its Change misses, in the step''s files or another, commit nothing yet')
+Check 'workflow: a coordinator hands a passed step whose Change misses a stale text to the re-plan before it commits' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

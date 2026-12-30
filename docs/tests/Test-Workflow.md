@@ -377,6 +377,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` compares a block's indentation before it blames the code and reads an edited file from disk before its check, and the plan format keeps formatters off `PLAN.md`
   - **For:** Always
+- `orchestrate-plan` hands a passed step whose Change misses a text its work makes stale to the re-plan before it commits
+  - **For:** Always
 - `orchestrate-plan`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
@@ -552,7 +554,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` posts no comment for a re-plan that only records its verdict on an edit the step's Change didn't ask for, or for the decisions a written brief records
   - **For:** Always
-- `replan-step` re-plans a step that passed its check and matches its Change, but whose Change misses texts outside its files that its work makes stale: it extends the step or splits off a new one, and keeps the step done only when no added edit is left for the executor
+- `replan-step` re-plans a step that passed its check and matches its Change, but whose Change misses texts, in its files or outside them, that its work makes stale: it extends the step or splits off a new one, and keeps the step done only when no added edit is left for the executor
   - **For:** Always
 - `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
   - **For:** Always
