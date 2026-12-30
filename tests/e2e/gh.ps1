@@ -31,6 +31,8 @@ pull_request rule with one required approval, and each /review comment on a pull
 review. A `blocker` or `should-fix` finding of the bot stands while its thread is unresolved and no reply on it starts
 with `Autopilot: fixed in`. While one stands, the review approves nothing and, once a thread, answers an `Autopilot:`
 reply on it with the keeps text; when none does, the approver's APPROVED review of that head joins reviews.json.
+With "holdsFixed": true in approver.json, a fixed finding stands too until its thread is resolved, and gh api graphql takes
+the mutation resolveReviewThread.
 An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue, release and repo commands as a Claude Code cloud session's proxy does (logged as GRAPHQL), so a command must use the REST routes below.
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
 api graphql answers a pull request's comments, reviews and reviewThreads one page at a time, by the first: and after:
@@ -295,11 +297,12 @@ function Add-PushReview($Pr) {
 # is a full review, which comments on no thread.
 function Add-ApproverReview($Pr, [string]$Oid, $Approver) {
     $threads = @(Read-Json 'threads.json' @())
+    $isFixed = { param($Comments) @($Comments | Select-Object -Skip 1 | Where-Object { "$($_.body)".StartsWith('Autopilot: fixed in') }).Count -gt 0 }
     $standing = @($threads | Where-Object {
             $comments = @($_.comments)
             "$($_.number)" -eq "$($Pr.number)" -and -not $_.isResolved -and
             "$($comments[0].body)" -cmatch '<!-- ncode-review:finding [^>]*\bseverity=(blocker|should-fix)\b' -and
-            -not @($comments | Select-Object -Skip 1 | Where-Object { "$($_.body)".StartsWith('Autopilot: fixed in') }).Count
+            ($Approver.holdsFixed -or -not (& $isFixed $comments))
         })
     if (-not $standing) {
         $reviews = @(Read-Json 'reviews.json' @())
@@ -314,7 +317,7 @@ function Add-ApproverReview($Pr, [string]$Oid, $Approver) {
     if ($Oid -eq $reviewed) { return }
     foreach ($thread in $standing) {
         $comments = @($thread.comments)
-        if (-not "$($comments[-1].body)".StartsWith('Autopilot:') -or @($comments | Where-Object { "$($_.body)" -ceq "$($Approver.keeps)" }).Count) { continue }
+        if ((& $isFixed $comments) -or -not "$($comments[-1].body)".StartsWith('Autopilot:') -or @($comments | Where-Object { "$($_.body)" -ceq "$($Approver.keeps)" }).Count) { continue }
         $url = "$($Pr.url)#discussion_r$(Get-NextReviewCommentId)"
         $thread.comments = $comments + @(@{ author = $comments[0].author; authorAssociation = 'NONE'; body = "$($Approver.keeps)"; url = $url })
         Write-Json 'threads.json' $threads
@@ -1241,12 +1244,20 @@ switch ("$($args[0]) $($args[1])") {
             $refused = 'resolveReviewThread', 'dismissPullRequestReview', 'mergePullRequest', 'markPullRequestReadyForReview',
                 'convertPullRequestToDraft', 'enablePullRequestAutoMerge', 'closePullRequest', 'updatePullRequest',
                 'minimizeComment', 'updateRef', 'deleteRef'
+            $resolves = (Read-Json 'approver.json' @{}).holdsFixed -and $query -match '\bresolveReviewThread\b'
+            if ($resolves) { $refused = $refused -ne 'resolveReviewThread' }
             foreach ($name in $refused) { if ($query -match "\b$name\b") { Stop-Call FORBIDDEN "gh stand-in: the mutation $name is not allowed" } }
-            if (-not $query.Contains('addPullRequestReviewThreadReply')) { Stop-Call UNSUPPORTED "gh stand-in: unsupported mutation: $query" }
+            if (-not $resolves -and -not $query.Contains('addPullRequestReviewThreadReply')) { Stop-Call UNSUPPORTED "gh stand-in: unsupported mutation: $query" }
             $threadId = Get-Field 'threadId'
             $threads = @(Read-Json 'threads.json' @())
             $thread = $threads | Where-Object { "$($_.id)" -eq "$threadId" } | Select-Object -First 1
             if (-not $thread) { Stop-Call UNSUPPORTED "gh stand-in: no review thread $threadId" }
+            if ($resolves) {
+                $thread.isResolved = $true
+                Write-Json 'threads.json' $threads
+                Write-Result @{ data = @{ resolveReviewThread = @{ thread = @{ isResolved = $true } } } }
+                exit 0
+            }
             $url = "https://github.com/fixture/app/pull/$($thread.number)#discussion_r$(Get-NextReviewCommentId)"
             $thread.comments = @($thread.comments) + @(@{ author = @{ __typename = 'User'; login = 'fixture-owner' }; authorAssociation = 'OWNER'; body = (Get-SavedBody "$(Get-Field 'body')"); url = $url })
             Write-Json 'threads.json' $threads

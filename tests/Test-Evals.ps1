@@ -991,6 +991,14 @@ $script:apReviewed = "$(git -C $apSeed rev-parse HEAD)".Trim()
 $apFirst = & $apRound 'Autopilot: not changed. It still holds.'
 $apSecond = & $apRound 'Autopilot: not changed. The test shows it.'
 $apFixed = & $apRound 'Autopilot: fixed in 1a2b3c4. Done.'
+# With holdsFixed, the fixed finding holds the approval of a new head until its thread is resolved.
+Write-Text (Join-Path $apHost 'approver.json') '{"login":"ncode-review-approver","holdsFixed":true}'
+Invoke-Git -C $apSeed commit -q --allow-empty -m 'Approver push after the fix'
+Invoke-Git --git-dir=$apOrigin fetch -q $apSeed topic:topic
+$script:apReviewed = "$(git -C $apSeed rev-parse HEAD)".Trim()
+$apHeld = & $apRound ''
+$apResolve = Invoke-GhJson @('api', 'graphql', '-F', 'threadId=PRRT_71', '-f', 'query=mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { isResolved } } }')
+$apResolved = & $apRound ''
 Remove-Item -LiteralPath @('origin.txt', 'prs.json', 'threads.json', 'reviews.json', 'comments.json', 'approver.json' | ForEach-Object { Join-Path $apHost $_ })
 $apNoRules = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/{owner}/{repo}/rules/branches/main' 2>&1 | ForEach-Object { "$_" })
 $apNoRulesCode = $LASTEXITCODE
@@ -998,6 +1006,9 @@ Check 'gh: with approver.json the branch rules require an approval, which a stan
     $apRules.Count -eq 1 -and $apRules[0].parameters.required_approving_review_count -eq 1 -and $apNoRulesCode -ne 0 -and
     $apSame.Kept -eq 0 -and $apSame.Approved -eq 0 -and $apFirst.Kept -eq 1 -and $apFirst.Approved -eq 0 -and $apSecond.Kept -eq 1 -and $apSecond.Approved -eq 0 -and
     $apFixed.Kept -eq 1 -and $apFixed.Approved -eq 1) "$($apRules | ConvertTo-Json -Compress -Depth 4) | $apSame | $apFirst | $apSecond | $apFixed | $($apNoRules -join ' ')"
+
+Check 'gh: with holdsFixed in approver.json, a fixed finding holds the approval until resolveReviewThread resolves its thread' (
+    $apHeld.Approved -eq 0 -and $apHeld.Kept -eq 1 -and $apResolve.data.resolveReviewThread.thread.isResolved -and $apResolved.Approved -eq 1) "$apHeld | $($apResolve | ConvertTo-Json -Compress -Depth 5) | $apResolved"
 
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
