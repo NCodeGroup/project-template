@@ -3976,6 +3976,9 @@ Check 'workflow: every command that writes a text to a temporary file names the 
 $m = @(Get-MissingText ($followUpShipFiles) 'comes on top of the 70 characters, which are for the words that name the work')
 $m += @(Get-MissingText ((Get-CommandCopies 'ship-plan') + (Get-CommandCopies 'decompose-issue')) ('(blocked on <owner/repo>#<number>)`, a suffix no limit on the title''s length counts', '(waits on <what>)`, a suffix no limit on the title''s length counts'))
 Check 'workflow: a follow-up title takes at most 70 characters before the suffix that says what it waits for' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles) ('--results-directory $r ''--'' RunConfiguration.TreatNoTestsAsError=true', 'PowerShell drops an unquoted one'))
+$m += @(Get-MissingText ($bugfixCopies) '--results-directory $r ''--'' RunConfiguration.TreatNoTestsAsError=true')
+Check 'workflow: the plan format and the bugfix kind quote a bare -- in their dotnet test examples' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
