@@ -267,7 +267,7 @@ Use explicit byte arrays only for invalid UTF-8 or error-condition tests. A fixe
 - Create meters through `IMeterFactory`, one meter per project named after the project as a public constant. Name instruments `{product}.{area}.{name}`, reuse OpenTelemetry semantic-convention names (`error.type`), and use UCUM units: durations as histograms in seconds.
 - Metric attribute values come from a vocabulary the code controls; a request value that names no known member is recorded as `_OTHER`. Never a user id, customer id, address or any value echoed from the request; those belong in logs and traces.
 - Trace only your own mechanisms, through one static `ActivitySource` per project named like its meter. A span never carries a token, cookie, key or personal data.
-- Every instrument and span is listed in the project's `docs/metrics.md` catalog (name, unit, attributes and their bounded values, owner), updated in the same change that adds, renames or removes one.
+- Every instrument and span is listed in the project's metrics catalog (name, unit, attributes and their bounded values, owner), `docs/metrics.md` or the page the project's own instructions name in its place, such as one of its documentation site, updated in the same change that adds, renames or removes one.
 - Test instruments with `MetricCollector<T>` and spans with an `ActivityListener`.
 
 ## Configuration and Options

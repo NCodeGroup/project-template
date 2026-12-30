@@ -238,7 +238,7 @@ $toolFiles = @{
 }
 $dotnetOnly = '.template\Test-NestedCalls.ps1', 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
     '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md',
-    'docs\decisions\project-template\0159-*.md', 'docs\decisions\project-template\0160-*.md'
+    'docs\decisions\project-template\0159-*.md', 'docs\decisions\project-template\0160-*.md', 'docs\decisions\project-template\0161-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
@@ -910,6 +910,7 @@ foreach ($case in $cases) {
         Check "${name}: the C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules" ($csharpRules.Contains('No behavior-selecting flag parameters on the public surface: a `public` or `protected` member other assemblies can call.') -and $csharpRules.Contains('A flag on an internal or private member is judged by the Clean Code rules below.')) 'csharp.instructions.md'
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) and array creation aren't calls" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('`nameof(...)` isn''t a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one.')) 'csharp.instructions.md'
         Check "${name}: the C# conventions make a value non-null on its own line before a call that proved it is hoisted" ($csharpRules.Contains('first make the value non-null on a line of its own, such as with `Assert.NotNull(name)` or `?? string.Empty`')) 'csharp.instructions.md'
+        Check "${name}: the C# conventions take the metrics catalog from the page the project's own instructions name, docs/metrics.md otherwise" ($csharpRules.Contains('`docs/metrics.md` or the page the project''s own instructions name in its place')) 'csharp.instructions.md'
         if ($name -in 'dotnet', 'dotnet-library') {
             # .template/Test-NestedCalls.ps1 names each call or new expression an argument of another call holds, in an
             # operand, an interpolation hole or an assertion too, leaves lambdas, nameof(...) and obj folders alone, and
