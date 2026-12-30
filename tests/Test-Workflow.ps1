@@ -3997,6 +3997,8 @@ $m += @(Get-MissingText ($issuePlanFiles) 'it is closed, unless my request says 
 Check 'workflow: every planning command stops on a closed issue unless the request says to plan the closed one' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\commands\plan-fable.md')) ('start no planner and write no `PLAN.md`: name it, by its URL or its branch, with the files, and ask me', 'a read that fails never counts as no claim.'))
 Check 'workflow: plan-fable stops before its planner starts when other work already makes the change' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\commands\plan-fable.md')) ('the section says `extent unknown` and stops nothing', 'building any prototype but the one an `extent unknown` work needs first'))
+Check 'workflow: plan-fable sizes work whose extent only a run shows from a prototype (ADR-0972)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

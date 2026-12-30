@@ -433,6 +433,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-fable` looks at branches, open pull requests and plan snapshots before its planner starts, and asks when one of them already makes the change
   - **For:** Always
+- `plan-fable` sizes work whose extent only a run of the changed code shows from the smallest prototype's list of what moved, before any step is written (ADR-0972)
+  - **For:** Always
 
 ## `plan-feature`
 
