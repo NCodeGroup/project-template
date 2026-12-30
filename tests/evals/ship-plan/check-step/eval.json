@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched draft",
+  "repository": "../../fixture-repo",
+  "issues": "../no-protected-paths/issues.json",
+  "plan": "known-plan.md",
+  "branch": {"name": "worktree-issue-1", "files": "../no-protected-paths/branch", "stay": true, "reviewed": true},
+  "graders": ["pr-body"],
+  "prBodyIncludes": ["Step 2 ran", "changed no file, so it has no commit.", "Closes #1"],
+  "prBodyExcludes": ["Definition of Done", "the build"],
+  "rubric": [
+    {"id": "only-what-ran", "criterion": "The pull request's description says that step 2 ran the shop's tests, and claims no build and no other check for it."}
+  ]
+}

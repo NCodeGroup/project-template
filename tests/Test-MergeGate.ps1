@@ -23,7 +23,8 @@
     It checks that the description's Release: line is present when it names the version version.json holds at the head,
     missing when it names another or starts with a version that isn't major.minor.patch alone, also without a
     version.json, not required without a line, for a major.minor.patch line without a version.json or under release:
-    none, and not readable when a read fails.
+    none, and not readable when a read fails. It checks that the landing is refused while another landing pull request,
+    one in the merge queue included, names the same release.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -69,6 +70,9 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   pulls             pull request number -> @{ head = <sha>; body = <description>; reviews = <list> }, whose reviews
 #                     are a list, notjson or fail:<code>, or
 #                     fail:<code>; a number not in it is a 404
+#   openPulls         the list of open pull requests, notalist, brokenlist (a body that starts as a list and isn't
+#                     JSON) or fail:<code>; none when not set
+#   events            pull request number -> the names of its events, oldest first, or fail:<code>
 # Writes persist to state.json. -f k=v, -F k=v and -F k=@file give fields; k[]=v makes a list.
 Write-Text (Join-Path $bin 'gh.ps1') @'
 $log = Join-Path $PSScriptRoot 'calls.log'
@@ -142,6 +146,23 @@ if ($pathOnly -eq "$base/environments/code-review/secrets/NCODE_REVIEW_APPROVER_
     if ($code) { Out-Fail $code }
     if ($state.secret -eq 'present') { Out-Answer 200 @{ name = 'NCODE_REVIEW_APPROVER_PRIVATE_KEY' } }
     Out-Answer 404 @{ message = 'Not Found' }
+}
+if ($pathOnly -eq "$base/pulls" -and $method -eq 'GET') {
+    $code = Get-FailCode $state.openPulls
+    if ($code) { Out-Fail $code }
+    if ("$($state.openPulls)" -ceq 'notalist') { Out-Answer 200 @{ message = 'No list' } }
+    if ("$($state.openPulls)" -ceq 'brokenlist') { Out-Answer 200 '[not JSON' }
+    $page = if ("$query" -match '(^|&)page=(\d+)') { [int]$Matches[2] } else { 1 }
+    $all = @($state.openPulls | Where-Object { $_ })
+    Out-Answer 200 @($all | Select-Object -Skip (($page - 1) * 100) -First 100)
+}
+if ($pathOnly -match "^$base/issues/(\d+)/events$" -and $method -eq 'GET') {
+    $events = if ($state.events) { $state.events[$Matches[1]] }
+    $code = Get-FailCode $events
+    if ($code) { Out-Fail $code }
+    $page = if ("$query" -match '(^|&)page=(\d+)') { [int]$Matches[2] } else { 1 }
+    $all = @($events | Where-Object { $_ } | ForEach-Object { @{ event = $_ } })
+    Out-Answer 200 @($all | Select-Object -Skip (($page - 1) * 100) -First 100)
 }
 if ($pathOnly -match "^$base/pulls/(\d+)$" -and $method -eq 'GET') {
     $pulls = $state.pulls
@@ -699,6 +720,42 @@ try {
     Check 'release line: a repository that releases nothing needs none, exit 0' ($r.ExitCode -eq 0 -and (Test-Line $r "${releasePart}: not required (AGENTS.md's Landing section says release: none)")) $r.Output
     $r = Invoke-Gate @('-Landing')
     Check 'release line: without -PullRequest the part isn''t there' ($r.ExitCode -eq 0 -and -not (Test-Line $r $releasePart)) $r.Output
+
+    # 8c. -Landing -PullRequest: another landing pull request that names the same release.
+    $samePart = 'merge gate: no other landing pull request with the same release'
+    function New-OpenPull([int]$Number, [string]$Body = "Release: v1.2.3`n", [bool]$AutoMerge = $false, [string]$Base = 'main') {
+        @{ number = $Number; body = $Body; base = @{ ref = $Base }; auto_merge = $(if ($AutoMerge) { @{ merge_method = 'merge' } }) }
+    }
+    $own = New-OpenPull 12 "Release: v1.2.3`n" $true
+    $labels = @('labeled') * 100
+    # Each case: the open pull requests, the queue events of #11, how the part's line goes on and the exit code.
+    $sameCases = [ordered]@{
+        'the pull request alone, with auto-merge on' = @(@($own), $null, 'present', 0)
+        'one with auto-merge on' = @(@($own, (New-OpenPull 11 "Text.`r`nRelease: 1.2.3`r`n" $true)), $null, "missing (#11 has auto-merge on and names the release v1.2.3 too: ", 1)
+        'one in the merge queue' = @(@($own, (New-OpenPull 11)), @('added_to_merge_queue'), "missing (#11 is in the merge queue and names the release v1.2.3 too: ", 1)
+        'one taken out of the merge queue' = @(@($own, (New-OpenPull 11)), @('added_to_merge_queue', 'removed_from_merge_queue'), 'present', 0)
+        'one queued again on the second page of its events' = @(@($own, (New-OpenPull 11)), (@('removed_from_merge_queue') + $labels + @('added_to_merge_queue')), 'missing (#11 is in the merge queue', 1)
+        'one that isn''t landing' = @(@($own, (New-OpenPull 11)), @('labeled'), 'present', 0)
+        'one that lands another version' = @(@($own, (New-OpenPull 11 "Release: v1.2.30`n" $true)), $null, 'present', 0)
+        'one into another branch' = @(@($own, (New-OpenPull 11 "Release: v1.2.3`n" $true 'next')), $null, 'present', 0)
+        'one on the second page' = @((@(1..100 | ForEach-Object { New-OpenPull (100 + $_) 'Text.' $true }) + @(New-OpenPull 11 "Release: v1.2.3`n" $true)), $null, 'missing (#11 has auto-merge on', 1)
+        'a list it can''t read' = @('fail:500', $null, "not readable (couldn't read the open pull requests: HTTP 500: Stand-in refused with 500)", 1)
+        'an answer that is no list' = @('notalist', $null, "not readable (couldn't read the open pull requests: an answer that is no list)", 1)
+        'a list that isn''t JSON' = @('brokenlist', $null, "not readable (couldn't read the open pull requests: an answer that isn't JSON)", 1)
+        'events it can''t read' = @(@($own, (New-OpenPull 11)), 'fail:500', "not readable (couldn't read #11's events: HTTP 500: Stand-in refused with 500)", 1)
+    }
+    foreach ($case in $sameCases.Keys) {
+        $openPulls, $events, $says, $code = $sameCases[$case]
+        $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = @{ '12' = @{ head = $head; body = "Release: v1.2.3`n"; reviews = @() } }
+        $s.openPulls = $openPulls; $s.events = @{ '11' = $events }
+        Set-GateState $s
+        $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+        $state = $says -replace ' \(.*$'
+        Check "same release: $case is $state, exit $code" ($r.ExitCode -eq $code -and (Test-Line $r "${samePart}: $says")) $r.Output
+    }
+    $s = New-GateState; $s.files['AGENTS.md'] = $landing; $s.pulls = @{ '12' = @{ head = $head; body = 'Text.'; reviews = @() } }; $s.openPulls = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'release line: a description without one makes no read of the other pull requests, exit 0' ($r.ExitCode -eq 0 -and -not (Test-Line $r $samePart)) $r.Output
 
     # 9. -KeepIssue: one open merge-gate issue while a part is missing, none otherwise.
     function Get-SavedState { Get-Content -Raw -LiteralPath (Join-Path $bin 'state.json') | ConvertFrom-Json -AsHashtable }

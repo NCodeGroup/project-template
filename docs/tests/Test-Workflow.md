@@ -550,6 +550,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` and `review-plan-diff` try a step whose Change gives code or a fixed text in a fenced block in a clone beside the main checkout before they hand it off
   - **For:** Always
+- `replan-step`, `review-plan-diff` and the plan format stop a dry run whose copy can't be made or entered, and make every write there with the copy's path
+  - **For:** Always
 - replan-step writes no closing step for a brief that keeps what the shipped code does in a file its plan already changes, and keeps other sessions' build servers
   - **For:** Always
 
@@ -719,6 +721,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
+- `run-issues` and `run-feedback` judge the points an incomplete review still counts against the approval, answer them in one comment and ask for one review
+  - **For:** Always
+- `run-issues` and `run-feedback` count a pull request in the merge queue as landing when it names the same `Release:` version (ADR-0969)
+  - **For:** Always
 - `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
   - **For:** Always
 - `run-issues` and `run-feedback` post a round's `/review` request after its replies, a refreshed pull request description keeps the `Release:` line, and a follow-up's fix step puts `Follow-up:` on its `- Change:` line and adds its exception to the Out of scope line it goes against
@@ -730,6 +736,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` and `run-feedback` re-run every failed head check once before they judge it, also one in a check the pull request adds, and ask NCode Review for a review after a check or pass that pushes nothing but declines a `blocker` or `should-fix` finding
   - **For:** Always
 - `run-issues` and `run-feedback` read the review workflow's runs while they await a review, stop awaiting it and ask no more for that push when the newest one failed, and take a failed read as no answer; `run-issues-all-in` then ends with no recommendation where an approval is required (ADR-0938)
+  - **For:** Always
+- `run-issues` and `run-feedback` resolve the threads of a pull request with a `Hold:` line, so its approval and its recommendation can come
   - **For:** Always
 - `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
   - **For:** Always
@@ -955,6 +963,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
   - **For:** Always
 - `ship-plan` rewrites an open pull request's `Protected paths changed:` list from the state script when a push changed the branch's protected paths, keeping every other line, and keeps the list when the state script's `protected-paths` line is `unknown`
+  - **For:** Always
+- `ship-plan` says of a step with no commit only what that step ran
   - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
   - **For:** Always

@@ -46,7 +46,8 @@ function answers({ pull = {}, reviews = [], issueComments = [], reviewComments =
 const pull7 = { name: '7', repo: '{owner}/{repo}', number: 7, since: Date.parse(SINCE) };
 const read = (given) => readPull(pull7, standIn(answers(given)));
 const comment = (updated, body = 'Please rename it.') => ({ updated_at: updated, body });
-const done = (completed) => ({ status: 'completed', completed_at: completed });
+const done = (completed, conclusion = 'success') => ({ status: 'completed', completed_at: completed, conclusion });
+const queued = { status: 'queued', completed_at: null, conclusion: null };
 
 test('parseArgs takes --until and each pull request, by number or as owner/repo#number, and refuses anything else', () => {
   assert.deepEqual(parseArgs(['--until', AFTER, `7@${SINCE}`, `o-1/r.x_y#12@${BEFORE}`]), {
@@ -97,8 +98,24 @@ test('each kind of event is found, in the order the events list gives them', () 
 
 test('a review or comment whose body starts with Autopilot: or / is no event, and a queued check run is pending', () => {
   const result = read({ reviews: [{ submitted_at: AFTER, body: 'Autopilot: fixed in abc.' }], issueComments: [comment(AFTER, '/review')],
-    reviewComments: [comment(AFTER, '  Autopilot: not changed')], runs: [{ status: 'queued', completed_at: null }] });
+    reviewComments: [comment(AFTER, '  Autopilot: not changed')], runs: [queued] });
   assert.deepEqual(result, { events: [], pending: true, key: `${SHA} ${AFTER} clean` });
+});
+
+test('a check run that completes while another is pending is an event only when it failed', () => {
+  for (const conclusion of ['success', 'neutral', 'skipped', 'cancelled', 'stale', null]) {
+    const result = read({ runs: [done(AFTER, conclusion), queued] });
+    assert.deepEqual([result.events, result.pending], [[], true], `${conclusion}`);
+  }
+  for (const conclusion of ['failure', 'timed_out', 'startup_failure', 'action_required']) {
+    assert.deepEqual(read({ runs: [queued, done(AFTER, conclusion)] }).events, ['check'], conclusion);
+  }
+});
+
+test('the last check run to complete is an event whatever it concluded, and one without a conclusion key fails the read', () => {
+  assert.deepEqual(read({ runs: [done(BEFORE), done(SINCE)] }).events, ['check']);
+  assert.deepEqual(read({ runs: [done(BEFORE, 'failure'), done(BEFORE)] }).events, []);
+  assert.throws(() => read({ runs: [{ status: 'completed', completed_at: AFTER }] }), CallError);
 });
 
 test('each paged read takes a second page when the first holds 100, and finds an event there', () => {

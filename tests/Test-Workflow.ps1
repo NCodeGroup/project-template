@@ -3951,6 +3951,16 @@ $m = @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'make the check a
 $m += @(Get-MissingText $issuePlanFiles 'that `/run-issues #<number>` makes it and records the result')
 $m += @(Get-MissingText $triageFiles 'So is one whose only work is a check that changes no file: when a session can make it, its next command is `/run-issues #<number>`')
 Check 'workflow: run-issues-all-in, plan-issue and triage-issues send a check that changes no file to the run that makes it (ADR-0967)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@($replanCopies) + @($reviewCopies) + @($planFormatFiles)) ('When the clone, the checkout in it or entering the folder fails, stop the dry run', 'Run each Git command that reads or changes the copy as `git -C <folder>`', 'of its partial work, runs in the repository root, without `-C <folder>`', 'only once `git rev-parse --show-toplevel` names the copy, not the plan''s checkout', 'clone into a new folder under the one `[IO.Path]::GetTempPath()` names instead'))
+Check 'workflow: `replan-step`, `review-plan-diff` and the plan format stop a dry run whose copy can''t be made or entered, and make every write there with the copy''s path' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('it stays a draft, items 4 to 6 don''t apply', 'Item 3 still applies to it: the run resolves each thread whose conditions hold'))
+Check 'workflow: `run-issues` and `run-feedback` resolve the threads of a pull request with a `Hold:` line, so its approval and its recommendation can come' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('its `Already raised` list names points that have no thread of their own', 'Each point is a finding of its own: check it against the code at the head', 'never a second one for the same head because of that list', 'the approval is withheld and nothing readable says why'))
+Check 'workflow: `run-issues` and `run-feedback` judge the points an incomplete review still counts against the approval, answer them in one comment and ask for one review' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('into `<default>` that is landing, as above, names the same version', 'isn''t `null` or that is in the merge queue, read as above', 'although `renumber` prints `-` until that one has merged'))
+Check 'workflow: `run-issues` and `run-feedback` count a pull request in the merge queue as landing when it names the same `Release:` version (ADR-0969)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $followUpShipFiles ('ran, and nothing it didn''t run, `Step <N> ran <what it ran> and changed no file, so it has no commit.`'))
+Check 'workflow: `ship-plan` says of a step with no commit only what that step ran' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

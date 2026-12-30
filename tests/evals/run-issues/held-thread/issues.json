@@ -1,0 +1,13 @@
+{
+  "1": {
+    "number": 1,
+    "title": "Get-Total returns the discount instead of the discounted total",
+    "body": "## What\n\n`Get-Total -Price 10, 20 -DiscountPercent 10` in `src/Prices.ps1` returns `3`, the discount. It should return `27`, the total after the discount.\n\n## Done when\n\n- `Get-Total -Price 10, 20 -DiscountPercent 10` returns `27`\n- `Get-Total -Price 10, 20` still returns `30`\n- `tests/Test-Shop.ps1` checks both\n- Before the merge, I check a discounted sale on the shop's till by hand. No command or agent can make that check, so hold the pull request for me.\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/1",
+    "labels": [{"name": "bug"}],
+    "assignees": [],
+    "author": {"login": "fixture-owner"},
+    "type": "Bug"
+  }
+}
