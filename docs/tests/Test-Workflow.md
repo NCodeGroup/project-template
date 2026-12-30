@@ -408,6 +408,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `plan-bugfix`'s Copilot skill reads its investigation steps from the part `kind-bugfix`, which every run reads, and the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
   - **For:** Always
+- The bugfix kind has a flaky test's mechanism reproduced on demand where a test can, and otherwise its counts of failures before and after recorded
+  - **For:** Always
 
 ## `plan-fable`
 
