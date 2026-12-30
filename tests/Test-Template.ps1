@@ -1918,6 +1918,10 @@ foreach ($case in $cases) {
     $ignore = Get-Content -LiteralPath (Join-Path $dest '.gitignore') -Raw
     $claude = 'claude' -in $tools
     Check "${name}: AGENTS.md and .gitignore for the chosen tools" (($agents.Contains('CLAUDE.md') -eq $claude) -and ($ignore.Contains('CLAUDE.local.md') -eq $claude))
+    $claudeRules = Join-Path $dest '.claude/rules/agents.md'
+    $claudeImports = if (Test-Path -LiteralPath $claudeRules) { @(Get-Content -LiteralPath $claudeRules | Where-Object { $_.StartsWith('@') }) -join ',' } else { '' }
+    $importing = @('AGENTS.md', 'CLAUDE.md' | Where-Object { Test-Path -LiteralPath (Join-Path $dest $_) } | Where-Object { (Get-Content -LiteralPath (Join-Path $dest $_) -Raw) -match '(?m)^(- )?@' })
+    Check "${name}: AGENTS.md and CLAUDE.md import no file, and .claude/rules/agents.md imports AGENTS.md and the template rules where the project takes Claude Code" ((-not $importing) -and ($claudeImports -eq $(if ($claude) { '@../../AGENTS.md,@../../.github/instructions/project-template.instructions.md' } else { '' }))) "$($importing -join ', ') | $claudeImports"
     Check "${name}: AGENTS.md starts the project pre-release, and the answers record no pre_release" (($agents -match '(?m)^- pre-release: untracked\r?$') -and ((Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw) -notmatch '(?m)^pre_release:')) $agents
     Check "${name}: .gitignore ignores the plan" ($ignore -match '(?m)^PLAN\.md\r?$')
     Check "${name}: .gitignore ignores the analysis" ($ignore -match '(?m)^ANALYSIS\.md\r?$')
