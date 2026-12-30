@@ -859,6 +859,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan`'s Merge Step names, with both numbers, each file a Decision Number Step edits that the default branch changed too, and is appended for such a file also when nothing else conflicts
   - **For:** Always
+- `ship-plan`'s Version File Step sets every version-bearing file the gate compares, and The Merge Step comes before it when the default branch changed one of them, also while `conflicts` is `none`
+  - **For:** Always
 - `ship-plan`, `review-plan-diff` and `replan-step` run a command with its prelude from a temporary `.ps1` file where the session's shell isn't PowerShell, and no other template gives that recipe without a file
   - **For:** Always
 - The follow-up check takes the branch's diff from the merge commit once the plan landed with one
