@@ -283,11 +283,12 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET, or every other stack
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
   - It names no call nested inside a lambda or anonymous method passed as an argument, also in parentheses or a cast, and names one inside a lambda a local holds
+  - It names an anonymous object creation, `new { ... }`, in an argument, and none in a lambda
   - It names no array creation, such as `new byte[length]`, and names a call in an array's length or elements, and an awaited one
   - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
   - It reads a `-Path` that `pwsh -File` passes as one comma-separated string as a list of paths, and keeps whole an entry that names an existing file or folder, such as a folder whose name holds a comma
   - It prints each site on one line, also when the nested expression or the outer call's receiver spans lines, with each run of white space in either as one space
-  - With `-Base`, it names only the sites on the lines that differ from that commit, in a changed file and an untracked one, and exits 2 when Git can't read the commit, and it reads each path whichever prefix Git's `diff.mnemonicPrefix` or `diff.noprefix` gives it
+  - With `-Base`, it names only the sites on the lines that differ from that commit's merge base with `HEAD`, also once a base branch has moved on, in a changed file and an untracked one, and exits 2 when Git can't read the commit, and it reads each path whichever prefix Git's `diff.mnemonicPrefix` or `diff.noprefix` gives it
   - **For:** The `dotnet` and `dotnet-library` renders
 - `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
   - **For:** A .NET library
@@ -367,6 +368,8 @@ Each section's checks are in name order: add a check at its place in that order,
 - The C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules
   - **For:** .NET
 - The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
+  - **For:** .NET
+- The C# conventions make a value non-null on its own line before a call that proved it is hoisted, and take the metrics catalog from the page the project's own instructions name (ADR-0161)
   - **For:** .NET
 - The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` and array creation aren't calls
   - **For:** .NET

@@ -452,7 +452,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - The maintainers post them word for word
   - The triage routing ([#563](https://github.com/NCodeGroup/project-template/issues/563)) will post them from this file once it lands
   - `.github/workflows/claim-replies.yml`, where `claim_replies` turns it on, posts the claim reply from it ([#566](https://github.com/NCodeGroup/project-template/issues/566))
-- `docs/metrics.md` (.NET): The catalog of the project's instruments and spans, which the C# conventions keep current in the change that adds one
+- `docs/metrics.md` (.NET): The catalog of the project's instruments and spans, unless its own instructions name another page (ADR-0161), which the C# conventions keep current in the change that adds one
 - `.config/dotnet-tools.json`, `.csharpierignore` (.NET, `csharp_format`): The tool manifest that pins CSharpier at 1.4.0 (Dependabot bumps it) and the paths CSharpier skips, including the template-owned `build/ProjectTemplate.props` and `nuget.config`; `build/dod.ps1` runs its `Format` stage whenever the manifest names CSharpier
 - `biome.json` (Node.js, `node_lint`): Biome's settings: the JavaScript and TypeScript files it checks, outside `.claude/` and `.template/`, the formatting and the recommended rules turned off, each for a reason ADR-0201 gives
   - The project pins `@biomejs/biome@2` in `package.json` and adds its `lint` and `format` scripts, as its `CONTRIBUTING.md` says

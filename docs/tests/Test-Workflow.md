@@ -33,7 +33,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and one whose Done-when starts a browser or an emulator as long as its Change says; the plan names each under Gotchas
   - **For:** Always
+- A text to find may hold a Markdown link the step moves or deletes, and only the highest-numbered step ends with the gate
+  - **For:** Always
 - A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
+  - **For:** Always
+- A withdrawn plan snapshot stops no planning command, claims nothing and puts no story in progress, and a session that gives up a plan marks its snapshot so (ADR-0966)
   - **For:** Always
 - An issue that changes a template answer takes the template-update kind, a planner brings its branch up to date once more before its commit, and the bugfix, refactor and performance kinds cover a VSTest check, a defect in document text, a visible change and a cost only CI measures
   - **For:** Always
@@ -375,6 +379,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` commits no empty re-plan commit once the plan's work has landed, also when the state script names no pull request, `replan-step` records that re-plan under Decisions, and `review-plan-diff` says that fix steps made after the merge need a new pull request
   - **For:** Always
+- `orchestrate-plan` escalates a step whose file Git ignores, and the plan format has a step that runs a generator name each file it writes
+  - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
@@ -695,6 +701,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections
   - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
   - Under `merge: auto`, Land the Pull Request resolves a review bot's thread answered `Autopilot: fixed in` one commit, or several for a finding several steps fix, only when each commit it names is a hash in the pull request's history and the bot has reviewed a head that holds them all
+  - It resolves a fixed thread before it awaits the approval, also for a fix outside the commits, and then asks for one more review of the head
   - A failed run on the merge commit stops every landing
   - A run counts auto-merge as turned off only once a read of the pull request gives its `auto_merge` as `null`, and otherwise says that it may still be on
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
@@ -749,6 +756,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` leaves the worktree of an entry that waited the wait limit for `/continue-plan issue-<number>`, in its Claude Code and Copilot texts alike
   - **For:** Always
 - `run-issues` leaves out of a round's protected-path stop each file a merge of the default branch brought in unchanged
+  - **For:** Always
+- `run-issues` makes a check that changes no file in its own session, and `run-issues-all-in`, `plan-issue` and `triage-issues` send it there (ADR-0967)
   - **For:** Always
 - `run-issues` merges in a head someone else pushed that adds nothing its worktree lacks, such as the maintainer's Update branch, at a check and before a round's push, never forcing
   - **For:** Always
