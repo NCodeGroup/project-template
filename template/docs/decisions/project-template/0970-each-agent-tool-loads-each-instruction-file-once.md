@@ -10,11 +10,14 @@ and every `.claude/rules/*.md` file, and it follows `@` imports in `AGENTS.md` a
 that an imported file is one it also loads by itself. With `@AGENTS.md` in `CLAUDE.md` and an `@` entry for the
 template's rules in `AGENTS.md`, it loads `AGENTS.md` twice and the rules three times.
 
-In a project with long instructions, those copies filled 138,000 tokens of a 200,000-token context window, and the
-session stopped with "Static system messages and tool definitions exceed the model's usable context budget".
+Each copy costs tokens on every request. In a project with long instructions, the copies can fill the model's context
+window, and the session stops with "Static system messages and tool definitions exceed the model's usable context
+budget".
 
-Claude Code reads `CLAUDE.md` and `.claude/rules/*.md`, follows imports in both, and doesn't load
-`.github/instructions/` by itself. Copilot CLI documents that it follows no import in `.claude/rules/`.
+Claude Code reads `CLAUDE.md` and `.claude/rules/*.md`, follows imports in both, and doesn't load `.github/instructions/`
+by itself. [Copilot CLI's reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-instructions-locations)
+names `AGENTS.md`, `CLAUDE.md` and `.github/copilot-instructions.md` as the files whose imports it follows, and it
+follows none in `.claude/rules/`.
 
 ## Decision
 
@@ -31,8 +34,7 @@ Claude Code reads `CLAUDE.md` and `.claude/rules/*.md`, follows imports in both,
 - Remove `applyTo: "**"` from the template's rules and keep the imports. Rejected: a tool that loads instruction files
   by `applyTo` alone, such as a review, would miss them, and `CLAUDE.md` would still load `AGENTS.md` again.
 - Ask for a model with a longer context window. Rejected as the fix: each copy still costs tokens on every request.
-- Import in `.claude/rules/` (chosen). Requests captured from Copilot CLI 1.0.129 and Claude Code 2.1.358 held each file
-  once.
+- Import in `.claude/rules/` (chosen). Each tool then sends each file once.
 
 ## Consequences
 
@@ -44,4 +46,3 @@ Claude Code reads `CLAUDE.md` and `.claude/rules/*.md`, follows imports in both,
 ## References
 
 - [Copilot CLI: custom instructions](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-instructions-locations)
-- [ADR-0001](0001-conventions-and-lessons-live-in-the-repository.md): conventions and lessons live in the repository.

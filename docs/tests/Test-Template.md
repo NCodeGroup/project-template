@@ -275,7 +275,10 @@ Each section's checks are in name order: add a check at its place in that order,
 - The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
+  - **For:** Every render
 - `AGENTS.md` and `CLAUDE.md` import no file, and `.claude/rules/agents.md` imports `AGENTS.md` and the template rules where the project takes Claude Code (ADR-0970)
+  - **For:** Every render
+- The template rules say to list an instruction file without an `@` and give it an `applyTo`, and how Claude Code reads it only where the project takes Claude Code (ADR-0970)
   - **For:** Every render
 
 ## .NET
