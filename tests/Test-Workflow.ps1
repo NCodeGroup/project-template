@@ -3955,6 +3955,8 @@ $m = @(Get-MissingText (@($replanCopies) + @($reviewCopies) + @($planFormatFiles
 Check 'workflow: `replan-step`, `review-plan-diff` and the plan format stop a dry run whose copy can''t be made or entered, and make every write there with the copy''s path' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('it stays a draft, items 4 to 6 don''t apply', 'Item 3 still applies to it: the run resolves each thread whose conditions hold'))
 Check 'workflow: `run-issues` and `run-feedback` resolve the threads of a pull request with a `Hold:` line, so its approval and its recommendation can come' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('its `Already raised` list names points that have no thread of their own', 'Each point is a finding of its own: check it against the code at the head', 'never a second one for the same head because of that list', 'the approval is withheld and nothing readable says why'))
+Check 'workflow: `run-issues` and `run-feedback` judge the points an incomplete review still counts against the approval, answer them in one comment and ask for one review' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
