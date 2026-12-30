@@ -1148,6 +1148,10 @@ foreach ($case in $cases) {
     }
     Check "${name}: .claude/hooks/session-start.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\session-start.sh')) -eq $hasClaude)
     Check "${name}: .claude/hooks/ensure-githooks.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\ensure-githooks.sh')) -eq $hasClaude)
+    Check "${name}: .githooks/commit-msg and .template/check-commit-message.mjs are present" ((Test-Path -LiteralPath (Join-Path $dest '.githooks\commit-msg')) -and (Test-Path -LiteralPath (Join-Path $dest '.template\check-commit-message.mjs')))
+    $agents = Get-Content -Raw -LiteralPath (Join-Path $dest 'AGENTS.md')
+    Check "${name}: AGENTS.md sets pr-format to its Pull requests section" (($agents -cmatch '(?m)^- pr-format: AGENTS\.md#Pull requests$') -and ($agents -cmatch '(?m)^## Pull requests$'))
+    Check "${name}: the project's instructions state the Conventional Commits rule" ((Get-Content -Raw -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md')).Contains('Commit subjects and pull request titles follow Conventional Commits'))
     Check "${name}: .claude/hooks/ensure-nvs.sh present exactly when the project uses Node.js and Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\ensure-nvs.sh')) -eq ($usesNode -and $hasClaude))
     $agentsPrelude = @(Select-String -LiteralPath (Join-Path $dest 'AGENTS.md') -Pattern '^- prelude: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
     $wantPrelude = if ($usesNode) { './.template/Use-Node.ps1' } else { 'none' }
