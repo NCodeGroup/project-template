@@ -3991,6 +3991,10 @@ $m = @(Get-MissingText ($reviewCopies) 'and then the rest of it by hand, its com
 Check 'workflow: a review runs the command of a fix step by hand in its dry run' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'names a text that the step''s work makes stale or false and its Change misses, in the step''s files or another, commit nothing yet')
 Check 'workflow: a coordinator hands a passed step whose Change misses a stale text to the re-plan before it commits' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles + (Get-CommandCopies 'plan-bugfix')) 'unless the request says to plan the closed issue: words that only ask to plan an issue again answer the snapshot check below and don''t lift this stop')
+$m += @(Get-MissingText (('template\.claude\commands\plan-fable.md', '.claude\commands\plan-fable.md')) 'stop when one the request names to resolve is closed')
+$m += @(Get-MissingText ($issuePlanFiles) 'it is closed, unless my request says to plan the closed issue')
+Check 'workflow: every planning command stops on a closed issue unless the request says to plan the closed one' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

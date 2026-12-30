@@ -77,6 +77,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A run that delegates `plan-issue` reads its own command files again, from the worktree, once the planner's sync moved the branch past a change to one
   - **For:** Always
+- Every planning command stops on a closed issue, saying when it closed and why, unless the request says to plan the closed issue
+  - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
