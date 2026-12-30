@@ -1,6 +1,6 @@
 # 0954. /plan-fable counts roughly before the legwork, and its planner syncs before it designs
 
-- **Status:** Accepted (amended by 0972)
+- **Status:** Accepted (amended by 0976)
 - **Date:** 2026-12-27
 - **Amends:** 0909 and 0922
 
