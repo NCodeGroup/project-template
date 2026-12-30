@@ -757,7 +757,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` leaves out of a round's protected-path stop each file a merge of the default branch brought in unchanged
   - **For:** Always
-- `run-issues` makes a check that changes no file in its own session, and `run-issues-all-in`, `plan-issue` and `triage-issues` send it there (ADR-0967)
+- `run-issues` makes a check that changes no file in its own session, files each fault in the repository `follow-ups` names, and `run-issues-all-in`, `plan-issue` and `triage-issues` send it there (ADR-0967)
   - **For:** Always
 - `run-issues` merges in a head someone else pushed that adds nothing its worktree lacks, such as the maintainer's Update branch, at a check and before a round's push, never forcing
   - **For:** Always

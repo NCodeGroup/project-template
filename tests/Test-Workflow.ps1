@@ -3945,7 +3945,7 @@ $m += @(Get-MissingText (Get-CommandCopies 'replan-step') 'mark this plan''s sna
 Check 'workflow: a withdrawn plan snapshot stops no planning command, claims nothing and puts no story in progress, and a session that gives up a plan marks its snapshot so (ADR-0966)' (-not $m) ($m -join '; ')
 $sessionCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_session-check.md')).Body.Trim()
 $m = @(foreach ($p in @($runFiles) + @($copilotRunFiles)) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($sessionCheckText)) { "${p}: doesn't hold _session-check.md" } })
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'is no entry either: make the check as Checks That Change No File below says')
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('is no entry either: make the check as Checks That Change No File below says', 'search the open issues of the repository the `landing` line''s `follow-ups` names, this one when it is `issues`, and file one there'))
 Check 'workflow: run-issues makes a check that changes no file in its own session, with no worktree, plan or pull request (ADR-0967)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'make the check as `run-issues`'' Checks That Change No File says, asking nothing')
 $m += @(Get-MissingText $issuePlanFiles 'that `/run-issues #<number>` makes it and records the result')
