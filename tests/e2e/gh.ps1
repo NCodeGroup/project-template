@@ -561,7 +561,7 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
     if ($reviewed) {
         $titleFile = Join-Path $hostDir 'review-title.txt'
         $title = if (Test-Path -LiteralPath $titleFile) { ([IO.File]::ReadAllText($titleFile)).Trim() } else { 'No findings' }
-        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; started_at = (Get-Timestamp $reviewed.reviewStartedAt); conclusion = 'neutral'; output = @{ title = $title }; app = @{ slug = 'ncode-review' } })
+        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; started_at = (Get-Timestamp $reviewed.reviewStartedAt); completed_at = (Get-Timestamp $reviewed.reviewStartedAt); conclusion = 'neutral'; output = @{ title = $title }; app = @{ slug = 'ncode-review' } })
     }
     if ($query -match '(?:^|&)check_name=([^&]*)') {
         $checkName = [uri]::UnescapeDataString($Matches[1])
