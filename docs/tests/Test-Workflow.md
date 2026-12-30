@@ -431,6 +431,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-fable` has a Sonnet subagent count roughly before the legwork, stops only when the low end of its estimate passes the limit, counts tables of measured values whole, sizes a bug from the planner's design note, lists the open pull requests and issues that touch the work, and posts what a stopped run found (ADR-0954)
   - **For:** Always
+- `plan-fable` looks at branches, open pull requests and plan snapshots before its planner starts, and asks when one of them already makes the change
+  - **For:** Always
 
 ## `plan-feature`
 
