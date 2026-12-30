@@ -55,10 +55,10 @@ test('passes the subjects Git writes', () => {
 });
 
 test('passes the subjects the workflow and scripts write, and refuses their near misses', () => {
-  for (const subject of ['Plan: Adopt conventional commits', 'Plan step 3: Write the hook', 'Re-plan step 3', 'Re-plan step 12: Split it', 'Record decision: Record ADR-0976', 'Create project from project-template v0.1.0', 'Create project from project-template', 'Update from project-template v0.2.0', 'Reset template-owned files']) {
+  for (const subject of ['Plan: Adopt conventional commits', 'Plan step 3: Write the hook', 'Re-plan step 3', 'Re-plan step 12: Split it', 'Record decision: Record ADR-0976', 'Create project from project-template v0.1.0', 'Create project from project-template', 'Update from project-template v0.2.0', 'Adopt project-template v0.1.0', 'Reset template-owned files']) {
     assert.equal(checkMessage(subject).ok, true, subject);
   }
-  for (const subject of ['Plan:', 'Plan step x: Write it', 'Plan step 3:', 'Re-plan step', 'Record decision:', 'Update from project-template', 'Reset template-owned files again']) {
+  for (const subject of ['Plan:', 'Plan step x: Write it', 'Plan step 3:', 'Re-plan step', 'Record decision:', 'Update from project-template', 'Adopt project-template', 'Reset template-owned files again']) {
     assert.equal(checkMessage(subject).ok, false, subject);
   }
 });

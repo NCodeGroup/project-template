@@ -14,7 +14,7 @@ export const maxSubjectLength = 100;
 
 const conventional = new RegExp(`^(${types.join('|')})(\\([a-z0-9][a-z0-9./-]*\\))?!?: \\S`);
 const gitGenerated = /^(Merge |Revert "|fixup! |squash! |amend! )/;
-const workflowWritten = /^(Plan: \S|Plan step \d+: \S|Re-plan step \d+(: \S|$)|Record decision: \S|Create project from project-template( \S|$)|Update from project-template \S|Reset template-owned files$)/;
+const workflowWritten = /^(Plan: \S|Plan step \d+: \S|Re-plan step \d+(: \S|$)|Record decision: \S|Create project from project-template( \S|$)|Update from project-template \S|Adopt project-template \S|Reset template-owned files$)/;
 
 // The first line Git keeps: it drops comment lines and blank lines before the subject.
 export function subjectOf(message) {
