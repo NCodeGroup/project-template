@@ -1274,7 +1274,8 @@ New-Item -ItemType Directory -Force $cliModels | Out-Null
 $cliAgentFaults = @(foreach ($a in @{ 'planning-stage' = 'test-planning-model'; 'workflow-stage' = 'test-stage-model' }.GetEnumerator()) { $p = Join-Path $cliModels ".github\agents\$($a.Key).agent.md"; if (-not (Test-Path -LiteralPath $p)) { "$($a.Key): missing" } else { $t = Get-Content -Raw -LiteralPath $p; if (-not [regex]::IsMatch($t, "(?m)^model: $($a.Value)\r?$")) { "$($a.Key): lacks model: $($a.Value)" }; if ($t.Contains('{{')) { "$($a.Key): holds a placeholder" } } })
 Check 'workflow: the installer writes -CliPlanningModel and -CliStageModel into the planning-stage and workflow-stage agents' (-not $cliAgentFaults) ($cliAgentFaults -join '; ')
 # The installer writes -CliStageModel, contextTier long_context and includeCoAuthoredBy false into
-# .github/copilot/settings.json, in LF line endings, keeps every other setting an existing file holds, and stops, naming the file, on one that isn't valid JSON.
+# .github/copilot/settings.json, in LF line endings, keeps every other setting an existing file holds, and stops,
+# naming the file, on one that isn't valid JSON.
 $copilotSettingsPath = Join-Path $cliModels '.github/copilot/settings.json'
 $copilotSettings = if (Test-Path -LiteralPath $copilotSettingsPath) { Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json -AsHashtable }
 $keptSettings = Join-Path $Work 'installed-copilot-settings'
