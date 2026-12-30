@@ -93,7 +93,7 @@ In a repository (`-Repo`) whose `-Target` includes `CopilotCli`, the installer a
 
 | File | Purpose |
 |---|---|
-| [_plan-format.md](_plan-format.md) | The PLAN.md handoff contract: writing rules for a weaker executor plus the exact Markdown structure the step runner parses; its part tokens make it twelve parts of each planning command's Copilot skill, `plan-format-1` to `plan-format-11` with `plan-format-3-2` after the third, each within the read limit (the template's ADR-0906 and ADR-0907), and it includes the changelog rules' two halves itself, one part each |
+| [_plan-format.md](_plan-format.md) | The PLAN.md handoff contract: writing rules for a weaker executor plus the exact Markdown structure the step runner parses; its part tokens make it thirteen parts of each planning command's Copilot skill, `plan-format-1` to `plan-format-11` with `plan-format-2-2` after the second and `plan-format-3-2` after the third, each within the read limit (the template's ADR-0906 and ADR-0907), and it includes the changelog rules' two halves itself, one part each |
 | [_issue-kinds.md](_issue-kinds.md) | The table that maps an issue's labels to a kind of plan, and a `feedback` issue's type and text to one, included in `plan-issue` and `triage-issues` |
 | [_community-labels.md](_community-labels.md) | What `good first issue` and `help wanted` mean, where the contribution policy is read, and that agents leave a labelled issue alone unless it is named, included in `triage-issues` and `offer-issues` |
 | [_definition-of-ready.md](_definition-of-ready.md) | The Definition of Ready of ADR-0042, which a story meets before it is planned, included in `triage-issues` and `decompose-issue` |
