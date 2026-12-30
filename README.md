@@ -110,19 +110,19 @@ Every project carries the same workflow for both:
 
 A project never edits a template-owned file. It adds to the template and overrides it with files of its own, which win where they differ.
 
-`AGENTS.md` is the project's index. Its first entry imports the template's rules; every entry after it is the project's:
+`AGENTS.md` is the project's index. Its first entry names the template's rules; every entry after it is the project's:
 
 ```markdown
 ## Instructions
 
-- @.github/instructions/project-template.instructions.md — the plan-then-execute workflow and base conventions, from the project template. …
-- @.github/instructions/api.instructions.md — how this project designs its HTTP API
+- `.github/instructions/project-template.instructions.md` — the plan-then-execute workflow and base conventions, from the project template. …
+- `.github/instructions/api.instructions.md` — how this project designs its HTTP API
 - @docs/agents/releases.md — how to cut a release
 ```
 
 - Add an instruction, or override one of the template's, for every agent
-  - **Add:** A line under Conventions in `AGENTS.md`, or a file listed in its index as `@<path> — what it covers`. A `.github/instructions/<name>.instructions.md` file with an `applyTo` glob also reaches Copilot automatically
-  - **Picked up by:** Claude Code imports each `@` entry; Copilot reads `AGENTS.md` and loads every `.github/instructions/` file; other agents follow the index
+  - **Add:** A line under Conventions in `AGENTS.md`, or a file listed in its index: `` `<path>` — what it covers `` for a `.github/instructions/<name>.instructions.md` file with an `applyTo` glob, `@<path> — what it covers` for any other
+  - **Picked up by:** Claude Code and Copilot import each `@` entry; Copilot loads every `.github/instructions/` file on its own, and Claude Code through a `.claude/rules/<name>.md` that imports it; other agents follow the index
 - Add a command, skill or agent
   - **Add:** A file with a new name in `.claude/commands/`, `.github/prompts/`, `.github/skills/<name>/` or `.github/agents/`
   - **Picked up by:** The tool; updates leave it alone

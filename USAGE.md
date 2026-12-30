@@ -26,7 +26,7 @@ Every project made from the template is one of NCodeGroup's repositories on GitH
 | Paid by | Your Claude plan (Pro or Max) | The Copilot plan of the GitHub account Copilot uses, such as an employer's seat |
 | Where | The Claude Code extension in VS Code, or `claude` in a terminal | Copilot Chat in VS Code, or `copilot` (Copilot CLI) in a terminal |
 | Workflow files in a project | `.claude/commands/` with their parts in `.claude/command-parts/`, `.claude/agents/` | `.github/agents/` and `.github/prompts/` for Copilot Chat, `.github/skills/` for Copilot CLI |
-| Reads | `CLAUDE.md`, which imports `AGENTS.md` and each `@` file it lists | `AGENTS.md`, and every `.github/instructions/*.instructions.md` |
+| Reads | `CLAUDE.md`, and `.claude/rules/agents.md`, which imports `AGENTS.md` and the template's rules | `AGENTS.md`, and every `.github/instructions/*.instructions.md` |
 | Executes plan steps on | Claude Sonnet 5.5, in the `plan-executor` subagent | Claude Sonnet 5.5 with the Copilot agents; the shack PC's local model with the Hybrid agents |
 | Where a plan lives | Its own git worktree, `.claude/worktrees/<name>/` on `worktree-<name>`, so several sessions can work on different plans at once | The same: its own git worktree, `.claude/worktrees/<name>/` on `worktree-<name>`, which the session works in without leaving the main checkout |
 

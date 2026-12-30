@@ -6,8 +6,9 @@
 
 Replaced on every update. A project never edits them; an edit is discarded by the next update. A project that has to keep its own version of one, such as a `build/dod.ps1` of its own, names it in the `project_owned_files` answer, which makes it project-owned ([Project-Owned Files](#project-owned-files)).
 
-- `.github/instructions/project-template.instructions.md`: The plan-then-execute rules and base conventions, for every agent, among them the languages tooling is written in: Node.js first, then Go, then PowerShell 7 (ADR-0021). Copilot loads it on its own; Claude Code imports it through the first entry in `AGENTS.md`
-- `CLAUDE.md`: Imports `AGENTS.md` for Claude Code and adds Claude-specific notes
+- `.github/instructions/project-template.instructions.md`: The plan-then-execute rules and base conventions, for every agent, among them the languages tooling is written in: Node.js first, then Go, then PowerShell 7 (ADR-0021). Copilot loads it on its own; Claude Code imports it through `.claude/rules/agents.md`
+- `CLAUDE.md`: Claude-specific notes
+- `.claude/rules/agents.md`: Imports `AGENTS.md` and the template's rules for Claude Code, in a folder whose imports Copilot CLI doesn't follow, so each tool loads each file once ([ADR-0970](../template/docs/decisions/project-template/0970-each-agent-tool-loads-each-instruction-file-once.md))
 - `.claude/commands/` (31), `.claude/command-parts/`, `.claude/agents/plan-executor.md`: Claude Code's commands, the parts of each one that is split, and its subagent — generated
   - The commands: `/plan-feature`, `/plan-bugfix`, `/plan-issue`, `/triage-issues`, `/offer-issues`, `/decompose-issue`, `/run-issues`, `/run-issues-all-in`, `/address-feedback`, `/run-feedback`, `/run-epic`, `/plan-template-update`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff`, `/ship-plan`, `/continue-plan`, `/finish-plan`, `/audit-conventions`, `/best-practices`, …
   - A command longer than one read is split: its file opens with a list of its parts, `.claude/command-parts/<command>/<part>.md`, each with the case a run reads it in ([ADR-0953](../template/docs/decisions/project-template/0953-a-claude-code-command-longer-than-one-read-is-split-as-a-skill-is.md))

@@ -1,0 +1,3 @@
+### Fixed
+
+- Copilot CLI loads `AGENTS.md` and the template's rules once each, instead of two and three times, which could fill a model's context window before a session started: `CLAUDE.md` imports no file, and Claude Code's imports are in `.claude/rules/agents.md`. In a project's own `AGENTS.md`, write each `@.github/instructions/<name>.instructions.md` entry as a path in backticks, import the project's own files of that folder from a `.claude/rules/<name>.md`, and give each an `applyTo` ([ADR-0970](template/docs/decisions/project-template/0970-each-agent-tool-loads-each-instruction-file-once.md))

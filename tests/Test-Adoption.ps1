@@ -440,7 +440,7 @@ exit 0
     $settings = try { $settingsText | ConvertFrom-Json -AsHashtable } catch { @{} }
     Check 'plain: merged files are the template plus the repository' ($gitignore.StartsWith('# Operating system and editor files') -and $gitignore.Contains('*.local-test') -and $settings.ContainsKey('files.eol') -and $settings.ContainsKey('editor.rulers')) "$gitignore | $settingsText"
     $agents = Get-Content -Raw -LiteralPath (Join-Path $plain 'AGENTS.md')
-    $iEntry = $agents.IndexOf('@.github/instructions/project-template.instructions.md')
+    $iEntry = $agents.IndexOf('- `.github/instructions/project-template.instructions.md`')
     Check 'plain: AGENTS.md gains the template rules' ($iEntry -ge 0 -and $iEntry -lt $agents.IndexOf('## Conventions') -and $agents.Contains('Own rules.')) $agents
     Check 'plain: CI file kept' ((Get-Content -Raw -LiteralPath (Join-Path $plain '.circleci/config.yml')) -eq "jobs:`n  test:`n    steps:`n      - run: echo hi`n") ''
     $plainContributing = Get-Content -Raw -LiteralPath (Join-Path $plain 'CONTRIBUTING.md')

@@ -246,7 +246,7 @@ function Merge-AdoptedFile([string]$Name, [string]$Original, [string]$Rendered) 
 
 function Add-TemplateIndexEntry([string]$Text) {
     if ($Text.Contains('project-template.instructions.md')) { return $Text }
-    $entry = '- @.github/instructions/project-template.instructions.md ' + [char]0x2014 + ' the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. Where this file or a file it lists says otherwise, the project''s instruction wins.'
+    $entry = '- `.github/instructions/project-template.instructions.md` ' + [char]0x2014 + ' the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. Where this file or a file it lists says otherwise, the project''s instruction wins.'
     $lines = [Collections.Generic.List[string]]::new([string[]]@($Text -replace "`r`n", "`n" -split "`n"))
     $out = [Collections.Generic.List[string]]::new()
     $at = $lines.IndexOf('## Instructions')
