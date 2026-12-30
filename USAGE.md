@@ -308,7 +308,7 @@ Add `wait:<hours>` to the request to change the limit, such as `/run-issues #42 
 While it waits, it watches each draft pull request until it merges or closes:
 
 - Between checks it runs `.template/watch-pull-requests.mjs` in the background, which reads the pull request about every minute while a check run is pending and backs off to every five minutes while nothing moves, with no model turns.
-- The watcher wakes the run only for a review, a comment, a finished check run, a conflict, an out-of-date branch, a merge or a close; a session that can't run it in the background checks in model turns, at most four minutes apart.
+- The watcher wakes the run only for a review, a comment, a failed check run, the last check run to finish, a conflict, an out-of-date branch, a merge or a close; a session that can't run it in the background checks in model turns, at most four minutes apart.
 - In a Claude Code cloud session it also subscribes to the pull request's events, so an event starts the next check at once.
 - Each check fixes what holds the pull request back, in this order: a conflict, or a branch the default branch's rules require to be up to date, by merging the default branch in; failing checks; review feedback; and code scanning alerts on its changes.
 - A secret scanning alert on one of its commits holds the merge recommendation back for you, since only you can revoke the secret; Dependabot alerts describe the default branch, so the run reads none.
@@ -586,9 +586,11 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   - An outside plan's run watches nothing: its draft speaks to another project's maintainers, and you read it first.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They never land a pull request whose description has a `Hold:` line, which `/ship-plan` writes for each check a plan leaves to a person before the merge: you make the check, mark it ready and merge it ([ADR-0943](template/docs/decisions/project-template/0943-a-plan-can-hold-its-pull-request-for-a-persons-check.md)).
+  - They still resolve the threads of its fixed findings, so its required approval and the merge recommendation can come before your check.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
   - That check also refuses a pull request whose `Release:` line names another version than `version.json` holds on its branch, which the release workflow would refuse to tag after the merge ([ADR-0945](template/docs/decisions/project-template/0945-the-landing-check-compares-a-pull-requests-release-line-with-its-heads-version.md)).
+  - It refuses one whose version another open pull request names that has auto-merge on or is in the merge queue: it waits until that one merges, and its version then moves ([ADR-0969](template/docs/decisions/project-template/0969-the-landing-check-refuses-a-release-another-landing-pull-request-names.md)).
   - It refuses a `Release:` line with a prerelease label such as `-alpha` too, since the release workflow refuses it.
   - It also refuses one that starts with a version but isn't `major.minor.patch` alone, such as `1.2` or `1.2.3 (patch)`, which the release workflow reads as no line.
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
