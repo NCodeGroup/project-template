@@ -9,10 +9,10 @@
 // <pull> is a number or <owner>/<repo>#<number>; times are UTC, yyyy-MM-ddTHH:mm:ssZ. The events are merged, closed,
 // conflict, behind and, at or after <since>, a review, a comment written or edited, or a check run on the head that
 // completed and failed, or that completed and left none pending (ADR-0968); a review or comment whose body starts with
-// Autopilot: or / is the run's own. It prints state=events,
-// state=limit or state=failed, a pull=<pull><TAB><events> line per pull request, <events> being none, failed or a
-// comma-separated list, and an error=<call><TAB><message> line per failed read, and exits 0, 20 or 21. A failed read
-// answers nothing: it ends the watch as failed. A bad argument exits 2, with the usage on standard error.
+// Autopilot: or / is the run's own. It prints state=events, state=limit or state=failed, a pull=<pull><TAB><events>
+// line per pull request, <events> being none, failed or a comma-separated list, and an error=<call><TAB><message> line
+// per failed read, and exits 0, 20 or 21. A failed read answers nothing: it ends the watch as failed. A bad argument
+// exits 2, with the usage on standard error.
 // With --commit it runs the check of check-default-branch.mjs, beside this script, on that commit of 40 hexadecimal
 // digits until two checks in a row give state=runs, since a release starts its publication only once its own run ends,
 // one gives state=stopped, or <time> passes. It prints state=runs, state=stopped or state=limit, then the last check's

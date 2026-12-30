@@ -433,12 +433,16 @@ function Add-ReleaseLinePart([int]$Number) {
     $pull = try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
     $sha = "$($pull.head.sha)"
     if ($sha -cnotmatch '^[0-9a-f]{40}\z') { Add-Part $name 'not readable' "#${Number}'s answer names no head commit"; return }
+    # The patterns of $labelled, $released and $unread here, of Get-PlannedRelease in .template/Publish-Release.ps1 and
+    # of Get-RequestRelease in .template/Get-PlanState.ps1 each hold the shape of a Release: line: change them together.
     $labelled = [regex]::Match("$($pull.body)", '(?mi)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+)[ \t]*\r?$')
     if ($labelled.Success) { Add-Part $name 'missing' "#${Number}'s description says Release: $($labelled.Groups['version'].Value), a version with a prerelease label, which the release workflow refuses after the merge: write major.minor.patch"; return }
+    # The shape $labelled reads above, without a prerelease label, and $unread below reads more loosely.
     $released = '(?mi)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$'
     $line = [regex]::Match("$($pull.body)", $released)
     if (-not $line.Success) {
         # .template/Publish-Release.ps1 reads such a line as none, so the merge wouldn't release the version it names.
+        # It is a line that neither $labelled nor $released above matches.
         $unread = [regex]::Match("$($pull.body)", '(?mi)^Release:[ \t]*(?<text>(?:v[0-9]|[0-9]+\.[0-9])[^\r\n]*)')
         if ($unread.Success) { Add-Part $name 'missing' "#${Number}'s description says Release: $($unread.Groups['text'].Value.Trim()), which the release workflow reads as no Release: line: write major.minor.patch and nothing after it" }
         else { Add-Part $name 'not required' "#${Number}'s description has no Release: line" }
