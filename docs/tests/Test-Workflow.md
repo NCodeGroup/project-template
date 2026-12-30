@@ -733,6 +733,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-feedback` read the review workflow's runs while they await a review, stop awaiting it and ask no more for that push when the newest one failed, and take a failed read as no answer; `run-issues-all-in` then ends with no recommendation where an approval is required (ADR-0938)
   - **For:** Always
+- `run-issues` and `run-feedback` resolve the threads of a pull request with a `Hold:` line, so its approval and its recommendation can come
+  - **For:** Always
 - `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
   - **For:** Always
 - `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
