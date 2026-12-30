@@ -7,6 +7,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## Every Command
 
+- A command that writes a text to a temporary file names the file with a new GUID, so another session's file never has its name
+  - **For:** Always
 - a plan names a person's check before the merge on a `- Hold:` line, `ship-plan` writes it into the pull request's description and opens that one as a draft, no run lands such a pull request, and `run-epic` shows it as waiting on that check
   - **For:** Always
 - A command reads an issue's body as UTF-8 on Windows before it saves it again

@@ -3969,6 +3969,10 @@ $m += @(foreach ($line in Get-Content -LiteralPath (Join-Path $repoRoot 'workflo
 Check 'workflow: the plan format opens with a checklist and has no line longer than 4,000 characters (ADR-0971)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($followUpShipFiles) ('First find every other file the gate keeps equal to `version.json`', '- Files: <files>', 'also while `conflicts` is `none`, as when both sides set the same version', 'or when that section says the default branch changed a file the step edits'))
 Check 'workflow: The Version File Step sets every version-bearing file, after a merge when the default branch changed one' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($followUpShipFiles) 'such as `ship-<a new GUID>.md` in the folder')
+$m += @(Get-MissingText ((Get-CommandCopies 'triage-issues') + (Get-CommandCopies 'decompose-issue') + (Get-CommandCopies 'plan-issue') + (Get-CommandCopies 'replan-step') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-epic') + (Get-CommandCopies 'run-feedback') + (Get-CommandCopies 'run-issues')) 'a new temporary file, named with a new GUID, outside the repository')
+$m += @(Get-MissingText ((Get-CommandCopies 'ship-plan')) 'to a new `.ps1` file, named with a new GUID, in the temporary folder')
+Check 'workflow: every command that writes a text to a temporary file names the file with a new GUID' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
