@@ -89,6 +89,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The bugfix kind gives a `node:test` command that passes only while the regression test fails for its cause, beside the pytest and .NET ones
   - **For:** Always
+- The plan format opens with a checklist of what a planner checks at handoff, states its long bullets as numbered items and has no line longer than 4,000 characters (ADR-0971)
+  - **For:** Always
 - The plan format writes an insert in the middle of a file as a replacement of the line next to it, and gives a run of whole lines without the link as the text to find in a wrapped paragraph that holds one
   - **For:** Always
 - The plan format says that a line of white space alone counts as a blank line, with which no text to find or replacement begins or ends

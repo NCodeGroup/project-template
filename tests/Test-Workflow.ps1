@@ -3964,6 +3964,9 @@ $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'r
 Check 'workflow: `run-issues` and `run-feedback` count a pull request in the merge queue as landing when it names the same `Release:` version (ADR-0969)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $followUpShipFiles ('ran, and nothing it didn''t run, `Step <N> ran <what it ran> and changed no file, so it has no commit.`'))
 Check 'workflow: `ship-plan` says of a step with no commit only what that step ran' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('Before the `Plan:` commit, check the written `PLAN.md` against this list', '- Then try the plan before you post it: clone the repository', '  1. For each test-first pair, check that'))
+$m += @(foreach ($line in Get-Content -LiteralPath (Join-Path $repoRoot 'workflow/templates/_plan-format.md')) { if ($line.Length -gt 4000) { "a line of $($line.Length) characters: $($line.Substring(0, 60))" } })
+Check 'workflow: the plan format opens with a checklist and has no line longer than 4,000 characters (ADR-0971)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
