@@ -216,7 +216,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The shared Fable planner text says that a planner following `replan-fable` skips the syncs, since a plan being re-planned holds commits of its own
   - **For:** Always
-- Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed
+- Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed, but where a person's word lands it (ADR-0975)
   - **For:** Always
 - Watch the Pull Request reads a code scanning read's HTTP 404 as no alerts only when the same read without the pull request's merge ref fails with HTTP 404 too
   - **For:** Always
