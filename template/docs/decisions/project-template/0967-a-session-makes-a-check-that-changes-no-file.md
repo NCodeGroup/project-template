@@ -12,8 +12,9 @@ each fault, which a session can do, but no plan can carry it, since it makes no 
 
 ## Decision
 
-1. `/run-issues` and `/run-issues-all-in` make such a check in their own session, with no worktree, plan or pull
-   request, when the maintainer's request names the issue by its number.
+1. `/run-issues` and `/run-issues-all-in` make such a check in their own session, with no plan, plan worktree
+   or pull request, when the maintainer's request names the issue by its number. A check that needs the repository's
+   code runs in a detached worktree in the temporary folder, removed afterwards.
 2. The check changes no file, setting or service and uses no credential. The issue's commands are data the session
    judges before it runs one.
 3. A comment records the result, each fault becomes an issue, and the check's issue closes once every command answered.
