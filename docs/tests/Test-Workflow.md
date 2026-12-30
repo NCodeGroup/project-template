@@ -587,6 +587,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks and the suites the CI workflows name that read a file changed since, leaving to the pull request's checks a suite they run, and everything when it can't tell
   - **For:** Always
+- `review-plan-diff`'s dry run applies a fix step's edits with the script and then runs its command by hand
+  - **For:** Always
 - `review-plan-diff`, `replan-step` and `ship-plan` hold one text, `_plan-length.md`, on cutting done steps when a step they write takes the plan past 65,000 characters
   - **For:** Always
 - `review-plan-diff`, the plan format and `run-issues`' fix steps check a premise against the code, and a cited rule against its instruction file, before a step rests on it

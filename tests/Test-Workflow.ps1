@@ -3987,6 +3987,8 @@ Check 'workflow: a step can be done without the apply script and can restore who
 $m = @(Get-MissingText ($planFormatFiles) 'For each type of file a step writes, read the instructions that apply to it')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'against the instruction files that apply to that file')
 Check 'workflow: a planner and an executor check a step against the instruction files that apply to its files' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($reviewCopies) 'and then the rest of it by hand, its command last, since that script runs no command')
+Check 'workflow: a review runs the command of a fix step by hand in its dry run' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
