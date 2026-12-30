@@ -3947,6 +3947,10 @@ $sessionCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_se
 $m = @(foreach ($p in @($runFiles) + @($copilotRunFiles)) { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($sessionCheckText)) { "${p}: doesn't hold _session-check.md" } })
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'is no entry either: make the check as Checks That Change No File below says')
 Check 'workflow: run-issues makes a check that changes no file in its own session, with no worktree, plan or pull request (ADR-0967)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') 'make the check as `run-issues`'' Checks That Change No File says, asking nothing')
+$m += @(Get-MissingText $issuePlanFiles 'that `/run-issues #<number>` makes it and records the result')
+$m += @(Get-MissingText $triageFiles 'So is one whose only work is a check that changes no file: when a session can make it, its next command is `/run-issues #<number>`')
+Check 'workflow: run-issues-all-in, plan-issue and triage-issues send a check that changes no file to the run that makes it (ADR-0967)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
