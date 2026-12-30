@@ -4007,6 +4007,8 @@ $m += @(Get-MissingText ((Get-CommandCopies 'run-issues')) ('reserve for a plann
 Check 'workflow: a run leaves a follow-up another planner or open work holds and files it (ADR-0973)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($bugfixCopies) ('When the bug is a flaky test, which fails only in some runs', 'plan no step that expects a failure'))
 Check 'workflow: the bugfix kind has a case for a flaky test no test can make fail on demand' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies 'run-issues') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) 'or one that pins vendored files by hash, such as `brand.lock.json`: every `*.lock.json` and `*.lock` file is one')
+Check 'workflow: the protected-path rule counts a lock file that pins vendored files by hash (ADR-0974)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

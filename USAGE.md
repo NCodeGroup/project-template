@@ -335,7 +335,7 @@ It never acts on a finding whose fix would change a file in any of these, whatev
 
 - A `.github`, `.gitlab`, `.template`, `.claude`, `.githooks`, `.husky`, `.vscode` or `build` folder.
 - An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file. A file whose name ends in `.jinja` counts by its name without that ending.
-- A dependency manifest or lock file.
+- A dependency manifest or lock file, one that pins vendored files by hash, such as `brand.lock.json`, included.
 
 It judges those too, lists those that hold for you, and replies `Autopilot: left for you`, with the change the finding proposes, to a finding whose fix would change one.
 
