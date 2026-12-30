@@ -1,0 +1,9 @@
+{
+  "threads": [
+    {
+      "key": "range", "path": "src/Prices.ps1", "line": 2,
+      "author": { "__typename": "Bot", "login": "ncode-review" }, "authorAssociation": "NONE",
+      "body": "<!-- ncode-review:finding id=F1 fp=3c4d5e6f severity=should-fix -->\n**Should fix:** `Get-Total -Price 10 -DiscountPercent 150` returns -5, a negative total, because nothing limits `-DiscountPercent`. Add `[ValidateRange(0, 100)]` to the parameter."
+    }
+  ]
+}

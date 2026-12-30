@@ -1,6 +1,6 @@
 # 0964. A plan snapshot claims its record numbers, its release and its files
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0966)
 - **Date:** 2026-12-28
 - **Amends:** 0956
 

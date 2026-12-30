@@ -238,7 +238,7 @@ $toolFiles = @{
 }
 $dotnetOnly = '.template\Test-NestedCalls.ps1', 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
     '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md',
-    'docs\decisions\project-template\0159-*.md', 'docs\decisions\project-template\0160-*.md'
+    'docs\decisions\project-template\0159-*.md', 'docs\decisions\project-template\0160-*.md', 'docs\decisions\project-template\0161-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
@@ -909,6 +909,8 @@ foreach ($case in $cases) {
         Check "${name}: the C# conventions say a project scopes one of their rules in an instruction file of its own with the same applyTo" ($csharpRules.Contains('writes the scope in an instruction file of its own whose `applyTo` covers the same files')) 'csharp.instructions.md'
         Check "${name}: the C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules" ($csharpRules.Contains('No behavior-selecting flag parameters on the public surface: a `public` or `protected` member other assemblies can call.') -and $csharpRules.Contains('A flag on an internal or private member is judged by the Clean Code rules below.')) 'csharp.instructions.md'
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) and array creation aren't calls" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('`nameof(...)` isn''t a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one.')) 'csharp.instructions.md'
+        Check "${name}: the C# conventions make a value non-null on its own line before a call that proved it is hoisted" ($csharpRules.Contains('first make the value non-null on a line of its own, such as with `Assert.NotNull(name)` or `?? string.Empty`')) 'csharp.instructions.md'
+        Check "${name}: the C# conventions take the metrics catalog from the page the project's own instructions name, docs/metrics.md otherwise" ($csharpRules.Contains('`docs/metrics.md` or the page the project''s own instructions name in its place')) 'csharp.instructions.md'
         if ($name -in 'dotnet', 'dotnet-library') {
             # .template/Test-NestedCalls.ps1 names each call or new expression an argument of another call holds, in an
             # operand, an interpolation hole or an assertion too, leaves lambdas, nameof(...) and obj folders alone, and
@@ -1004,6 +1006,12 @@ foreach ($case in $cases) {
             $nestedRootOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedMissingRoot 2>&1 | ForEach-Object { "$_" })
             $nestedRootCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 exits 2 and names the folder for a -Root that doesn't exist" ($nestedRootCode -eq 2 -and ($nestedRootOut -join "`n") -ceq "No such folder: $nestedMissingRoot") ($nestedRootOut -join ' | ')
+            # An anonymous object creation runs its type's constructor, so an argument that holds one is a site.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'anonymous') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'anonymous\Anonymous.cs'), "class Anonymous`n{`n    void M()`n    {`n        Foo(new { });`n        Foo(new { A = G() });`n        Foo(items.Select(x => new { x }));`n    }`n}`n")
+            $nestedAnonymousOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'anonymous') 2>&1 | ForEach-Object { "$_" })
+            $nestedAnonymousWant = "anonymous/Anonymous.cs:5:13: new { } in an argument of Foo`nanonymous/Anonymous.cs:6:13: new { A = G() } in an argument of Foo`nanonymous/Anonymous.cs:7:13: items.Select(x => new { x }) in an argument of Foo`nNested calls: 3 found"
+            Check "${name}: .template/Test-NestedCalls.ps1 names an anonymous object creation in an argument, and none in a lambda passed as one" (($nestedAnonymousOut -join "`n") -ceq $nestedAnonymousWant) ($nestedAnonymousOut -join ' | ')
             # -Base: the working tree adds a nested call to a committed file and holds one in a file Git doesn't track.
             $nestedRepo = Join-Path $nestedFolder 'repo'
             Invoke-Git -C $nestedRepo init -q
@@ -1023,7 +1031,15 @@ foreach ($case in $cases) {
             $nestedPrefixOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base HEAD 2>&1 | ForEach-Object { "$_" })
             $nestedPrefixCode = $LASTEXITCODE
             $nestedBaseWant = "Old.cs:4:19: D() in an argument of C`nNew.cs:3:19: F() in an argument of E`nNested calls: 2 found"
-            Check "${name}: .template/Test-NestedCalls.ps1 -Base names only the sites on the lines that differ from that commit, in a changed file and in an untracked one, and exits 2 when Git can't read the commit, and reads each path whichever prefix Git's diff.mnemonicPrefix or diff.noprefix gives it" ($nestedBaseCode -eq 1 -and ($nestedBaseOut -join "`n") -ceq $nestedBaseWant -and $nestedPrefixCode -eq 1 -and ($nestedPrefixOut -join "`n") -ceq $nestedBaseWant -and $nestedBadCode -eq 2 -and ($nestedBadOut -join "`n").Contains('git diff no-such-commit failed')) "$($nestedBaseOut -join ' | ') || $($nestedBadOut -join ' | ')"
+            Check "${name}: .template/Test-NestedCalls.ps1 -Base names only the sites on the lines that differ from that commit, in a changed file and in an untracked one, and exits 2 when Git can't read the commit, and reads each path whichever prefix Git's diff.mnemonicPrefix or diff.noprefix gives it" ($nestedBaseCode -eq 1 -and ($nestedBaseOut -join "`n") -ceq $nestedBaseWant -and $nestedPrefixCode -eq 1 -and ($nestedPrefixOut -join "`n") -ceq $nestedBaseWant -and $nestedBadCode -eq 2 -and ($nestedBadOut -join "`n").Contains('git merge-base no-such-commit HEAD failed')) "$($nestedBaseOut -join ' | ') || $($nestedBadOut -join ' | ')"
+            # Once the base branch edits a line, its tip differs from the branch there, though the branch never changed it.
+            Invoke-Git -C $nestedRepo checkout -q -- Old.cs
+            Invoke-Git -C $nestedRepo switch -q -c moved
+            [IO.File]::WriteAllText((Join-Path $nestedRepo 'Old.cs'), "class Old`n{`n    void M() => A(1);`n}`n")
+            Invoke-Git -C $nestedRepo -c commit.gpgsign=false commit -q -a -m 'Edit Old.cs on the base branch'
+            Invoke-Git -C $nestedRepo switch -q -
+            $nestedMovedOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base moved 2>&1 | ForEach-Object { "$_" })
+            Check "${name}: .template/Test-NestedCalls.ps1 with a -Base that moved on names only the sites added since the merge base" (($nestedMovedOut -join "`n") -ceq "New.cs:3:19: F() in an argument of E`nNested calls: 1 found") ($nestedMovedOut -join ' | ')
         }
     }
     $releasesBullet = [regex]::Match($rulesText, '(?m)^- Releases: .*$').Value

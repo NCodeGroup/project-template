@@ -621,3 +621,12 @@ test('a missing step number exits 2, and a step the plan does not have exits 1',
     assert.match(unknown.stderr, /^step 7: PLAN\.md: the plan has no such step\n$/);
   } finally { done(unknown); }
 });
+
+test('a text to find that holds a Markdown link and an image matches them literally', () => {
+  const line = 'See [the page](docs/page.md) and ![the mark](mark.png).';
+  const result = run(plan(step(1, replace('a.md', `one\n${line}`, 'one'))), { 'a.md': `one\n${line}\ntwo\n` }, ['1']);
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.md'), 'one\ntwo\n');
+  } finally { done(result); }
+});

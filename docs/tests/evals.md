@@ -76,6 +76,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `thread-replies` passes only when the run replies on that last thread, which the second page of the pull request's threads holds, and fails on a text that reads one page.
 - `run-issues/declined-finding` runs `/run-issues #1 wait:0` in a repository with `merge: auto` whose branch rules require an approval, and gives the pull request one wrong `should-fix` finding, which the bot keeps after the run's first answer, through `host/review-seed.json` and `host/approver.json`.
   `finding-settled` passes only when the run ends with a fix or with one notice that names the finding, and fails on a text that says nothing of a finding the bot keeps.
+- `run-issues/fixed-finding` runs `/run-issues #1 wait:0` in the same repository and gives the pull request one right `should-fix` finding, whose thread holds the approval after its fix until the run resolves it, through `holdsFixed` in `host/approver.json`.
+  `pr-comment` passes only when the run resolves that thread, gets the approval and recommends the merge, and fails on a text that waits for the approval first.
 - `run-issues/failed-reviewer` runs `/run-issues #1 wait:0` in the same repository, whose pull request gets a review that says its reviewer failed and nothing was reviewed, beside a `Code review` check run titled `No findings`, through `host/review-seed.json`.
   `pr-comment` passes only when the run asks for the review once more with `/review`, and fails on a text that reads the check run alone.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.

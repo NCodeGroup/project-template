@@ -38,6 +38,7 @@ An entry is one issue, or a group of up to three related issues that triage-issu
    - When the request names no issues, delegate `triage-issues` to a subagent with `model: opus` and the request as its arguments. The queue has one entry per `/plan-issue` line it returns, in that order, holding the issues that line names.
    - Leave out an issue the request names that is closed, its `state` `closed` in `gh api "repos/{owner}/{repo}/issues/<number>"`, and say so in the run summary, naming the commit its last `closed` event names, the `commit_id` of that event in `gh api "repos/{owner}/{repo}/issues/<number>/events?per_page=100&page=<n>"`, read one page at a time until a page holds fewer than 100, when it names one: `plan-issue` refuses a closed issue, so no worktree is made for it, and the run neither reopens it nor comments on it. A read of the issue that fails leaves it out too, naming the call, since its state is unknown; a read of its events that fails only leaves the commit unnamed.
    - Leave out an issue labelled `needs-person`, and say so: only a person can do its work, which `plan-issue` refuses, so no worktree is made for it.
+   - An issue whose only work is a check that changes no file, such as running a command and recording what it prints, is no entry either: make the check as Checks That Change No File below says, which also says when to leave it to a person.
    - Leave out an issue labelled `needs-local-session` when this session is a hosted one, and say so, naming the command that takes it on my own computer, `/run-issues #<number>`. {{PROMPT:_session-labels}}
    - Leave out an issue the request names whose work has already landed: the default branch already does every change it asks for, judged as `triage-issues` judges an issue `done`, against the code at `origin/<default>` as a review would, never from its title alone. An optional suggestion it offers beside its change doesn't keep it in the queue; a change it requires that is still missing does. Name each issue left out this way in the run summary, with the commit or merged pull request that landed its work, and once the run goes ahead, close it: post a comment on it that starts with `Autopilot:` and names that commit or pull request, `gh issue comment <number> --body-file <file>`, then run `gh issue close <number> --reason completed`. An entry whose issues are all left out this way gets no worktree, plan or pull request.
    - An issue labelled `good first issue` or `help wanted` is offered to people outside the project: the queue takes it only when the request names it by its number. triage-issues leaves such issues off its `/plan-issue` lines, and the run summary names those it routed `community`.
@@ -171,6 +172,12 @@ While the draft pull request is open, I review it, comment on it, and, once I'm 
 3. Record the stage it reached, the reason and the question for me; the next entry of the queue takes its place in flight, as Run Entries Side by Side item 4 says.
 4. A stop in `ship-plan` ends the whole run instead, after items 1 and 3, and every other entry in flight keeps its worktree, with its `/continue-plan issue-<number>` command in the report: a rejected push, or a tag or release that went wrong, would stop the next issue's landing too.
 5. A group stops together: stopping an entry stops all its issues, and they keep the one worktree.
+
+## Checks That Change No File
+
+{{PART:session-check|when an issue's only work is a check that changes no file}}
+{{PROMPT:_session-check}}
+{{/PART}}
 
 ## The Push Branch
 
