@@ -711,6 +711,34 @@ $tvKeyRead = try { @(Get-EvalFixture $fx 'all')[0] } catch { $null }
 Check 'fixtures: a verdicts entry''s linkIncludes and a fixture''s replyExcludes are read, and an entry of either that isn''t text is refused' (
     $tvKeysRefused -and (@(@($tvKeyRead.Verdicts)[0].LinkIncludes) -join ',') -eq 'parent' -and (@($tvKeyRead.ReplyExcludes) -join ',') -eq 'roadmap') "$tvKeyThrown $($tvKeyRead | ConvertTo-Json -Compress -Depth 4)"
 
+# The pull request watcher takes the check runs the gh stand-in answers for a reviewed head: a check run it refuses ends
+# a run that waits through the watcher as state=failed.
+$ghRunBin = Join-Path $Work 'gh-run-bin'
+New-Item -ItemType Directory -Force (Join-Path $ghRunBin 'host') | Out-Null
+Copy-StandIn gh $ghRunBin
+$ghRunHead = 'a' * 40
+Write-Text (Join-Path $ghRunBin 'host/prs.json') ('[{"number":1,"state":"OPEN","reviewedOid":"' + $ghRunHead + '","reviewStartedAt":"2026-01-02T03:04:05Z"}]')
+Write-Text (Join-Path $ghRunBin 'watch.mjs') @'
+const { pathToFileURL } = await import('node:url');
+const { execFileSync } = await import('node:child_process');
+const [watcher, standIn, head] = process.argv.slice(2);
+const { readPull } = await import(pathToFileURL(watcher));
+// The pull request, its reviews and its comments are answered here; the check runs come from the stand-in.
+const pull = { state: 'open', merged: false, mergeable_state: 'clean', updated_at: '2026-01-02T03:04:05Z', head: { sha: head } };
+const gh = (args) => {
+  if (args[1].includes('/check-runs')) return execFileSync('pwsh', ['-NoProfile', '-File', standIn, ...args], { encoding: 'utf8' });
+  return JSON.stringify(/\/pulls\/1$/.test(args[1]) ? pull : []);
+};
+try {
+  readPull({ repo: 'fixture/app', number: 1, since: '2026-01-01T00:00:00Z' }, gh);
+  console.log('read');
+} catch (error) {
+  console.log(error.message);
+}
+'@
+$ghRunRead = @(& node (Join-Path $ghRunBin 'watch.mjs') (Join-Path $repoRoot 'workflow/watch-pull-requests.mjs') (Join-Path $ghRunBin 'gh.ps1') $ghRunHead 2>&1 | ForEach-Object { "$_" }) -join "`n"
+Check 'gh stand-in: the pull request watcher reads its completed check run' ($ghRunRead -ceq 'read') $ghRunRead
+
 # The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
 # id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
 $ghBin = Join-Path $Work 'gh-sub-bin'
