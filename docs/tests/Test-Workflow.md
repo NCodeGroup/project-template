@@ -813,6 +813,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` reads a fix step `review-plan-diff` wrote before it runs, and stops the entry when its Done-when command breaks the limits of a finding's fix step or it edits a protected path the run may not edit
   - **For:** Always
+- `run-issues` keeps one entry for each outside plan's target, and leaves out the others, naming the command that takes them later
+  - **For:** Always
 - `run-issues` leaves out an entry another repository's open issue blocks, unless the entry holds that issue
   - **For:** Always
 - `run-issues` leaves the worktree of an entry that waited the wait limit for `/continue-plan issue-<number>`, in its Claude Code and Copilot texts alike

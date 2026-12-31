@@ -2360,6 +2360,9 @@ Check 'workflow: run-issues plans here an issue of the repository follow-ups nam
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'An issue kept for a plan here doesn''t need its own repository''s clone when the callout says only that the repository holds the issue.')
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'keeps for an outside plan or a plan here, in the order the request names them')
 Check 'workflow: run-issues needs no clone of the repository that only holds an issue kept for a plan here, and run-issues-all-in takes that issue into its entry' (-not $m) ($m -join '; ')
+# A target's clone holds one outside plan at a time, so a run keeps one entry for each target.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('of the entries whose outside plans have the same target, keep only the first in the queue', 'Leave out each later one, with each entry blocked by an issue it holds, and say so in the run summary and the report', 'once `/finish-plan` has retired the plan before it there'))
+Check 'workflow: run-issues keeps one entry for each outside plan''s target and names the command that takes the others later' (-not $m) ($m -join '; ')
 # An outside plan changes one repository, so one all-in entry never mixes its issues with others.
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('one entry never holds both an issue kept for an outside plan and an issue whose files lie anywhere but in its target', 'with each issue blocked by one it leaves', 'give `plan-issue` none of them, comment on none, and name them in the run summary and the report, with one command for each repository that holds their files'))
 Check 'workflow: run-issues-all-in never puts an issue an outside plan covers in one entry with an issue whose files lie elsewhere' (-not $m) ($m -join '; ')

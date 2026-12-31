@@ -300,6 +300,8 @@ It leaves out an issue whose files all lie in another repository that is a templ
 
 When that repository is no template project, one without `.template/Get-PlanState.ps1`, it plans the issue as an outside plan and ends the entry once its draft pull request there is open, for you to read and mark ready ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
 
+It takes one entry for each such repository, since its clone holds one outside plan at a time, and names the command that takes the others once `/finish-plan` has retired that plan.
+
 It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same. It leaves out an issue you name that is already closed too, naming the commit that closed it, and makes no worktree for it.
 
 It asks once, at the start.
