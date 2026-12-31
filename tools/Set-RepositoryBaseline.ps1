@@ -162,15 +162,14 @@
     manifest implies that no ruleset on the default branch requires, never removing or editing one there, and names the
     change for a person where it can't (the template's ADR-0980). In a ruleset of the owner's it also makes, in the same
     write, the two changes to approvals it makes in "Protect main": it turns off approval of the last push where no
-    approval is required, unless
-    code-review.yml passes approve: true and someone other than the author can approve, and, where one person has write
-    access, it requires no approval and no approval of the last push, keeping the rest of the ruleset as its owner set
-    it and printing the command for a change GitHub refuses (the template's ADR-0926). A ruleset it made earlier is kept
-    too, its required checks brought in line with the manifest as above, or with -RequireChecks.
-    Either way the repository still gets the tag ruleset and the security settings, so a second run brings a repository
-    protected by an older version of this script up to date. A ruleset named "Protect release tags", whatever its state,
-    is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and update. An archived
-    repository, a fork and a security advisory's temporary private fork (a private repository named
+    approval is required, unless code-review.yml passes approve: true and someone other than the author can approve,
+    and, where one person has write access, it requires no approval and no approval of the last push, keeping the rest
+    of the ruleset as its owner set it and printing the command for a change GitHub refuses (the template's ADR-0926). A
+    ruleset it made earlier is kept too, its required checks brought in line with the manifest as above, or with
+    -RequireChecks. Either way the repository still gets the tag ruleset and the security settings, so a second run
+    brings a repository protected by an older version of this script up to date. A ruleset named "Protect release tags",
+    whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and
+    update. An archived repository, a fork and a security advisory's temporary private fork (a private repository named
     <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a repository whose
     default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to
     require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule, such as one an
