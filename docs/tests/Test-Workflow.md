@@ -534,6 +534,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A template update's project-file step that a check of the update needs comes before the check step, before the update step when the old checks accept its text and no `Take` step leads, and the plan says why under Decisions
   - **For:** Always
+- `plan-template-update`'s trial runs each check that only CI runs on a file the update changes, such as actionlint, when the machine can, and `tag-release.yml` gives the exception actionlint needs until a release knows `queue`
+  - **For:** Always
 - A template update's step lists each file the trial staged that the update's listing leaves out, such as `.copier-answers.yml` and `.template/template-owned.txt`
   - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
