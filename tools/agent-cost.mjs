@@ -335,17 +335,21 @@ export function main(argv, { log, home, now }) {
   log(`# Agent cost, ${new Date(since).toISOString().slice(0, 10)} to ${new Date(now).toISOString().slice(0, 10)}${repo ? `, ${repo}` : ''}`);
   let read = 0;
   const section = (tool, priced, load) => {
+    let loaded;
+    // Only the read is caught: an error the report throws is a fault of this tool, so it leaves with its stack.
     try {
-      const { calls, unread } = load();
-      const lines = report(tool, calls, since, priced);
-      if (unread.length) {
-        lines.push('', `Unread, so left out of the figures: ${count(unread.length, 'transcript line')} without a JSON entry.`);
-      }
-      log(lines.join('\n'));
-      read += 1;
+      loaded = load();
     } catch (error) {
       log(`\n## ${tool}\n\nUnread, so not zero: ${error.message}`);
+      return;
     }
+    const { calls, unread } = loaded;
+    const lines = report(tool, calls, since, priced);
+    if (unread.length) {
+      lines.push('', `Unread, so left out of the figures: ${count(unread.length, 'transcript line')} without a JSON entry.`);
+    }
+    log(lines.join('\n'));
+    read += 1;
   };
   section('Copilot', true, () => ({ calls: readCopilot(values.copilot ?? join(home, '.copilot', 'session-store.db'), { repo }), unread: [] }));
   section('Claude Code', false, () => readClaude(values.claude ?? join(home, '.claude', 'projects'), { repo, since }));

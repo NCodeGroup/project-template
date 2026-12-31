@@ -199,6 +199,25 @@ test('a store that is missing or no session store is unread, never zero, and the
   });
 });
 
+test('an error the report itself throws leaves with its stack, never as an unread store', () => {
+  withFolder((home) => {
+    writeStore(join(home, '.copilot', 'session-store.db'), SESSIONS, CALLS);
+    const project = join(home, '.claude', 'projects', 'sample');
+    mkdirSync(project, { recursive: true });
+    // The transcript reads, and its output count is an object no sum can take, so the report's own sum throws.
+    const output = { toString: null, valueOf: null };
+    writeFileSync(join(project, 'c1.jsonl'), jsonl([reply('m1', '2026-06-30T09:00:00.000Z', [1, 0, 0, output])]));
+    assert.equal(cost.readClaude(join(home, '.claude', 'projects')).calls.length, 1);
+    const lines = [];
+    assert.throws(
+      () => cost.main([], { log: (line) => lines.push(line), home, now: NOW }),
+      (error) => error instanceof TypeError && /\bat report \(/.test(error.stack),
+    );
+    assert.match(lines.join('\n'), /## Copilot\n\n- Calls: /);
+    assert.doesNotMatch(lines.join('\n'), /Unread, so not zero/);
+  });
+});
+
 test('arguments it does not take exit 2 with the usage, and a window holds 1 to 3650 days', () => {
   withFolder((home) => {
     for (const args of [['--days', '0'], ['--days', '3651'], ['--days', '1.5'], ['--repo', 'sample'], ['--file']]) {
