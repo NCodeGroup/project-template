@@ -217,6 +217,7 @@ To plan an issue, run `/plan-issue #42`, or give `42`, `owner/repo#42` or the is
 
 - Reads the issue and its comments.
 - Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, doesn't fit one plan, or is a story a `/run-epic` run started, as the epic's status comment records.
+- Stops too when the issue lies in another repository than the files its work changes and only one of the two is private, so no private text reaches a public issue or pull request. An outside plan for a private issue goes on, since its pull request doesn't name that issue.
 - Picks the kind of plan from the labels:
   - `bug` makes a bugfix plan.
   - `enhancement` makes a feature plan.
@@ -239,7 +240,7 @@ To choose the kind yourself, name the issue to a planning command instead: `/pla
 
 To name an issue the plan relates to but doesn't resolve, such as one in another repository, mark it in the request with `refs`, `see` or `related to`: `/plan-migration Backfill the changelog refs owner/repo#90`.
 
-It goes on the plan's `Refs:` line, gets no snapshot comment, and appears in the pull request description as a `Refs` line, which closes nothing.
+It goes on the plan's `Refs:` line, gets no snapshot comment, and appears in the pull request description as a `Refs` line, which closes nothing. A public plan leaves a private repository's issue off that line.
 
 ### Triage Issues
 
@@ -295,7 +296,7 @@ It does the same when another pull request leaves a waiting pull request, or an 
 
 It does the same when the default branch takes a template update after the plan changed an answer in `.copier-answers.yml`: the steps merge the default branch in and render the plan's answers again at the new version.
 
-It leaves out an issue whose files all lie in another repository that is a template project, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+It leaves out an issue whose files all lie in another repository that is a template project, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository, or no command when only one of the two repositories is private.
 
 When that repository is no template project, one without `.template/Get-PlanState.ps1`, it plans the issue as an outside plan and ends the entry once its draft pull request there is open, for you to read and mark ready ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
 

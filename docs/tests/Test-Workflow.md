@@ -465,6 +465,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan's commit
   - **For:** Always
+- `plan-issue` and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private, or a read of that fails, but for an outside plan of private issues, and keep a private related issue off a public plan's `Refs:` line (ADR-0057)
+  - **For:** Always
 - `plan-issue` reads each file and compiles or runs each sample of a research comment older than the newest of the issue's closed blockers before the plan quotes it
   - **For:** Always
 - `plan-issue` refuses an issue that needs a decision its request doesn't hand to the command, `run-issues-all-in` leaves such an issue out, and both say which decision to make
@@ -802,6 +804,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` and `run-issues-all-in` plan an issue whose files all lie in a repository that is no template project as an outside plan and end its entry once its draft pull request is open, and `run-epic` runs such a story from the main checkout it started in and waits on the person while that pull request is open
   - **For:** Always
 - `run-issues` and `run-issues-all-in` plan here an issue of the repository `follow-ups` names whose files all lie here, without needing that repository's clone, but none when only one of the two repositories is private
+  - **For:** Always
+- `run-issues` and `triage-issues` name no `/plan-issue` command for an issue when only one of its repository and the one that holds its files is private, and `run-issues` leaves it out, but for a private issue an outside plan covers
   - **For:** Always
 - `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
   - **For:** Always
