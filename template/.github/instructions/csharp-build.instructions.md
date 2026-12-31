@@ -14,9 +14,6 @@ These conventions come from the project template, and template updates replace t
 - A library's package names its project page in `PackageProjectUrl`: the documentation site's `site.url` in `docs/site/site.config.json` when the repository has one, else the repository. Set a site that lives elsewhere as `PackageProjectUrl` in the packed project, or in `Directory.Build.props` after the import of the template's settings.
 - The null-forgiving operator fails the build outside test projects (Nullable.Extended.Analyzer, NX0001-NX0004).
 - Warnings are errors in every project, tests included. Relax a single rule with a justified `.editorconfig` entry or a tight `#pragma warning disable/restore` with a reason, never with `TreatWarningsAsErrors=false`.
-- Unused `using` directives fail the build (IDE0005). Clean them with `dotnet format style --diagnostics IDE0005`.
-- Every C# file starts with the two-line header `.editorconfig` sets in `file_header_template`; IDE0073 fails the build without it when the project formats with CSharpier. A file that has an old header (such as `#region Copyright Preamble`) is rewritten once, with the two lines replacing the region, and without a UTF-8 byte order mark; a Rider `*.DotSettings` file with an old `FileHeaderText` is changed to the same text, or Rider keeps generating the old header.
 - Package versions live in `Directory.Packages.props`; a `PackageReference` never carries a `Version`.
 - Ban an API the project rules out in a `BannedSymbols.<name>.txt` of its own, added in `Directory.Build.props`. List each overload's full documentation ID: a bare `M:Type.Method` matches only the overload without parameters.
-- Never run two `dotnet build` or `dotnet test` commands at once in one clone: they share every project's `obj/` folder and fail spuriously.
 - Before calling a structural change (moved, renamed or deleted files) done, run a clean Release build of the whole solution.

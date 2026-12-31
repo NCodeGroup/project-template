@@ -16,7 +16,7 @@ The sections below hold the rules for every C# file. The rules of one topic are 
 - `.github/instructions/csharp-state.instructions.md`: a change that reads or writes a record more than one request or instance can touch, caches, counts, locks or accepts something once, sends or receives a message or a webhook, adds a table that grows with use, writes data to the local file system, or adds a hosted service or other background work.
 - `.github/instructions/csharp-http.instructions.md`: a change that adds or changes an endpoint, a page, middleware, a cookie, a redirect or a health check, builds a URL the app publishes, sets up Data Protection or `AllowedHosts`, or calls another service.
 - `.github/instructions/csharp-telemetry.instructions.md`: a change that writes a log entry, sets up logging providers, or adds, renames or removes an event ID, a metric, a span or an attribute of one.
-- `.github/instructions/csharp-build.instructions.md`: a change that adds or updates a package, changes a project, solution or build file, a version, a suppressed warning or a file header, or moves, renames or deletes C# files.
+- `.github/instructions/csharp-build.instructions.md`: a change that adds or updates a package, changes a project, solution or build file, a version or a suppressed warning, or moves, renames or deletes C# files.
 - `.github/instructions/csharp-ef-core.instructions.md`: a change that adds or changes an entity, its mapping, a `DbContext`, a migration, raw SQL in the model or an interceptor of saves.
 
 ## Code Style
@@ -150,6 +150,9 @@ The rules are in `.github/instructions/csharp-serialization.instructions.md`.
 - Organize folders by purpose, so a reader finds "the stores" or "the serializers" by folder. Entry points consumers use by name live at the project root. Never create a catch-all folder or namespace (`Helpers`, `Utils`, `Common`, `Misc`, `Logic`); name the group for its purpose, and split a folder that has gathered unrelated purposes. A feature folder holds its contract, its data types and its default implementation, and registers its own services (`AddPricingServices()`).
 - Internal types live in a namespace that matches their folder. A library's public namespace is a stable contract: keep it shallow under the root namespace, so moving a public type to another folder doesn't change its namespace.
 - Name an interface for its role (`IPaymentHandler`, `IOrderStore`). Add a qualifier only when the bare noun would collide with a well-known framework type.
+- Unused `using` directives fail the build (IDE0005). Clean them with `dotnet format style --diagnostics IDE0005`.
+- Every C# file starts with the two-line header `.editorconfig` sets in `file_header_template`; IDE0073 fails the build without it when the project formats with CSharpier. A file that has an old header (such as `#region Copyright Preamble`) is rewritten once, with the two lines replacing the region, and without a UTF-8 byte order mark; a Rider `*.DotSettings` file with an old `FileHeaderText` is changed to the same text, or Rider keeps generating the old header.
+- Never run two `dotnet build` or `dotnet test` commands at once in one clone: they share every project's `obj/` folder and fail spuriously.
 
 ## DI Registration and Extension Methods
 
