@@ -60,4 +60,4 @@ A step that appends to a file checks that the file still ends with exactly one n
 
 ## Pull requests
 
-A pull request's title follows Conventional Commits, `type(scope): description`, like the first line of each commit (ADR-0978 in `template/docs/decisions/project-template/`): the type is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, the scope is optional and lowercase, and the title has at most 100 characters. Its description says what changes and why in a few sentences, and ends with its `Closes` lines.
+A pull request's title follows Conventional Commits, `type(scope): description`, like the first line of each commit (ADR-0978 in `template/docs/decisions/project-template/`): the type is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, the scope is optional and lowercase, and the title has at most 100 characters. Its description says what changes and why in a few sentences, then gives its `Release:` and `Closes` lines, before any list (ADR-0950).
