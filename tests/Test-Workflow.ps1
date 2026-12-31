@@ -4076,6 +4076,10 @@ $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'r
 Check 'workflow: a session refused the alert reads lands a pull request only on a person''s word in that session (ADR-0975)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) 'never begin or end a text to find, or its replacement, with a blank line')
 Check 'workflow: review-plan-diff keeps a blank line off both ends of a fix step''s text to find and of its replacement' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) ('none of them takes the gate, the last one included, since `ship-plan` runs it on the plan as it lands', 'may share one run of a command both need'))
+$m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'tell the subagent to leave that command to you: it makes the edits, leaves the step `[ ]` and says so in its report, and item 2 runs the command once.')
+$m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'when the task that handed you the step says to leave its Done-when to the coordinator')
+Check 'workflow: a fix step of comments or documents runs no gate, and a coordinator runs a long Done-when once' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

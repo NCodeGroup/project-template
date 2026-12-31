@@ -413,6 +413,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
   - **For:** Always
+- `review-plan-diff` gives no gate to fix steps that change only comments or documents while `ship-plan` runs one, and `orchestrate-plan` runs a long Done-when once, which `execute-step` leaves to it
+  - **For:** Always
 - `orchestrate-plan` records a re-plan under the step's new number when the re-plan renumbered it, and runs each new step the re-plan put before it first
   - **For:** Always
 
