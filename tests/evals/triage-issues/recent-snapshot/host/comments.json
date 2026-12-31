@@ -1,0 +1,3 @@
+[
+  {"kind":"issue","number":9,"body":"Autopilot: Plan snapshot. The working copy is `PLAN.md` in the plan's checkout; this comment is not updated as steps run.\n\n<details>\n<summary>Plan: Print each total with two decimal places (1 step)</summary>\n\n# Plan: Print each total with two decimal places\nIssue: #9\n\n## Goal\n`src/Export-Report.ps1` prints each total that is a number with two decimal places.\n\n</details>","url":"https://github.com/fixture/app/issues/9#issuecomment-901","author":{"login":"fixture-owner"},"authorAssociation":"OWNER"}
+]

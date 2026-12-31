@@ -416,7 +416,7 @@ Check 'workflow: a changelog entry for a change from an outside contributor than
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('When the state script prints `changelog-entries: files`', 'the last step creates `changelog.d/<date>-<name>.md`', 'Outside a pre-release project, the step changes neither `<changelog>` nor another entry file'))
 $m += @(Get-MissingText $planCopies ('in the plan''s entry file'))
 Check 'workflow: where a project keeps changelog entries in files, a plan writes its own entry file and never the changelog (#744)' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md') (' and its `changelog-entries` is `changelog`', 'When `in-pre-release` is `no`, `changelog-entries` is `files` and `changelog-version` isn''t `<version>`', 'In that case, when `version-file` is `-`, go on: no step is added', './.template/Publish-Release.ps1 -Commit <merge>', './template/.template/Publish-Release.ps1 -Commit <merge>` in a repository that has no `.template/Publish-Release.ps1`'))
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md') (' and its `changelog-entries` is `changelog`', 'When `in-pre-release` is `no`, `changelog-entries` is `files` and `changelog-version` isn''t `<version>`', 'In that case, when `version-file` is `-`, go on: no step is added', 'pwsh -NoProfile -File ./.template/Publish-Release.ps1 -Commit <merge>', './template/.template/Publish-Release.ps1 -Commit <merge>` in a repository that has no `.template/Publish-Release.ps1`'))
 Check 'workflow: ship-plan renumbers an entry-file plan by its Release: line alone and has Publish-Release.ps1 release it (#744)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('`.copier-answers.yml` has the line `contributions: curated`', 'say that this is the project''s first stable release', 'a `curated` project may now move to `open`', '.\.template\Update-Project.ps1 -Data @{ contributions = ''open'' }', 'this run never changes the answer'))
 Check 'workflow: ship-plan notes at a curated project''s first stable release that it may move to open, and never changes the answer' (-not $m) ($m -join '; ')
@@ -683,6 +683,7 @@ $shipPartCases = [ordered]@{
     'second-pull-request' = 'when item 1 finds that the plan''s pull request merged without the plan''s last commits'
     'renumber-step' = 'when item 2 appends this section''s step to the plan'
     'version-file-step' = 'when item 2 appends this section''s step to the plan'
+    'other-claim' = 'every run'
     'decision-number-step' = 'when item 2 appends this section''s step to the plan'
     'merge-step' = 'when item 2 or 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
     'catch-up-step' = 'when item 3 appends this section''s step to the plan'
@@ -2507,7 +2508,7 @@ Check 'workflow: ship-plan appends a decision record renumber step and the step 
 $m = @(Get-MissingText $reviewCopies ('Add no step for what the state script''s `renumber`, `conflicts`, `decision-renumber` and `rerender` lines name', '`ship-plan` appends the steps they call for, so name them in your reply for it'))
 Check 'workflow: review-plan-diff leaves renumber, conflicts, decision-renumber and rerender to ship-plan and names them in its reply' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`', 'name it under Gotchas in Context for the executor, with how long the build takes', 'and the plan''s `Release:` version is 1.0.0 or later, the step right before the changelog step runs', 'and neither does one whose `Release:` version is below 1.0.0, unless the request asks for one', 'The state script prints `unshipped-api: -` for a plan below 1.0.0'))
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `pwsh -NoProfile -File ./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`', 'name it under Gotchas in Context for the executor, with how long the build takes', 'and the plan''s `Release:` version is 1.0.0 or later, the step right before the changelog step runs', 'and neither does one whose `Release:` version is below 1.0.0, unless the request asks for one', 'The state script prints `unshipped-api: -` for a plan below 1.0.0'))
 Check 'workflow: a plan with a Release line in a repository that tracks its public API runs Update-PublicApi.ps1 -Release before its changelog step when its version is 1.0.0 or later, and not below 1.0.0' (-not $m) ($m -join '; ')
 
 $bugfixCopies = 'template\.claude\commands\plan-bugfix.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-issue.md', '.claude\commands\plan-bugfix.md'
@@ -2524,7 +2525,7 @@ Check 'workflow: a re-plan of a step whose passing work holds an edit its Change
 $m = @(Get-MissingText ($replanCopies + @('template\.github\agents\hybrid-planner.agent.md', 'template\.claude\commands\replan-fable.md', '.claude\commands\replan-fable.md')) ('or texts, in its Files or outside them, that its work makes stale and its Change misses', 'or it passed its check and matches its Change, but its Change misses texts, in its Files or outside them, that its work makes stale', '- Texts its Change misses, in work that passed its check and matches its Change:', 'an extended step''s `- Change:` then asks only for the added edits', 'unless you completed the step or it had passed its check and no added edit is left for its executor'))
 Check 'workflow: a re-plan of a step that passed its check but whose Change misses texts its work makes stale extends or splits the step, and keeps it done only when no added edit is left for the executor' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it', 'A plan whose `Release:` version is below 1.0.0 needs no such step, as The Changelog below says, and the state script prints `unshipped-api: -` for it'))
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `pwsh -NoProfile -File ./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it', 'A plan whose `Release:` version is below 1.0.0 needs no such step, as The Changelog below says, and the state script prints `unshipped-api: -` for it'))
 $m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
 Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
 # ship-plan's re-check after the gate stops on a grown behind only under integrate: direct: under integrate:
@@ -3443,7 +3444,7 @@ $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('as the stage r
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'That rule keeps a check from reading a secret or a value the environment controls')
 $m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'or contains text copied from a comment. That rule keeps a check from reading a secret or a value the environment controls: a Done-when may still set a variable')
 Check 'workflow: run-feedback reads the merge state again before a push, and a fix step''s check may set a variable for itself or a child process' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'best-practices') 'after deleting `artifacts/test-results`, `dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`, then `./.template/Test-Coverage.ps1 -Report artifacts/test-results`')
+$m = @(Get-MissingText (Get-CommandCopies 'best-practices') 'after deleting `artifacts/test-results`, `dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`, then `pwsh -NoProfile -File ./.template/Test-Coverage.ps1 -Report artifacts/test-results`')
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') 'with `TMPDIR` set, for `dotnet test` alone, to a new folder under the system temp folder that you delete once it ends, also when it fails')
 Check 'workflow: best-practices collects a .NET project''s coverage with the command build/dod.ps1 runs, after deleting the earlier reports, and deletes the collector''s temp files' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'best-practices') ('code-scanning/alerts?tool_name=CodeQL&state=dismissed&per_page=100', 'must name each CodeQL alert dismissed as won''t fix'))
@@ -3545,8 +3546,8 @@ $m = @(Get-MissingText $triageFiles ('that asks for a lesson''s text in a file i
 Check 'workflow: triage-issues judges done a follow-up lesson whose text its file already holds, and ready for the part it lacks' (-not $m) ($m -join '; ')
 # A plan snapshot makes an issue planned only while its plan has a step for the issue and is still open, and a failed
 # read of the plan worktrees judges nothing.
-$m = @(Get-MissingText $triageFiles ('unless that snapshot says its plan has no step for the issue', 'or its plan''s pull request has merged or closed', '`not judged: the plan worktrees couldn''t be read`'))
-Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has no step for the issue, or whose pull request has merged or closed' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $triageFiles ('unless that snapshot says its plan has no step for the issue', 'or the snapshot is stale', '`not judged: the plan worktrees couldn''t be read`'))
+Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has no step for the issue, or that is stale' (-not $m) ($m -join '; ')
 # A review whose fix steps would take a plan past the length limit cuts its done steps, the longest first, unless the
 # plan's Decisions lift the limit.
 $m = @(Get-MissingText $reviewCopies ('When a step this command writes would leave `PLAN.md` longer than 65,000 characters', 'cut each step marked `[x]`, the longest first,', 'also in a plan that was past the limit before this command ran or from its first write'))
@@ -3904,7 +3905,7 @@ $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') 'One marked `LEFT-OUT` is
 Check 'workflow: `ship-plan` never closes an issue the plan leaves out or plans only in part, and names it in its report' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') 'Name each issue the `issue-states` line marks `LEFT-OUT` as an `Issue:` reference this command doesn''t close')
 Check 'workflow: `ship-plan`''s report names each issue the plan leaves out, also when item 10 closed nothing' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'in place of either where `changelog-entries` is `files` and the changelog has no section for `<version>`', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
+$m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('so write the file with `pwsh -NoProfile -File ./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` instead', 'in place of either where `changelog-entries` is `files` and the changelog has no section for `<version>`', 'linked at `<web>/tree/<version>/changelog.d` without an anchor'))
 Check 'workflow: `ship-plan` writes a version''s notes with `Publish-Release.ps1 -Notes` where the project keeps entry files' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'ship-plan') ('filing each follow-up as item 9 says, unless the task', 'with the merged pull request''s link, which isn''t the one the line holds when that pull request closed unmerged', 'When that run of the state script prints `issue-state: CLOSED`', 'First file the follow-ups as item 9 says, counting the plan as landed in that pull request', 'never comment on it or close it. Then report'))
 Check 'workflow: `ship-plan` files an outside plan''s follow-ups before it closes issues, and names the merged pull request and the issue state it read again' (-not $m) ($m -join '; ')
@@ -4070,10 +4071,44 @@ $m += @(Get-MissingText ((Get-CommandCopies 'run-issues')) ('reserve for a plann
 Check 'workflow: a run leaves a follow-up another planner or open work holds and files it (ADR-0973)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($bugfixCopies) ('When the bug is a flaky test, which fails only in some runs', 'plan no step that expects a failure'))
 Check 'workflow: the bugfix kind has a case for a flaky test no test can make fail on demand' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies 'run-issues') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) 'or one that pins vendored files by hash, such as `brand.lock.json`: every `*.lock.json` and `*.lock` file is one')
+$m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies 'run-issues') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) 'or one that pins vendored files by hash, such as `vendor.lock.json`: every `*.lock.json` and `*.lock` file is one')
 Check 'workflow: the protected-path rule counts a lock file that pins vendored files by hash (ADR-0974)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('A refused read alone never permits it.', 'My word covers this pull request alone and lifts no other condition of Land the Pull Request.', 'printed `code scanning by CodeQL: present` and `secret scanning push protection: present`', 'but where that item''s last bullet lets my word land it', 'this session lands no pull request without my word'))
 Check 'workflow: a session refused the alert reads lands a pull request only on a person''s word in that session (ADR-0975)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) 'never begin or end a text to find, or its replacement, with a blank line')
+Check 'workflow: review-plan-diff keeps a blank line off both ends of a fix step''s text to find and of its replacement' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) ('none of them takes the gate, the last one included, since `ship-plan` runs it on the plan as it lands', 'may share one run of a command both need'))
+$m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'tell the subagent to leave that command to you: it makes the edits, leaves the step `[ ]` and says so in its report, and item 2 runs the command once.')
+$m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'when the task that handed you the step says to leave its Done-when to the coordinator')
+Check 'workflow: a fix step of comments or documents runs no gate, and a coordinator runs a long Done-when once' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($bugfixCopies) ('A Done-when command''s own text fetches nothing from the network', 'may download what it always downloads, such as packages, modules and providers.', 'runs the same command once more before it escalates, re-plans or corrects the step.'))
+$m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'run the same command once more, which counts as no attempt, before you escalate.')
+$m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'such as a package, a module or a provider, run it once more before you re-plan.')
+$m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-issues')) 'own text never fetches from the network')
+Check 'workflow: only a Done-when''s own text keeps off the network, and a run that a download alone failed runs once more' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('or the snapshot is stale, as Open Pull Requests below says', 'and a pull request of this repository that names it merged or closed after the comment was posted.', 'A snapshot that isn''t stale keeps its issue planned, also when nothing here shows its plan'))
+Check 'workflow: triage-issues takes a plan snapshot as stale only on the three conditions plan-issue checks' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('`/plan-issue <owner/repo>#<a> <owner/repo>#<b> <owner/repo>#<c>`, to run there too, with at most three issues each'))
+Check 'workflow: triage-issues bundles issues whose files lie in another template project as plan-issue lines of at most three' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('Then read again each open issue that a row''s body or table cell names', 'when one changed in a way that alters a row, change nothing, show the changed rows and ask again'))
+Check 'workflow: decompose-issue reads each issue a row names again before it files, and asks again when one changed' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('each open sub-issue of another open epic and each open follow-up that holds a row''s work', 'Then list again the open issues that could hold a row''s work', 'whose `sub_issues_summary` has a `total` above 0, link nothing and rewrite nothing'))
+Check 'workflow: decompose-issue looks again for stories that hold the same work before it files, and links no follow-up that became an epic' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@(Get-CommandCopies 'plan-issue') + @(Get-CommandCopies 'triage-issues')) ('where `<owner/repo>` is the repository the issue lies in, compared ignoring case', '`worktree-<repo>-issue-<number>`, with the name of the issue''s repository, for one of another.'))
+$m += @(Get-MissingText ((Get-CommandCopies 'plan-issue')) ('is `worktree-issue-<number>` for an issue of this repository, or `worktree-<repo>-issue-<number>` for an issue of another repository', 'names it, as `<owner/repo>#<number>` for an issue of another repository, and', 'and then each other one that holds its issues: the one the `follow-ups` value of the state script''s `landing` line names', 'claims a record number or a version here only when its steps'' `- Files:` lines name files of this repository'))
+Check 'workflow: the look at open pull requests and at plan snapshots follows an issue into the repository that holds it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('make the check Another Plan''s Claim below gives, then, when `gate` isn''t `none`, run the gate:', 'Then make the check Another Plan''s Claim below gives once more', 'was posted after it', 'other than this plan''s own, closes an issue of the plan''s `Issue:` line', 'a read that fails never shows that no other plan has the issue.'))
+Check 'workflow: ship-plan stops before the gate and before the push when another plan has taken an issue over' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('keep each one that starts with `Plan snapshot.` or `Autopilot: Plan snapshot.`, which leaves out the later parts of a long one', 'hold its title line, `# Plan: <title>`, the first line of `PLAN.md`', 'git log --reverse --format=%aI origin/<default>..HEAD'))
+Check 'workflow: ship-plan reads a long snapshot by its first part alone, so the plan''s own later parts never read as another plan''s' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('For each line of `## Follow-ups` that ends with ` — filed as` and a reference', 'write `<number>` for `<old>` wherever they name this plan''s record'))
+Check 'workflow: a decision renumber also changes the number in each follow-up the plan has filed' (-not $m) ($m -join '; ')
+# A Bash tool can't run a shipped .ps1 file by its path, since the template commits none with the executable bit. A
+# gate, a prelude and a command that ends in a PowerShell expression run in PowerShell already.
+$m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'workflow/templates') -Filter *.md) {
+        foreach ($match in [regex]::Matches((Get-Content -Raw -LiteralPath $file.FullName), '(?:run|runs|then|with|or|and) `(\./[^`\s]+\.ps1[^`;]*)`')) { "$($file.Name): $($match.Groups[1].Value)" }
+    })
+Check 'workflow: a command that runs a shipped script names pwsh, so it runs from Bash too' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

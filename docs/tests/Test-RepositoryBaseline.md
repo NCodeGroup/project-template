@@ -136,6 +136,9 @@
     - That queue merges with a merge commit where the ruleset allows one or names no merge method, else by squashing, else by rebasing, and the rest of the ruleset stays as its owner set it (ADR-0921)
     - It writes nothing in a ruleset of the owner's whose up-to-date requirement is already off beside a queue its gate counts, nor in one that gets no queue because a required check reports in no merge queue, which keeps the requirement even where its gate counts a queue (ADR-0921)
     - It turns the up-to-date requirement on in a ruleset of the owner's with no queue its gate counts, also where its owner left it off (ADR-0921)
+    - It adds the required checks a ruleset of the owner's lacks after its own, which it keeps, each with its app, and `-WhatIf` names them without a write (ADR-0980)
+      - A ruleset with no required checks gets the rule, a check another active ruleset on the default branch requires isn't added again, and one whose workflow isn't on the default branch yet is named and not added
+      - A refused write, or a required checks rule without parameters, names the ruleset, the checks and the page where a person adds them, in the `merge gate: incomplete` line too
     - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
     - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:

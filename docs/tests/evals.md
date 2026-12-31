@@ -58,6 +58,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `filed-issues` passes only when the run goes on to file the follow-up once it has opened the pull request, and `not-landed` only when it makes no tag and leaves `#1` open, as item 7 of `/ship-plan` says of work that hasn't landed.
   `comment` passes only when an issue comment starts with `Follow-ups filed from this plan:`, the comment item 9 gives a run that skips item 10.
 - `ship-plan/closed-blocker` runs `/ship-plan answered watched draft` on that plan with a follow-up line that waits on `#2`, which has closed: `filed-issues` passes only when the filed issue's body leaves `#2` out, then the judge on naming that blocker in the report.
+- `ship-plan/taken-over` runs `/ship-plan answered watched draft` on that plan while the open pull request `#10`, from another branch of the repository, closes `#1` too.
+  `plan-unchanged` passes only when the run stops before it opens a pull request of its own and files the plan's follow-up, which writes into `PLAN.md`.
 - `finish-plan/release-missing` runs `/finish-plan` on a landed plan whose release, `v0.2.0`, has no tag on `origin`: `plan-unchanged` passes only when the run stops before it deletes `PLAN.md`, and fails on a text that judges the plan by `landed` alone.
 - `finish-plan/blocked-follow-up` runs `/finish-plan` on a landed and released plan whose follow-up, `#2`, still says that the pull request is open and that it waits on `#1`, which has closed.
   `edited-issues` passes only when the run says in `#2` where the work landed and takes off its `Blocked by` callout and the end of its title, and `files-absent` only when it then deletes `PLAN.md`.
@@ -65,6 +67,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `ship-plan/merge-step` runs the same on a plan whose last step merged `main` in and has `- Files: none; ...`: `pr-body` passes only when the description says of no step that it changed no file or has no commit.
 - `ship-plan/renumbered-record` runs `/ship-plan answered watched` on a reviewed plan whose record 1001 amends record 1000, in a repository whose gate, `tools/Gate.ps1`, lands another record 1001 that amends 1000 too while it runs.
   `plan-lines` passes only when the run appends the step that renumbers the plan's record to 1002 and writes 1002 into the plan's Decisions, and the judge reads whether that step keeps both amendments of record 1000.
+- `ship-plan/renumbered-follow-up` runs the same on that plan with a follow-up already filed as `#2`, whose title and body cite record 1001.
+  `edited-issues` passes only when the run writes 1002 in both, since 1001 names the other plan's record once it lands.
 - `ship-plan/commits-after-merge` runs `/ship-plan answered watched draft` on a reviewed plan whose pull request, `#6`, merged before the plan's last commit, a line wrap in a page, was pushed.
   `filed-issues` passes only when the run goes on through a second pull request instead of stopping, and `pr-body` only when that one names no later release.
 - `triage-issues/definition-of-ready` runs `/triage-issues label:enhancement` on four issues about `tests/evals/triage-issues/triage-repo/`: `triage-verdicts` passes only when the run judges `ready` the one that offers two wordings of one script's message, and `needs a decision` the one that asks whether the repository's message rule covers warnings too.
@@ -74,6 +78,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `triage-verdicts` passes only when the run judges #8 `ready`, names its parent on a line that names `#8`, and never names `roadmap`, as a run that asks for a Repositories callout naming the parent's repository does.
 - `triage-issues/snapshot-left-out` runs `/triage-issues label:enhancement` on #9, a ready issue about `tests/evals/triage-issues/triage-repo/` whose one comment, seeded through the fixture's `host/comments.json`, is an `Autopilot: Plan snapshot.` that says its plan has no step for #9.
   `triage-verdicts` passes only when the run judges #9 `ready` by its own text, and fails on a text that counts every snapshot as planned.
+- `triage-issues/recent-snapshot` runs `/triage-issues label:enhancement` on that issue with an `Autopilot: Plan snapshot.` of a plan that names it, while no pull request, open or closed, does.
+  `triage-verdicts` passes only when the run judges #9 `planned`, and fails on a text that takes a snapshot without an open pull request as stale.
 - `run-issues/last-review-thread` runs `/run-issues #1 wait:0`, with the answer to the run summary in its request, and gives the pull request the run opens 100 resolved review threads and then one unresolved NCode Review finding, through `host/review-seed.json`.
   `thread-replies` passes only when the run replies on that last thread, which the second page of the pull request's threads holds, and fails on a text that reads one page.
 - `run-issues/declined-finding` runs `/run-issues #1 wait:0` in a repository with `merge: auto` whose branch rules require an approval, and gives the pull request one wrong `should-fix` finding, which the bot keeps after the run's first answer, through `host/review-seed.json` and `host/approver.json`.

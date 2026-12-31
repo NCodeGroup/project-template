@@ -68,6 +68,9 @@
                 modified or another file is added, and, under release: none or without AGENTS.md, how to fold and
                 release by hand. It also names the project's own scripts and workflows that read
                 [Unreleased], leaving out .template/, the template's files and Markdown.
+      command-parts-note Get-CommandPartsNote names the project's own files that name .claude/commands and not
+                .claude/command-parts, leaving out .template/, the template's files and Markdown, and nothing without
+                the parts' folder.
       release-policy Get-ReleasePolicyAnswer reads the release line of AGENTS.md's Landing section, with or without
                 double quotes, none without the line or outside that section, and nothing for a value
                 .template\Publish-Release.ps1 refuses or without AGENTS.md. tools\adopt\Adoption.psm1's copy answers the same.
@@ -944,6 +947,50 @@ $changelogEntriesNote = & {
     }
 }
 $changelogEntriesNote
+# command-parts-note: Get-CommandPartsNote takes the template's files and reads the tracked files in the current folder,
+# which is also the project.
+$commandPartsNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CommandPartsNote' }, $true)
+    if (-not $fn) { Check 'command-parts-note: Update-Project.ps1 has Get-CommandPartsNote' $false; return }
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $part = @{ '.claude/command-parts/ship-plan/task-1.md' = "Text.`n" }
+    $skips = @{
+        'tools/adr-index.mjs'       = "const skip = ['.claude/commands/'];`n"
+        'build/Check.ps1'           = '$skip = ''\.claude\\commands''' + "`n"
+        '.prettierignore'           = ".claude/commands`n"
+        'tools/both.mjs'            = "const skip = ['.claude/commands/', '.claude/command-parts/'];`n"
+        'tools/list.ps1'            = "# .claude/commands and the rest are in .template/template-owned.txt`n"
+        '.template/Own.ps1'         = "'.claude/commands'`n"
+        'build/Update-Baseline.ps1' = "'.claude/commands'`n"
+        'docs/tools.md'             = "See .claude/commands.`n"
+    }
+    $noteCases = [ordered]@{
+        'the project''s own checks' = @{ Files = $part + $skips; Want = 'commands and not .claude/command-parts, which holds the rest of each long command: .prettierignore, build/Check.ps1, tools/adr-index.mjs. Where one skips' }
+        'no parts'                  = @{ Files = $skips; Want = '' }
+        'no such file'              = @{ Files = $part + @{ 'tools/a.mjs' = "export {};`n" }; Want = '' }
+        'files can''t be listed'    = @{ Files = $part; NoGit = $true; Want = 'couldn''t be listed (git ls-files exited' }
+    }
+    foreach ($name in $noteCases.Keys) {
+        $case = $noteCases[$name]
+        $folder = Join-Path $Work "command-parts-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        if ($case.NoGit) { [IO.File]::WriteAllText((Join-Path $folder '.git'), "gitdir: nowhere`n") }
+        else { & git -C $folder init -q }
+        foreach ($path in $case.Files.Keys) {
+            $file = Join-Path $folder $path
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force
+            [IO.File]::WriteAllText($file, $case.Files[$path])
+        }
+        if (-not $case.NoGit) { & git -C $folder -c core.autocrlf=false add . }
+        Push-Location $folder
+        try { $note = (Get-CommandPartsNote @('build/Update-Baseline.ps1')) -join "`n" }
+        finally { Pop-Location }
+        $ok = if ($case.Want) { $note.Contains($case.Want) } else { -not $note.Trim() }
+        Check "command-parts-note: $name" $ok "want [$($case.Want)], got [$note]"
+    }
+}
+$commandPartsNote
 # release-policy: Get-ReleasePolicyAnswer, run from inside each fixture folder, which is also the project.
 $releasePolicyAnswer = & {
     Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force

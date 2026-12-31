@@ -17,6 +17,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `.claude/command-parts/ship-plan/task-7.md`: every run
 - `.claude/command-parts/ship-plan/task-8.md`: every run
 - `.claude/command-parts/ship-plan/push-branch.md`: every run
+- `.claude/command-parts/ship-plan/other-claim.md`: every run
 - `.claude/command-parts/ship-plan/protected-paths.md`: when the extra instructions say `protected-paths`
 - `.claude/command-parts/ship-plan/outside-plan.md`: when item 1 finds an outside plan
 - `.claude/command-parts/ship-plan/second-pull-request.md`: when item 1 finds that the plan's pull request merged without the plan's last commits
@@ -63,6 +64,10 @@ The text of this section is in `.claude/command-parts/ship-plan/task-8.md`: read
 ## The Push Branch
 
 The text of this section is in `.claude/command-parts/ship-plan/push-branch.md`: read that part every run.
+
+## Another Plan's Claim
+
+The text of this section is in `.claude/command-parts/ship-plan/other-claim.md`: read that part every run.
 
 ## Protected Paths
 

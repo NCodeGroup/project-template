@@ -77,6 +77,12 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/repeated-rules.test.mjs` passes, which drive `tools/repeated-rules.mjs` with two fixture repositories and a stand-in `gh`: a rule both add in other words files one issue naming both and the template file, one repository's rule files nothing, a private repository is never named or quoted, and a failed read stops it
   - **For:** Always
+- Every `node --test` case of `tests/node/agent-cost.test.mjs` passes, which drive `tools/agent-cost.mjs` with fixture session stores and transcripts
+  - They read a store in pages of every size, transcripts with CRLF, a line that is no JSON entry, an empty window, and a store that is missing or no database, which is unread and never zero
+  - They check that a call whose time can't be read is counted for each tool, and changes no other figure
+  - They check the figures it prints for the fixtures, and that it prints no text of a message
+  - They check that an error the report itself throws leaves with its stack, and never reads as an unread store
+  - **For:** Always
 - Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
   - **For:** Always
 - Every `node --test` case of `tests/node/watch-pull-requests.test.mjs` passes, which drive `workflow/watch-pull-requests.mjs` with stand-ins for `gh`, the clock and the sleep: each event, the run's own comments, paging, CRLF, a non-JSON answer, a failed read, a `gh` that can't start, fails or times out, an impossible time, the schedule, the limit, two pull requests and the script's exit codes
@@ -189,6 +195,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
+- `AGENTS.md`'s Pull requests section puts a pull request's `Release:` and `Closes` lines right after its summary, before any list, and its Landing section says the same of the pull requests `/ship-plan` opens (ADR-0950)
+  - **For:** Every render
 - `docs/decisions/README.md` and `0000-template.md` keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day
   - **For:** Every render
 - `docs/decisions/README.md` says a record that one record replaces while another amends it, in the same change, names both on its status line and index row and drops its amended-by note
@@ -273,6 +281,10 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
   - **For:** Every render
+- The template rules say that a merged stable release, which the state script reads, ends pre-release whatever the `pre-release` key says
+  - **For:** Every render
+- The template rules say that a shell other than PowerShell runs a `.ps1` script through `pwsh -NoProfile -File`, since the template's scripts have no executable bit
+  - **For:** Every render
 - The template rules say a public document, such as `ROADMAP.md`, links an epic only when it is public, and a private epic's public issues instead
   - **For:** Every render
 - The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
@@ -350,6 +362,7 @@ Each section's checks are in name order: add a check at its place in that order,
     - `build/Update-PublicApi.ps1` records a new project's API
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
     - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
+    - a build fails with PT0162, naming the project and the record, on a packed project whose `JetBrains.Annotations` reference isn't private, and not on a private one, in any letter case, or a project with `IsPackable` set to `false`
     - an unrecorded public type fails with RS0016
     - a package validation run with no package from `build/dod.ps1` to compare with fails its own check, and the checks after it still run
     - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
@@ -357,6 +370,8 @@ Each section's checks are in name order: add a check at its place in that order,
     - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
   - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
 - A library's pack, and only a library's, failing with PT0205 on a packable project without a description of its own, which the library's template rules say
+  - **For:** .NET, and .NET libraries
+- A library's build, and only a library's, failing with PT0162 on a packable project whose `JetBrains.Annotations` reference isn't private, which the library's template rules say
   - **For:** .NET, and .NET libraries
 - Neither rules file says `build/dod.ps1` checks the README layout as CI does, since CI checks it only through that gate
   - **For:** .NET

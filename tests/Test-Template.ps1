@@ -242,7 +242,7 @@ $dotnetOnly = '.template\Test-NestedCalls.ps1', 'Directory.Build.props', 'build\
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
-$libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0158-*.md', 'docs\decisions\project-template\0204-*.md', 'docs\decisions\project-template\0205-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
+$libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0162-*.md', 'docs\decisions\project-template\0158-*.md', 'docs\decisions\project-template\0204-*.md', 'docs\decisions\project-template\0205-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
 $githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
 # The model the installer's -CliStageModel defaults to, which every render's .github/copilot/settings.json names.
 $cliStageAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'workflow/Install-HybridWorkflow.ps1'), [ref]$null, [ref]$null)
@@ -598,6 +598,9 @@ Check 'tests/node/comment-width.mjs: every node --test case passes' ($LASTEXITCO
 # tools/transcript-review.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
 $reviewOutput = node --test "$repoRoot/tests/node/transcript-review.test.mjs" 2>&1 | Out-String
 Check 'tools/transcript-review.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $reviewOutput.Trim()
+# tools/agent-cost.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
+$costOutput = node --test "$repoRoot/tests/node/agent-cost.test.mjs" 2>&1 | Out-String
+Check 'tools/agent-cost.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $costOutput.Trim()
 # tools/feedback-digest.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
 $digestOutput = node --test "$repoRoot/tests/node/feedback-digest.test.mjs" 2>&1 | Out-String
 Check 'tools/feedback-digest.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $digestOutput.Trim()
@@ -1206,7 +1209,10 @@ foreach ($case in $cases) {
     Check "${name}: .githooks/commit-msg and .template/check-commit-message.mjs are present" ((Test-Path -LiteralPath (Join-Path $dest '.githooks\commit-msg')) -and (Test-Path -LiteralPath (Join-Path $dest '.template\check-commit-message.mjs')))
     $agents = Get-Content -Raw -LiteralPath (Join-Path $dest 'AGENTS.md')
     Check "${name}: AGENTS.md sets pr-format to its Pull requests section" (($agents -cmatch '(?m)^- pr-format: AGENTS\.md#Pull requests$') -and ($agents -cmatch '(?m)^## Pull requests$'))
+    Check "${name}: AGENTS.md puts a pull request's Release: and Closes lines before any list (ADR-0950)" ($agents.Contains('then gives its `Release:` and `Closes` lines, before any list.') -and $agents.Contains('which still give their `Closes` lines right after the summary, before any list.') -and $agents -notmatch 'ends? with (its|their) `Closes` lines')
     Check "${name}: the project's instructions state the Conventional Commits rule" ((Get-Content -Raw -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md')).Contains('Commit subjects and pull request titles follow Conventional Commits'))
+    Check "${name}: the project's instructions say the merged stable tag, not the pre-release key, decides whether a project is pre-release" ((Get-Content -Raw -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md')).Contains('the script prints `in-pre-release: no` though the key still says `untracked`, and the script wins'))
+    Check "${name}: the project's instructions say how another shell runs a .ps1 script" ((Get-Content -Raw -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md')).Contains('run `pwsh -NoProfile -File ./<path>.ps1` there, with the same parameters'))
     Check "${name}: .claude/hooks/ensure-nvs.sh present exactly when the project uses Node.js and Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\ensure-nvs.sh')) -eq ($usesNode -and $hasClaude))
     $agentsPrelude = @(Select-String -LiteralPath (Join-Path $dest 'AGENTS.md') -Pattern '^- prelude: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
     $wantPrelude = if ($usesNode) { './.template/Use-Node.ps1' } else { 'none' }
@@ -1240,6 +1246,8 @@ foreach ($case in $cases) {
         Check "${name}: the public API is tracked and AssemblyVersion pinned to the major version only for a library" ($apiTracked -eq $library -and $versionPinned -eq $library) "$packages | $buildProps"
         $descriptionRequired = $buildProps.Contains('<Target Name="ProjectTemplateRequireDescription" BeforeTargets="GenerateNuspec"') -and $buildProps.Contains('Code="PT0205"')
         Check "${name}: a library's pack, and only a library's, fails with PT0205 on a packable project without a description of its own, and its template rules say so" ($descriptionRequired -eq $library -and $rulesText.Contains('fails with PT0205') -eq $library) $buildProps
+        $annotationsPrivate = $buildProps.Contains('<Target Name="ProjectTemplatePrivateAnnotations" BeforeTargets="BeforeBuild"') -and $buildProps.Contains('Code="PT0162"')
+        Check "${name}: a library's build, and only a library's, fails with PT0162 on a packable project whose JetBrains.Annotations reference isn't private, and its template rules say so" ($annotationsPrivate -eq $library -and $rulesText.Contains('fails with PT0162') -eq $library) $buildProps
         $versionFile = Join-Path $dest 'version.json'
         $versionJson = if (Test-Path -LiteralPath $versionFile) { Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json }
         $nbgvWired = ($packages -match '<PackageVersion Include="Nerdbank\.GitVersioning" Version="\d+\.\d+\.\d+" />') -and $buildProps.Contains('<PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />') -and $buildProps.Contains("Exists('`$(MSBuildThisFileDirectory)../version.json')")

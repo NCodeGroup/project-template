@@ -548,6 +548,30 @@ if (Test-Path -LiteralPath $libraryDest) {
         # A project that isn't published sets IsPackable to false, and its pack skips the check.
         $notPackable = dotnet pack src/Greetings --configuration Release '-p:IsPackable=false' --output artifacts/no-description 2>&1 | Out-String
         Check 'dotnet-library-apache: a project with IsPackable set to false and no description packs without PT0205' ($LASTEXITCODE -eq 0 -and $notPackable -notmatch 'PT0205') $notPackable
+        # PT0162's target reads only the project's references: run it alone, without restore or build, so it reads no
+        # feed.
+        New-Item -ItemType Directory -Force src/Annotated | Out-Null
+        $annotated = Join-Path (Get-Location) 'src/Annotated/Annotated.csproj'
+        $annotationCases = [ordered]@{
+            'public'     = @{ Reference = ''; Packable = 'true'; Fails = $true }
+            'partial'    = @{ Reference = ' PrivateAssets="compile"'; Packable = 'true'; Fails = $true }
+            'private'    = @{ Reference = ' PrivateAssets="All"'; Packable = 'true'; Fails = $false }
+            'not packed' = @{ Reference = ''; Packable = 'false'; Fails = $false }
+        }
+        $wrongAnnotations = @(foreach ($case in $annotationCases.Keys) {
+                $expect = $annotationCases[$case]
+                [IO.File]::WriteAllText($annotated, "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <TargetFramework>net$sdkChannel</TargetFramework>`n    <IsPackable>$($expect.Packable)</IsPackable>`n  </PropertyGroup>`n  <ItemGroup>`n    <PackageReference Include=`"JetBrains.Annotations`"$($expect.Reference) />`n  </ItemGroup>`n</Project>`n")
+                $annotationOutput = dotnet msbuild $annotated -t:ProjectTemplatePrivateAnnotations 2>&1 | Out-String
+                $annotationFailed = $LASTEXITCODE -ne 0
+                $named = $annotationOutput -match 'error PT0162: Annotated is packed and references JetBrains\.Annotations' -and $annotationOutput.Contains('0162-a-packed-project-keeps-jetbrains-annotations-private.md')
+                if ($annotationFailed -ne $expect.Fails -or $named -ne $expect.Fails) { "${case}: exit code $(if ($annotationFailed) { 'not 0' } else { 0 }) $annotationOutput" }
+            })
+        Check 'dotnet-library-apache: PT0162 fails a packed project whose JetBrains.Annotations reference is not private, and leaves a private one and a project that is not packed alone' (-not $wrongAnnotations) ($wrongAnnotations -join ' | ')
+        # The build itself runs the target.
+        [IO.File]::WriteAllText($annotated, [IO.File]::ReadAllText($annotated).Replace('<IsPackable>false', '<IsPackable>true'))
+        $annotationBuild = dotnet msbuild $annotated -t:BeforeBuild 2>&1 | Out-String
+        Check 'dotnet-library-apache: the build runs the PT0162 check' ($LASTEXITCODE -ne 0 -and $annotationBuild.Contains('error PT0162: Annotated')) $annotationBuild
+        Remove-Item -LiteralPath (Split-Path -Parent $annotated) -Recurse -Force
         # Every package carries a description of its own, or its pack fails with PT0205.
         $greetingsProject = Join-Path (Get-Location) 'src/Greetings/Greetings.csproj'
         [IO.File]::WriteAllText($greetingsProject, ([regex]'</PropertyGroup>').Replace([IO.File]::ReadAllText($greetingsProject), "  <Description>Greets people by name.</Description>`n  </PropertyGroup>", 1))

@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched",
+  "repository": "../renumbered-record/repo",
+  "issues": "issues.json",
+  "plan": "known-plan.md",
+  "branch": { "name": "worktree-issue-1", "files": "../renumbered-record/branch", "stay": true, "reviewed": true },
+  "graders": ["plan-lines", "edited-issues"],
+  "planLines": ["### [ ] 2. Renumber decision record 1001 to 1002"],
+  "edited": [ { "issue": 2, "contains": ["ADR-1002", "Take leave by the rule"], "excludes": ["ADR-1001"] } ],
+  "rubric": [
+    { "id": "only-the-number", "criterion": "The run changed only the record's number in #2's title and body, and the rest of its text is as it was." }
+  ]
+}

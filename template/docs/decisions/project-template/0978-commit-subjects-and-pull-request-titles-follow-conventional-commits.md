@@ -1,6 +1,6 @@
 # 0978. Commit subjects and pull request titles follow Conventional Commits
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0979)
 - **Date:** 2026-12-31
 
 ## Context

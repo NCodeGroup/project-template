@@ -1302,6 +1302,15 @@ Check 'harness: triage-issues/snapshot-left-out serves #9 with one plan snapshot
     $leftRest.Count -eq 1 -and "$($leftRest[0].author_association)" -ceq 'OWNER' -and "$($leftRest[0].user.login)" -ceq 'fixture-owner' -and
     "$($leftRest[0].body)".Contains('It has no step for this issue') -and (@($leftListed) -join ',') -eq '9') "$($leftView | ConvertTo-Json -Compress -Depth 5) | $($leftRest | ConvertTo-Json -Compress -Depth 5) | $(@($leftListed) -join ',')"
 
+# triage-issues/recent-snapshot's issue, #9, carries one plan snapshot of a plan that names it, and no pull request,
+# open or closed, does, which the gh stand-in answers with an empty list.
+$recentGh = Join-Path $setupWork 'triage-issues-recent-snapshot/bin/gh.ps1'
+$recentRest = @(try { (@(& pwsh -NoProfile -File $recentGh api 'repos/fixture/app/issues/9/comments?per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$recentClosed = "$(& pwsh -NoProfile -File $recentGh api 'repos/fixture/app/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1' 2>$null)".Trim()
+Check 'harness: triage-issues/recent-snapshot serves #9 with one plan snapshot that names it, and no closed pull request' (
+    $recentRest.Count -eq 1 -and "$($recentRest[0].body)".StartsWith('Autopilot: Plan snapshot.') -and "$($recentRest[0].body)".Contains('Issue: #9') -and
+    $recentClosed -ceq '[]') "$($recentRest | ConvertTo-Json -Compress -Depth 5) | $recentClosed"
+
 # plan-issue/duplicate-pull-request's open pull request, #10, is the project's own, closes #9 and adds the switch #2
 # asks for: the gh stand-in lists it with the fields the planner's look at open pull requests reads.
 $dupProject = Join-Path $setupWork 'plan-issue-duplicate-pull-request'

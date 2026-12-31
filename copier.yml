@@ -165,6 +165,7 @@ _exclude:
     docs/decisions/project-template/0154-a-library-build-takes-nothing-from-the-clock-and-ci-builds-it-twice.md
     docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md
     docs/decisions/project-template/0158-package-metadata-drift-names-only-lost-metadata.md
+    docs/decisions/project-template/0162-a-packed-project-keeps-jetbrains-annotations-private.md
     docs/decisions/project-template/0204-a-package-that-publishes-the-sdks-default-description-is-named.md
     docs/decisions/project-template/0205-a-package-without-a-description-of-its-own-fails-its-pack.md
     {% endif %}

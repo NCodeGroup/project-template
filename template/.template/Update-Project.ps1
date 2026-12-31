@@ -1529,6 +1529,31 @@ function Get-ChangelogEntriesNote([object[]]$Changes, [string[]]$TemplateFiles) 
     }
 }
 
+# A long Claude Code command has its text in .claude/command-parts/ (the template's ADR-0953), which a check of the
+# project's own that skips the template's .claude/commands/ by name still reads as the project's text. Names such files:
+# the tracked scripts, workflows, settings and ignore files that name .claude/commands and neither the parts' folder nor
+# .template/template-owned.txt, leaving out .template/ and the template's files in $TemplateFiles. Nothing for a project
+# without the parts.
+function Get-CommandPartsNote([string[]]$TemplateFiles) {
+    if (-not (Test-Path -LiteralPath .claude/command-parts -PathType Container)) { return }
+    $kinds = '*.yml', '*.yaml', '*.ps1', '*.psm1', '*.sh', '*.js', '*.mjs', '*.cjs', '*.ts', '*.mts', '*.py', '*.json', '*.jsonc', '*.toml', '.*ignore', '**/.*ignore'
+    $tracked = @(& git -c core.quotePath=false ls-files -- $kinds 2>$null)
+    $code = $LASTEXITCODE
+    if ($code) {
+        $global:LASTEXITCODE = 0
+        ''
+        "The project's own files couldn't be listed (git ls-files exited $code), so the update didn't look for checks of its own that skip .claude/commands/ and not .claude/command-parts/, which holds the template's text too (the template's ADR-0953)."
+        return
+    }
+    $files = @($tracked | Where-Object { $_ -notlike '.template/*' -and $_ -notin $TemplateFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Where-Object {
+            $text = "$(Get-Content -LiteralPath $_ -Raw)"
+            $text -match '\.claude[\\/]+commands\b' -and $text -notmatch 'command-parts|template-owned\.txt'
+        } | Sort-Object -Unique)
+    if (-not $files.Count) { return }
+    ''
+    "These files of the project's own name .claude/commands and not .claude/command-parts, which holds the rest of each long command: $($files -join ', '). Where one skips the template's files, have it skip .claude/command-parts/ too, or read .template/template-owned.txt, which lists every file the template owns (the template's ADR-0953)."
+}
+
 # codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the
 # template's ADR-0056). It looks for the condition that skips the Analyze jobs, an if: line that names
 # needs.languages.outputs.public, so a visibility read that appears only in a comment doesn't count.
@@ -1864,13 +1889,35 @@ function Get-NuGetLogistics {
         }
     }
 
-    $elements = 'ImplicitUsings', 'Nullable', 'LangVersion', 'PublishRepositoryUrl', 'EmbedUntrackedSources', 'IncludeSymbols', 'SymbolPackageFormat', 'DocumentationFile'
+    # The value build/ProjectTemplate.props gives each setting. It gives DocumentationFile none, since the SDK names
+    # that file, so any value of it is one the template makes needless.
+    $templateValues = [ordered]@{
+        ImplicitUsings = 'enable'; Nullable = 'enable'; LangVersion = 'latest'; PublishRepositoryUrl = 'true'
+        EmbedUntrackedSources = 'true'; IncludeSymbols = 'true'; SymbolPackageFormat = 'snupkg'; DocumentationFile = $null
+    }
     foreach ($file in $projectFiles | Where-Object { $_.Name -like '*.csproj' -or $_.Name -in 'Directory.Build.props', 'Directory.Packages.props' }) {
         $text = Get-Content -LiteralPath $file.Full -Raw
-        $repeated = @($elements | Where-Object { $text -match "<$_[\s>]" })
+        $settings = $text -replace '(?s)<!--.*?-->'
+        # A setting with another value differs from the template on purpose, so it is named nowhere; one whose value a
+        # condition or a property decides can't be compared here, and the finding says so.
+        $repeated = @()
+        $uncompared = @()
+        foreach ($element in $templateValues.Keys) {
+            $given = @([regex]::Matches($settings, "(?s)<$element(?<attributes>\s[^>]*)?>(?<value>.*?)</$element\s*>"))
+            if (-not $given.Count) { continue }
+            $open = @($given | Where-Object { $_.Groups['attributes'].Value -match '\bCondition\s*=' -or $_.Groups['value'].Value.Contains('$(') })
+            $plain = @($given | Where-Object { $_ -notin $open })
+            if ($null -eq $templateValues[$element]) { $repeated += $element }
+            elseif (@($plain | Where-Object { $_.Groups['value'].Value.Trim() -ne $templateValues[$element] }).Count) { continue }
+            elseif ($open.Count) { $uncompared += $element }
+            else { $repeated += $element }
+        }
         if ($text -match '<Package(Reference|Version)\b[^>]*\bInclude\s*=\s*"Microsoft\.SourceLink\.GitHub"') { $repeated += 'Microsoft.SourceLink.GitHub' }
         if ($repeated.Count) {
             [pscustomobject]@{ Kind = 'RepeatedSettings'; Message = "$($file.Path) repeats settings build/ProjectTemplate.props makes: $($repeated -join ', '). Delete them, or keep one only to differ from the template on purpose." }
+        }
+        if ($uncompared.Count) {
+            [pscustomobject]@{ Kind = 'UncomparedSettings'; Message = "$($file.Path) sets $($uncompared -join ', ') by a condition or a property, so this check can't tell whether they repeat build/ProjectTemplate.props: delete each that always gives the template's value." }
         }
     }
 
@@ -2592,6 +2639,7 @@ try {
     Get-DevContainerNote $changes
     Get-PowerShellFloorNote
     Get-ChangelogEntriesNote $changes $ownable
+    Get-CommandPartsNote $ownable
     Get-ContributionsNote $contributionsBefore
     Get-PackageManagerNote $managerBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }

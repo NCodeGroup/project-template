@@ -691,6 +691,11 @@ function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRu
     if ($Reader) { $texts['.template/Test-MergeGate.ps1'] = "# Counts a merge queue in place of the up-to-date requirement (the template's ADR-0904).`n" }
     New-Repo -Workflows (@('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') + @(if ($Reader) { '.template/Test-MergeGate.ps1' })) -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
 }
+function New-LackingRuleset {
+    $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Legacy check'
+    @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.required_status_checks += @{ context = 'Vendor check'; integration_id = 4242 }
+    $set
+}
 # A public merge: person repository whose gate counts a merge queue and whose "Protect main" has none and requires
 # $Checks: New-GateRepo's, with one workflow more, $File, whose text is $Text.
 function New-NamedCheckRepo([string[]]$Checks, [string]$File, [string]$Text) {
@@ -1154,10 +1159,18 @@ $repos = @{
     mgShortNames = New-NamedCheckRepo @('build-and-test', 'build', 'test') '.github/workflows/main.yml' "on:`n  pull_request:`njobs:`n  build:`n    runs-on: ubuntu-latest`n  test:`n    runs-on: ubuntu-latest`n"
     mgNamedCheck = New-NamedCheckRepo @('build-and-test', 'shared / test') '.github/workflows/shared.yml' "on:`n  merge_group:`njobs:`n  shared:`n    uses: ./.github/workflows/reusable.yml`n"
     mgPartNamed = New-NamedCheckRepo @('build-and-test', 'shared / lint') '.github/workflows/shared.yml' "on:`n  merge_group:`njobs:`n  shared-tools:`n    steps:`n      - run: pnpm lint`n"
-    mgOwnerNoGroup = New-GateRepo -Merge '' -Reader -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Reference tests')
+    mgOwnerNoGroup = New-GateRepo -Merge '' -Reader -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'Reference tests')
     mgOwnerRebaseOnly = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'pull_request')[0].parameters.allowed_merge_methods = @('rebase'); $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgOwnerAllMethods = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'pull_request')[0].parameters.allowed_merge_methods = @('squash', 'rebase', 'merge'); $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgOwnerLooseNoQueue = New-GateRepo -Merge '' -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
+    # The template's ADR-0980: a ruleset of the owner's without a check the answers imply. Its Legacy check, which no
+    # workflow defines, and its Vendor check, of another app, are its owner's.
+    mgOwnerLacks = New-GateRepo -Rulesets @(New-LackingRuleset)
+    mgOwnerLacksRefused = New-GateRepo -Rulesets @(New-LackingRuleset) -WriteFails @{ 'rulesets/101' = 403 }
+    mgOwnerLacksBare = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, bare_required_status_checks, code_scanning -Approvals 1 -LastPush $true)
+    mgOwnerNoChecks = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, code_scanning -Approvals 1 -LastPush $true)
+    mgOwnerTwo = New-GateRepo -Rulesets @((New-Ruleset 'Main rules' -Approvals 1 -LastPush $true), (New-Ruleset 'Check rules' -Types required_status_checks, code_scanning -Checks 'build-and-test', 'Markdown checks', 'Dependency review'))
+    mgOwnerLacksPin = & { $repo = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'); $repo.workflowText['.copier-answers.yml'] += "code_review: true`n"; $repo }
     mgPrivateReader = New-GateRepo -Merge '' -Visibility 'private' -Rulesets @(New-GateRuleset -NoQueue) -Reader
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
@@ -3028,6 +3041,28 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgOwnerLooseNoQueue')
     $status = @((& $ownerPut $r 'mgOwnerLooseNoQueue').rules | Where-Object type -eq 'required_status_checks')
     Check 'merge queue: a ruleset of the owner''s with no queue its gate counts gets the up-to-date requirement, also where its owner left it off' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains("mgOwnerLooseNoQueue: 'Main rules': require an up-to-date branch, since it has no merge queue: set")) "$($r.Changes -join '|') $($r.Output)"
+    # The template's ADR-0980: the baseline adds the required checks a ruleset of the owner's lacks, and only adds.
+    $contexts = { param($body) (@(@($body.rules | Where-Object type -eq 'required_status_checks')[0].parameters.required_status_checks | Where-Object { $_ } | ForEach-Object { "$($_.context)=$($_.integration_id)" }) -join ',') }
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerLacks')
+    $body = & $ownerPut $r 'mgOwnerLacks'
+    Check 'owner checks: a ruleset of the owner''s gets the required checks it lacks after its own, each kept with its app' ($r.ExitCode -eq 0 -and (& $contexts $body) -ceq 'build-and-test=15368,Legacy check=15368,Vendor check=4242,Markdown checks=15368,Dependency review=15368' -and $r.Output.Contains("mgOwnerLacks: 'Main rules': require Markdown checks, Dependency review: set") -and (@($body.PSObject.Properties.Name) -join ',') -ceq 'rules' -and (@($body.rules.type) -join ',') -ceq 'deletion,non_fast_forward,pull_request,required_status_checks,code_scanning') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerLacks', '-WhatIf')
+    Check 'owner checks: -WhatIf names the checks it would add and sends nothing' ($r.Bodies.Count -eq 0 -and $r.Output.Contains("mgOwnerLacks: 'Main rules': require Markdown checks, Dependency review: would set")) "$($r.Changes -join '|') $($r.Output)"
+    $byHand = { param($name, $checks) "to complete the merge gate, add $checks to the required checks of the ruleset 'Main rules', each from GitHub Actions, at https://github.com/NCodeGroup/$name/settings/rules/101" }
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerLacksRefused')
+    $last = @($r.Output -split '\r?\n' | Where-Object { $_ -match ': merge gate: ' })[-1]
+    Check 'owner checks: a refused write names the ruleset and the change, in a notice and in the merge gate''s incomplete line' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerLacksRefused: 'Main rules': require Markdown checks, Dependency review: not available (HTTP 403") -and $r.Output.Contains("mgOwnerLacksRefused: notice: $(& $byHand 'mgOwnerLacksRefused' 'Markdown checks, Dependency review')") -and $last -match ': merge gate: incomplete' -and $last.EndsWith((& $byHand 'mgOwnerLacksRefused' 'Markdown checks, Dependency review'))) "$last | $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerLacksBare')
+    $last = @($r.Output -split '\r?\n' | Where-Object { $_ -match ': merge gate: ' })[-1]
+    Check 'owner checks: a required checks rule without parameters gets no check, and the run names the change' ($r.ExitCode -eq 0 -and (& $contexts (& $ownerPut $r 'mgOwnerLacksBare')) -notmatch 'build-and-test' -and $r.Output.Contains('not set (its required checks rule came without parameters; to complete the merge gate, add build-and-test, Markdown checks, Dependency review') -and $last.EndsWith((& $byHand 'mgOwnerLacksBare' 'build-and-test, Markdown checks, Dependency review'))) "$last | $($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerNoChecks')
+    $body = & $ownerPut $r 'mgOwnerNoChecks'
+    $status = @($body.rules | Where-Object type -eq 'required_status_checks')
+    Check 'owner checks: a ruleset of the owner''s with no required checks gets the rule, on an up-to-date branch' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and (& $contexts $body) -ceq 'build-and-test=15368,Markdown checks=15368,Dependency review=15368') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerTwo')
+    Check 'owner checks: a check another active ruleset on the default branch requires isn''t added again' ($r.ExitCode -eq 0 -and -not (& $contexts (& $ownerPut $r 'mgOwnerTwo')) -and $r.Output -notmatch ": 'Main rules': .*require build-and-test") "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerLacksPin')
+    Check 'owner checks: a check whose workflow isn''t on the default branch yet is named and not added' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgOwnerLacksPin: required checks not added yet, since no workflow on main that runs on pull_request defines their job: Code review pin') -and (& $contexts (& $ownerPut $r 'mgOwnerLacksPin')) -notmatch 'Code review pin') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgPrivateReader')
     $privateBody = Get-ProtectBody $r
     Check 'merge queue: a private repository whose gate counts the queue gets none and keeps the up-to-date requirement' ($r.ExitCode -eq 0 -and -not @($privateBody.rules | Where-Object type -eq 'merge_queue').Count -and -not @($privateBody.rules | Where-Object { $_.type -eq 'required_status_checks' -and $_.parameters.strict_required_status_checks_policy -ne $true }).Count -and -not $r.Output.Contains('mgPrivateReader: merge queue: not added')) "$($r.Changes -join '|') $($r.Output)"

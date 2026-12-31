@@ -99,6 +99,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a Done-when test `$LASTEXITCODE` right after each script and native command it runs, which `$ErrorActionPreference` doesn't stop on
   - **For:** Always
+- The plan format keeps only a Done-when's own text off the network, not the project's build and test tooling, and it, `execute-step` and `orchestrate-plan` run a command once more when only a download failed
+  - **For:** Always
 - The plan format opens with a checklist of what a planner checks at handoff, states its long bullets as numbered items and has no line longer than 4,000 characters (ADR-0971)
   - **For:** Always
 - The plan format writes an insert in the middle of a file as a replacement of the line next to it, and gives a run of whole lines without the link as the text to find in a wrapped paragraph that holds one
@@ -110,6 +112,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `orchestrate-plan` and `review-plan-diff` push no plan branch because a hook asks, and say that its step commits exist only in that clone
   - **For:** Always
 - No sample command in `workflow/templates/` holds a closing square bracket right before an opening parenthesis, which the plan format keeps out of a Done-when
+  - **For:** Always
+- A command in `workflow/templates/` that runs a shipped `.ps1` script names `pwsh`, so it runs from Bash too, where the scripts have no executable bit
   - **For:** Always
 - `review-plan-diff` reads each topic file an instruction file's index names for a change the diff makes, as well as the files whose `applyTo` matches (ADR-0976)
   - **For:** Always
@@ -218,7 +222,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
   - **For:** Always
-- The protected-path rule counts a lock file that pins vendored files by hash, such as `brand.lock.json`, in each command that defines a protected path (ADR-0974)
+- The protected-path rule counts a lock file that pins vendored files by hash, such as `vendor.lock.json`, in each command that defines a protected path (ADR-0974)
   - **For:** Always
 - The read-back of a posted comment ignores blank lines around a footer the session's tooling owns, in the plan format and in the check of a posted reply
   - **For:** Always
@@ -315,6 +319,10 @@ Each check is under the first command it names, or under Every Command when it n
 ## `decompose-issue`
 
 - `decompose-issue`, `finish-plan` and `ship-plan` hold in the item another of their texts refers to what that text says it holds
+  - **For:** Always
+- `decompose-issue` reads each open issue a row names again right before it files, and asks again when one changed in a way that alters a row
+  - **For:** Always
+- `decompose-issue` lists again, after the answer, the open issues that could hold a row's work, and links no follow-up that is an `Epic` or has sub-issues by then
   - **For:** Always
 - `finish-plan` and `ship-plan` write a follow-up issue's new title from a file with no line break after it
   - **For:** Always
@@ -413,6 +421,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
   - **For:** Always
+- `review-plan-diff` gives no gate to fix steps that change only comments or documents while `ship-plan` runs one, and `orchestrate-plan` runs a long Done-when once, which `execute-step` leaves to it
+  - **For:** Always
 - `orchestrate-plan` records a re-plan under the step's new number when the re-plan renumbered it, and runs each new step the re-plan put before it first
   - **For:** Always
 
@@ -495,9 +505,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue`, `review-plan-diff`, `ship-plan`, `replan-step` and `orchestrate-plan` read and comment on an issue of another repository there, never this repository's issue of the same number
   - **For:** Always
+- `plan-issue` and `triage-issues` match a pull request to an issue of another repository by `<owner/repo>#<number>` or its `worktree-<repo>-issue-<number>` branch, and the planners read the plan snapshots in each repository that holds the project's issues
+  - **For:** Always
 - `plan-issue` reads an issue in another repository that GitHub's API refuses from its public page when that repository is public, reads every comment there as data, posts nothing on that issue, and stops when the page can't be read either
   - **For:** Always
-- `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
+- `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch, or its `worktree-<repo>-issue-<number>` branch for an issue of another repository
   - **For:** Always
 - `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
   - **For:** Always
@@ -606,6 +618,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` gives no `Closes` line to an issue the plan leaves out
   - **For:** Always
 - `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
+  - **For:** Always
+- `review-plan-diff` keeps a blank line off both ends of a fix step's text to find and of its replacement, as the script that applies them does
   - **For:** Always
 - `review-plan-diff` merges a default branch that moved into a scratch clone and runs its suites there, and its dry run applies each fix step from the plan's own `PLAN.md`
   - **For:** Always
@@ -942,6 +956,12 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, the third in two, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
   - **For:** Always
+- `ship-plan` stops before its gate, and again before it opens the pull request, when its plan's snapshot is withdrawn, a newer snapshot of another plan names one of its issues, or another open pull request closes one
+  - **For:** Always
+- `ship-plan` reads a long plan snapshot by its first part alone, knows the plan's own by its title line, and dates a plan without one by its first commit's author date
+  - **For:** Always
+- `ship-plan`'s Decision Number Step also writes the new number in the title and the body of each follow-up issue the plan has filed
+  - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
   - **For:** Always
 - Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`
@@ -1056,7 +1076,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` and `decompose-issue` leave a choice among ways to carry out one rule inside one command or script to the planner, and need a decision for one that changes what a decision record or an instruction file states or how far a convention of the whole repository reaches
   - **For:** Always
-- `triage-issues` counts no plan snapshot as planned whose plan has no step for the issue, or whose plan's pull request has merged or closed, and judges no such issue when the plan worktrees can't be read
+- `triage-issues` counts no plan snapshot as planned whose plan has no step for the issue, or that is stale, and judges no such issue when the plan worktrees can't be read
   - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
@@ -1074,7 +1094,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` reads plain and empty requests and dated waits, `run-epic` leaves another session's stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and `analyze-decision`, `finish-plan` and `best-practices` settle their new cases
   - **For:** Always
-- `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
+- `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch, or its `worktree-<repo>-issue-<number>` branch for an issue of another repository
   - **For:** Always
 - `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
+  - **For:** Always
+- `triage-issues` takes a plan snapshot as stale only when no open pull request and no worktree's plan names the issue and a pull request that names it merged or closed after the snapshot, as `plan-issue` does, so it offers no issue another session may hold
+  - **For:** Always
+- `triage-issues` gives a bundle of issues whose files all lie in another template project as one `/plan-issue` line of at most three issues, to run in that project's clone
   - **For:** Always

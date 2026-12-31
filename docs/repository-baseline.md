@@ -167,8 +167,10 @@ The script requires no approval, except where NCode Review's approver is set up,
 ### A Ruleset Already in Place
 
 - A default-branch ruleset that already requires pull requests, its own or one someone else shaped, keeps its shape.
-- The script turns on its conversation resolution where it is off, and in a ruleset of the owner's also sets the merge queue and the up-to-date requirement and turns off the approval settings that block every merge, as Approvals above says, changing nothing else in that ruleset.
+- The script turns on its conversation resolution where it is off, and in a ruleset of the owner's also sets the merge queue and the up-to-date requirement and turns off the approval settings that block every merge, as Approvals above says, changing nothing else there but the required checks the next bullet adds.
   - It does this so every repository blocks a merge until each discussion is resolved, as a project's ADR-0014 records.
+- Without `-RequireChecks`, it adds to a ruleset of the owner's each required check its `.copier-answers.yml` implies that no active ruleset on the default branch requires, once a workflow there defines the check's job ([ADR-0980](../template/docs/decisions/project-template/0980-the-baseline-adds-the-required-checks-a-ruleset-of-the-owners-lacks.md)).
+  - It never removes, renames or edits a check there, and where GitHub refuses the write, its `merge gate: incomplete` line names the ruleset, the checks and the page where a person adds them.
 
 ## The Break-Glass Revert
 

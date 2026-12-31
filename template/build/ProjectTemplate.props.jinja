@@ -138,6 +138,12 @@
     <Error Condition="'$(PackageDescription.Trim())' == '' or '$(PackageDescription.Trim())' == 'Package Description'" Code="PT0205" Text="$(MSBuildProjectName) has no description of its own, so its package would show the SDK's default, 'Package Description', on nuget.org: set Description in the project file, or IsPackable to false on a project that isn't published (docs/decisions/project-template/0205-a-package-without-a-description-of-its-own-fails-its-pack.md)." />
   </Target>
 
+  <!-- JetBrains.Annotations holds attributes only the IDE and the analyzers read, so a packable project references it
+       with PrivateAssets="all" and gives its consumers no dependency on it (ADR-0162). -->
+  <Target Name="ProjectTemplatePrivateAnnotations" BeforeTargets="BeforeBuild" Condition="'$(IsPackable)' != 'false'">
+    <Error Condition="'%(PackageReference.Identity)' == 'JetBrains.Annotations' and '%(PackageReference.PrivateAssets)' != 'all'" Code="PT0162" Text="$(MSBuildProjectName) is packed and references JetBrains.Annotations without PrivateAssets=&quot;all&quot;, so every consumer would restore it: add PrivateAssets=&quot;all&quot; to the reference, or set IsPackable to false on a project that isn't published (docs/decisions/project-template/0162-a-packed-project-keeps-jetbrains-annotations-private.md)." />
+  </Target>
+
   <!-- Semantic versioning for the assemblies: AssemblyVersion moves only with the major version, so, from the first
        stable release, a minor or patch upgrade is a drop-in replacement and two majors load side by side; in a
        pre-release project any version may change public API (ADR-0015). FileVersion and InformationalVersion keep the

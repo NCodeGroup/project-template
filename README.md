@@ -53,6 +53,8 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
   - [command-scorecard.mjs](docs/command-scorecard.md)
 - [Review Your Transcripts](#review-your-transcripts)
   - [transcript-review.mjs](docs/transcript-review.md)
+- [Report What Runs Cost](#report-what-runs-cost)
+  - [agent-cost.mjs](docs/agent-cost.md)
 - [Digest Feedback Issues](#digest-feedback-issues)
   - [feedback-digest.mjs](docs/feedback-digest.md)
 - [Propose Repeated Rules](#propose-repeated-rules)
@@ -212,6 +214,12 @@ An instruction override is the project's word against the template's, so say it 
 `tools/transcript-review.mjs` counts, on your own machine and only when you run it, the corrections you made during the shipped commands' runs in your own Claude Code transcripts, and can file the kinds that come back as `feedback` issues that hold its command, summary, counts and dates alone.
 
 **Reference:** [transcript-review.mjs](docs/transcript-review.md): how to run it, what it counts and what it never sends.
+
+## Report What Runs Cost
+
+`tools/agent-cost.mjs` reports, on your own machine and only when you run it, what your agents' runs cost by model, command and plan, from Copilot's session store and your Claude Code transcripts.
+
+**Reference:** [agent-cost.mjs](docs/agent-cost.md): how to run it, what it reports and how a plan cites it.
 
 ## Digest Feedback Issues
 
