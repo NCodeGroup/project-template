@@ -4091,6 +4091,8 @@ $m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('`/plan-issue <own
 Check 'workflow: triage-issues bundles issues whose files lie in another template project as plan-issue lines of at most three' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('Then read again each open issue that a row''s body or table cell names', 'when one changed in a way that alters a row, change nothing, show the changed rows and ask again'))
 Check 'workflow: decompose-issue reads each issue a row names again before it files, and asks again when one changed' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('each open sub-issue of another open epic and each open follow-up that holds a row''s work', 'Then list again the open issues that could hold a row''s work', 'whose `sub_issues_summary` has a `total` above 0, link nothing and rewrite nothing'))
+Check 'workflow: decompose-issue looks again for stories that hold the same work before it files, and links no follow-up that became an epic' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
