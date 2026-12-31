@@ -1064,6 +1064,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
+- `triage-issues` gives an issue whose files all lie in a repository that is no template project a `/plan-issue` line here, which plans it as an outside plan, and never groups it with an issue whose files lie elsewhere
+  - **For:** Always
 - `triage-issues` needs no Repositories callout for a parent epic in a private repository, as for one in the planning repository, names such a parent only as the issue's parent, and names one whose repository it couldn't read as unchecked
   - **For:** Always
 - `triage-issues` reads plain and empty requests and dated waits, `run-epic` leaves another session's stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and `analyze-decision`, `finish-plan` and `best-practices` settle their new cases

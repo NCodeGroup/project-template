@@ -2314,6 +2314,9 @@ Check 'workflow: the decision-records kind rule says it wins over the label rule
 
 $m = @(Get-MissingText $triageFiles 'gets no `/plan-issue` line here, since `run-issues` leaves such an issue out of its queue')
 Check 'workflow: triage routes an issue whose files all lie in another repository to that repository' (-not $m) ($m -join '; ')
+# A run that names no issues takes only triage's plan-issue lines, so an issue an outside plan covers gets one.
+$m = @(Get-MissingText $triageFiles ('unless that repository is no template project, as below', 'is grouped and planned here like any other, with a `/plan-issue #<number>` line among the commands above, which plans it as an outside plan', 'Never group it with an issue whose files lie elsewhere', 'and say that the command they give works only in one'))
+Check 'workflow: triage gives an issue whose files all lie in a repository that is no template project a plan-issue line here' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('is no protected path of its own when a change edits only that source and runs the generator', 'A copy edited by hand, or written from a protected source or by a protected generator, is a protected path as before'))
 Check 'workflow: a copy regenerated from a source that is not protected counts as its source under the protected-path rules' (-not $m) ($m -join '; ')
@@ -2340,7 +2343,7 @@ Check 'workflow: plan-issue and the plan format stop on an issue when only one o
 # No command sends an issue to a plan that would stop on that difference.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When only one is, leave the issue out, name no command for it', 'but keep a private issue whose files lie in a public repository that is no template project', 'When a read fails, leave the issue out too, naming the call'))
 $m += @(Get-MissingText $triageFiles ('When only one of the two repositories is private, as `gh api repos/<owner/repo> --jq .private` prints for each, give no command', 'when a read fails, give none either, naming the call'))
-$m += @(Get-MissingText $triageFiles 'needs no issue there, so say that `/plan-issue #<number>` run in this repository plans it as an outside plan')
+$m += @(Get-MissingText $triageFiles 'also when only this repository is private. When only the other one is private, or a read fails, it still gets no command.')
 Check 'workflow: run-issues and triage-issues name no plan-issue command for an issue when only one of its repository and the one that holds its files is private' (-not $m) ($m -join '; ')
 # An issue written owner/repo#number is read and commented on in that repository.
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') 'never on this repository''s issue of that number')
