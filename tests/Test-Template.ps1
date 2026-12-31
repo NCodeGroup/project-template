@@ -1243,6 +1243,8 @@ foreach ($case in $cases) {
         Check "${name}: the public API is tracked and AssemblyVersion pinned to the major version only for a library" ($apiTracked -eq $library -and $versionPinned -eq $library) "$packages | $buildProps"
         $descriptionRequired = $buildProps.Contains('<Target Name="ProjectTemplateRequireDescription" BeforeTargets="GenerateNuspec"') -and $buildProps.Contains('Code="PT0205"')
         Check "${name}: a library's pack, and only a library's, fails with PT0205 on a packable project without a description of its own, and its template rules say so" ($descriptionRequired -eq $library -and $rulesText.Contains('fails with PT0205') -eq $library) $buildProps
+        $annotationsPrivate = $buildProps.Contains('<Target Name="ProjectTemplatePrivateAnnotations" BeforeTargets="BeforeBuild"') -and $buildProps.Contains('Code="PT0162"')
+        Check "${name}: a library's build, and only a library's, fails with PT0162 on a packable project whose JetBrains.Annotations reference isn't private, and its template rules say so" ($annotationsPrivate -eq $library -and $rulesText.Contains('fails with PT0162') -eq $library) $buildProps
         $versionFile = Join-Path $dest 'version.json'
         $versionJson = if (Test-Path -LiteralPath $versionFile) { Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json }
         $nbgvWired = ($packages -match '<PackageVersion Include="Nerdbank\.GitVersioning" Version="\d+\.\d+\.\d+" />') -and $buildProps.Contains('<PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />') -and $buildProps.Contains("Exists('`$(MSBuildThisFileDirectory)../version.json')")
