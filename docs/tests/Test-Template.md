@@ -84,7 +84,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, or is named in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, so CI runs it
   - **For:** Always
-- Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown and gives security updates a group of its own
+- Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown, gives security updates a group of its own, and starts its titles and commit subjects with `chore` and the scope Dependabot gives (ADR-0978)
   - **For:** Always
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
@@ -112,6 +112,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:
     - grouped, with a security-update group per ecosystem
+    - each entry's titles and commit subjects starting with `chore` and the scope Dependabot gives
     - NCode Review's bump in a group of its own ahead of the catch-all actions group
     - only the majors of the .NET SDK and the dev container's image ignored
     - for .NET, the actions under `.github/actions/*` read beside the workflows

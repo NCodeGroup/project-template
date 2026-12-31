@@ -1554,6 +1554,8 @@ foreach ($case in $cases) {
     # A version published minutes ago waits out the cooldown before it reaches the project.
     $ecosystems = [regex]::Matches($dependabot, '(?m)^  - package-ecosystem: ').Count
     Check "${name}: every Dependabot entry has a cooldown" ($ecosystems -gt 0 -and [regex]::Matches($dependabot, '(?m)^    cooldown:\r?\n      default-days: 3\r?$').Count -eq $ecosystems) $dependabot
+    # The commit-msg hook never sees a bot's commit, so the entries set the format ADR-0978 asks of titles and subjects.
+    Check "${name}: every Dependabot entry starts its titles and commit subjects with chore and the scope Dependabot gives" ([regex]::Matches($dependabot, '(?m)^    commit-message:\r?\n      prefix: chore\r?\n      include: scope\r?$').Count -eq $ecosystems) $dependabot
     $actionsDirectories = if ($case.Stack -eq 'dotnet') { '    directories: \["/", "/\.github/actions/\*"\]' } else { '    directory: /' }
     Check "${name}: Dependabot moves the actions of the workflows and, for .NET, of the composite actions under .github/actions" ($dependabot -match "(?m)^  - package-ecosystem: github-actions\r?\n(?:    #.*\r?\n)*$actionsDirectories\r?$") $dependabot
     Check "${name}: CI cancels a superseded run, but never a default-branch commit's or a merge queue entry's, whose group holds the commit SHA" ($ci.Contains('  group: ci-${{ github.ref }}-${{ (github.ref == format(''refs/heads/{0}'', github.event.repository.default_branch) || github.event_name == ''merge_group'') && github.sha || ''latest'' }}') -and $ci.Contains('  cancel-in-progress: ${{ github.ref != format(''refs/heads/{0}'', github.event.repository.default_branch) && github.event_name != ''merge_group'' }}')) $ci
@@ -2195,6 +2197,8 @@ $ownEcosystems = [regex]::Matches($ownDependabot, '(?m)^  - package-ecosystem: '
 $ownCooldowns = [regex]::Matches($ownDependabot, '(?m)^    cooldown:\r?\n      default-days: 3\r?$').Count
 $ownGrouped = [regex]::Matches($ownDependabot, '(?m)^    groups:\r?$').Count
 $ownSecurity = [regex]::Matches($ownDependabot, '(?m)^      [\w-]+-security:\r?\n        applies-to: security-updates\r?\n        patterns: \["\*"\]\r?$').Count
+$ownPrefixes = [regex]::Matches($ownDependabot, '(?m)^    commit-message:\r?\n      prefix: chore\r?\n      include: scope\r?$').Count
+Check 'repository: every entry in .github/dependabot.yml starts its titles and commit subjects with chore and the scope Dependabot gives' ($ownEcosystems -gt 0 -and $ownPrefixes -eq $ownEcosystems) $ownDependabot
 Check 'repository: every entry in .github/dependabot.yml waits a three-day cooldown and gives security updates a group of its own' ($ownEcosystems -gt 0 -and $ownCooldowns -eq $ownEcosystems -and $ownGrouped -eq $ownEcosystems -and $ownSecurity -eq $ownEcosystems) $ownDependabot
 $excludeOutput = node "$repoRoot/tests/node/check-exclude.mjs" (Join-Path $repoRoot 'copier.yml') 2>&1 | Out-String
 Check 'copier.yml: _exclude patterns exclude nothing without the answers' ($LASTEXITCODE -eq 0) $excludeOutput.Trim()
