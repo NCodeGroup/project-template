@@ -4080,6 +4080,11 @@ $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) ('none of them t
 $m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'tell the subagent to leave that command to you: it makes the edits, leaves the step `[ ]` and says so in its report, and item 2 runs the command once.')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'when the task that handed you the step says to leave its Done-when to the coordinator')
 Check 'workflow: a fix step of comments or documents runs no gate, and a coordinator runs a long Done-when once' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($bugfixCopies) ('A Done-when command''s own text fetches nothing from the network', 'may download what it always downloads, such as packages, modules and providers.', 'runs the same command once more before it escalates, re-plans or corrects the step.'))
+$m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'run the same command once more, which counts as no attempt, before you escalate.')
+$m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'such as a package, a module or a provider, run it once more before you re-plan.')
+$m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-issues')) 'own text never fetches from the network')
+Check 'workflow: only a Done-when''s own text keeps off the network, and a run that a download alone failed runs once more' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
