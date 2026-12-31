@@ -598,6 +598,9 @@ Check 'tests/node/comment-width.mjs: every node --test case passes' ($LASTEXITCO
 # tools/transcript-review.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
 $reviewOutput = node --test "$repoRoot/tests/node/transcript-review.test.mjs" 2>&1 | Out-String
 Check 'tools/transcript-review.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $reviewOutput.Trim()
+# tools/agent-cost.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
+$costOutput = node --test "$repoRoot/tests/node/agent-cost.test.mjs" 2>&1 | Out-String
+Check 'tools/agent-cost.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $costOutput.Trim()
 # tools/feedback-digest.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
 $digestOutput = node --test "$repoRoot/tests/node/feedback-digest.test.mjs" 2>&1 | Out-String
 Check 'tools/feedback-digest.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $digestOutput.Trim()

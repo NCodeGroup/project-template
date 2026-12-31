@@ -77,6 +77,10 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/repeated-rules.test.mjs` passes, which drive `tools/repeated-rules.mjs` with two fixture repositories and a stand-in `gh`: a rule both add in other words files one issue naming both and the template file, one repository's rule files nothing, a private repository is never named or quoted, and a failed read stops it
   - **For:** Always
+- Every `node --test` case of `tests/node/agent-cost.test.mjs` passes, which drive `tools/agent-cost.mjs` with fixture session stores and transcripts
+  - They read a store in pages of every size, transcripts with CRLF, a line that is no JSON entry, an empty window, and a store that is missing or no database, which is unread and never zero
+  - They check the figures it prints for the fixtures, and that it prints no text of a message
+  - **For:** Always
 - Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
   - **For:** Always
 - Every `node --test` case of `tests/node/watch-pull-requests.test.mjs` passes, which drive `workflow/watch-pull-requests.mjs` with stand-ins for `gh`, the clock and the sleep: each event, the run's own comments, paging, CRLF, a non-JSON answer, a failed read, a `gh` that can't start, fails or times out, an impossible time, the schedule, the limit, two pull requests and the script's exit codes
