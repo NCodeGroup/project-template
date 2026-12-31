@@ -683,6 +683,7 @@ $shipPartCases = [ordered]@{
     'second-pull-request' = 'when item 1 finds that the plan''s pull request merged without the plan''s last commits'
     'renumber-step' = 'when item 2 appends this section''s step to the plan'
     'version-file-step' = 'when item 2 appends this section''s step to the plan'
+    'other-claim' = 'every run'
     'decision-number-step' = 'when item 2 appends this section''s step to the plan'
     'merge-step' = 'when item 2 or 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
     'catch-up-step' = 'when item 3 appends this section''s step to the plan'
@@ -4096,6 +4097,8 @@ Check 'workflow: decompose-issue looks again for stories that hold the same work
 $m = @(Get-MissingText (@(Get-CommandCopies 'plan-issue') + @(Get-CommandCopies 'triage-issues')) ('where `<owner/repo>` is the repository the issue lies in, compared ignoring case', '`worktree-<repo>-issue-<number>`, with the name of the issue''s repository, for one of another.'))
 $m += @(Get-MissingText ((Get-CommandCopies 'plan-issue')) ('names it, as `<owner/repo>#<number>` for an issue of another repository, and', 'and then each other one that holds its issues: the one the `follow-ups` value of the state script''s `landing` line names', 'claims a record number or a version here only when its steps'' `- Files:` lines name files of this repository'))
 Check 'workflow: the look at open pull requests and at plan snapshots follows an issue into the repository that holds it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('make the check Another Plan''s Claim below gives, then, when `gate` isn''t `none`, run the gate:', 'Then make the check Another Plan''s Claim below gives once more', 'was posted after it', 'other than this plan''s own, closes an issue of the plan''s `Issue:` line', 'a read that fails never shows that no other plan has the issue.'))
+Check 'workflow: ship-plan stops before the gate and before the push when another plan has taken an issue over' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

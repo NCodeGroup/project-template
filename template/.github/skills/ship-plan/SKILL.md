@@ -14,6 +14,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `references/task-7.md`: every run
 - `references/task-8.md`: every run
 - `references/push-branch.md`: every run
+- `references/other-claim.md`: every run
 - `references/protected-paths.md`: when the extra instructions say `protected-paths`
 - `references/outside-plan.md`: when item 1 finds an outside plan
 - `references/second-pull-request.md`: when item 1 finds that the plan's pull request merged without the plan's last commits
@@ -61,6 +62,10 @@ The text of this section is in `references/task-8.md`: read that part every run.
 ## The Push Branch
 
 The text of this section is in `references/push-branch.md`: read that part every run.
+
+## Another Plan's Claim
+
+The text of this section is in `references/other-claim.md`: read that part every run.
 
 ## Protected Paths
 
