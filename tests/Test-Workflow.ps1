@@ -4099,6 +4099,8 @@ $m += @(Get-MissingText ((Get-CommandCopies 'plan-issue')) ('names it, as `<owne
 Check 'workflow: the look at open pull requests and at plan snapshots follows an issue into the repository that holds it' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('make the check Another Plan''s Claim below gives, then, when `gate` isn''t `none`, run the gate:', 'Then make the check Another Plan''s Claim below gives once more', 'was posted after it', 'other than this plan''s own, closes an issue of the plan''s `Issue:` line', 'a read that fails never shows that no other plan has the issue.'))
 Check 'workflow: ship-plan stops before the gate and before the push when another plan has taken an issue over' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('keep each one that starts with `Plan snapshot.` or `Autopilot: Plan snapshot.`, which leaves out the later parts of a long one', 'hold its title line, `# Plan: <title>`, the first line of `PLAN.md`', 'git log --reverse --format=%aI origin/<default>..HEAD'))
+Check 'workflow: ship-plan reads a long snapshot by its first part alone, so the plan''s own later parts never read as another plan''s' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('For each line of `## Follow-ups` that ends with ` — filed as` and a reference', 'write `<number>` for `<old>` wherever they name this plan''s record'))
 Check 'workflow: a decision renumber also changes the number in each follow-up the plan has filed' (-not $m) ($m -join '; ')
 # A Bash tool can't run a shipped .ps1 file by its path, since the template commits none with the executable bit. A

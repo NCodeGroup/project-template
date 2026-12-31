@@ -958,6 +958,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` stops before its gate, and again before it opens the pull request, when its plan's snapshot is withdrawn, a newer snapshot of another plan names one of its issues, or another open pull request closes one
   - **For:** Always
+- `ship-plan` reads a long plan snapshot by its first part alone, knows the plan's own by its title line, and dates a plan without one by its first commit's author date
+  - **For:** Always
 - `ship-plan`'s Decision Number Step also writes the new number in the title and the body of each follow-up issue the plan has filed
   - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
