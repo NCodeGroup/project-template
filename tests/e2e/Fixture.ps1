@@ -45,7 +45,9 @@ function Test-InstalledCommand([string]$App, [string]$Name, [string]$What, [stri
     Check "fixture: the Claude Code and Copilot copies of /$Name hold $What" ($problems.Count -eq 0) ($problems -join '; ')
 }
 function Invoke-Git {
-    git -c user.name=template-test -c user.email=template-test@example.invalid @args
+    # A fixture commit's message needn't follow the template's commit-msg hook, which a project that updated has on.
+    $noHooks = if ($args -contains 'commit') { @('-c', 'core.hooksPath=') } else { @() }
+    git -c user.name=template-test -c user.email=template-test@example.invalid @noHooks @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
 function Write-Text([string]$Path, [string]$Text) {

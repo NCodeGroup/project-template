@@ -42,7 +42,9 @@ function Edit-File([string]$Path, [string]$Old, [string]$New) {
     [IO.File]::WriteAllText($full, $text.Replace($Old, $New))
 }
 function Invoke-Git {
-    git -c user.name=template-test -c user.email=template-test@example.invalid @args
+    # A fixture commit's message needn't follow the template's commit-msg hook, which a project that updated has on.
+    $noHooks = if ($args -contains 'commit') { @('-c', 'core.hooksPath=') } else { @() }
+    git -c user.name=template-test -c user.email=template-test@example.invalid @noHooks @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
 

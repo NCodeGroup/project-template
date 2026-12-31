@@ -43,7 +43,9 @@ function Invoke-Copier {
     if ($LASTEXITCODE) { throw "copier $($args[0]) exited with code $LASTEXITCODE." }
 }
 function Invoke-Git {
-    git -c user.name=template-test -c user.email=template-test@example.invalid @args
+    # A fixture commit's message needn't follow the template's commit-msg hook, which a project that updated has on.
+    $noHooks = if ($args -contains 'commit') { @('-c', 'core.hooksPath=') } else { @() }
+    git -c user.name=template-test -c user.email=template-test@example.invalid @noHooks @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
 

@@ -12,7 +12,9 @@ param()
 # and Get-Help on this script shows none of it.
 
 function Invoke-Git {
-    git -c user.name=template-test -c user.email=template-test@example.invalid @args
+    # A fixture commit's message needn't follow the template's commit-msg hook, which a project that updated has on.
+    $noHooks = if ($args -contains 'commit') { @('-c', 'core.hooksPath=') } else { @() }
+    git -c user.name=template-test -c user.email=template-test@example.invalid @noHooks @args
     if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
 }
 # Creates $Work\$Name with the given files (relative paths with forward slashes) and returns its path.
