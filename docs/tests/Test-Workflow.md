@@ -93,7 +93,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The bugfix kind gives a `node:test` command that passes only while the regression test fails for its cause, beside the pytest and .NET ones
   - **For:** Always
-- The plan format and `execute-step` check what a step writes against the instruction files that apply to its files, before the review does
+- The plan format and `execute-step` check what a step writes against the instruction files that apply to its files, and each topic file one of these lists for the change, before the review does
   - **For:** Always
 - The plan format and the bugfix kind quote a bare `--` in their `dotnet test` examples, and the plan format says why, as for an option such as `-m:2`
   - **For:** Always

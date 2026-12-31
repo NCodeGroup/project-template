@@ -4004,6 +4004,7 @@ $m += @(Get-MissingText ($planFormatFiles) ('A step that restores whole files fr
 Check 'workflow: a step can be done without the apply script and can restore whole files from a commit' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($planFormatFiles) 'For each type of file a step writes, read the instructions that apply to it')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'against the instruction files that apply to that file')
+$m += @(Get-MissingText $doneWhenExecutors 'each topic file one of these lists for the change the step makes')
 Check 'workflow: a planner and an executor check a step against the instruction files that apply to its files' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($reviewCopies) 'and then the rest of it by hand, its command last, since that script runs no command')
 Check 'workflow: a review runs the command of a fix step by hand in its dry run' (-not $m) ($m -join '; ')
