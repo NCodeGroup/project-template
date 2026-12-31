@@ -187,6 +187,7 @@
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Notes v1.2.3 -OutFile release-notes.md
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'RetryPause', Justification = 'Invoke-GhRead, a nested function, waits it between reads.')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$Commit = 'HEAD',
