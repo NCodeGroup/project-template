@@ -2339,6 +2339,7 @@ $m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'whose comments c
 $m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'or its own repository''s path when it is written')
 $m += @(Get-MissingText (Get-CommandCopies 'replan-step') 'for an issue written `<owner/repo>#<number>`')
 $m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') 'for an issue written `<owner/repo>#<number>`')
+$m += @(Get-MissingText $planFormatFiles 'or for a comment on it, as the read-back and the withdrawal below do, names that repository instead')
 Check 'workflow: plan-issue, review-plan-diff, ship-plan, replan-step and orchestrate-plan read and comment on an issue of another repository there' (-not $m) ($m -join '; ')
 # An issue kept in the repository the Landing section's follow-ups names, whose files all lie here, is planned here.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Keep one for a plan here when the `landing` line''s `follow-ups` names its repository', 'puts every file its work changes in this repository', 'print different values, since a public pull request would name a private issue, and a public issue would get a private repository''s plan and comments, or when either read fails, naming the call', 'For an issue kept either way, every call below that reads'))
