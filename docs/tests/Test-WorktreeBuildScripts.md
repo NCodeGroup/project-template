@@ -7,6 +7,7 @@
     - `dod.ps1` finds the test project and runs the Coverage stage
     - `dod.ps1 -Serial` runs `dotnet test` for each C#, F# and Visual Basic project of the solution in turn, leaving out other kinds such as a `.shproj`, with the same arguments, goes on after one that fails and then fails at the Test stage naming it, passes a `-Filter` that matches a test of any project, and fails when `dotnet sln list` fails or names no .NET project
     - `dod.ps1 -SkipCoverage` runs the tests without collecting coverage and skips the Coverage stage
+    - `dod.ps1`, collecting coverage on Linux or macOS, deletes the `CodeCoverage.*` files the collector leaves in the temp folder, after a failed test too, keeps another run's, and keeps a file the tests themselves left, naming its folder
     - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
     - `Update-PublicApi.ps1` records the packable project
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
