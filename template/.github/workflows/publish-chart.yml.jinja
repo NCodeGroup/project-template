@@ -286,9 +286,22 @@ jobs:{% raw %}
               if ($try -eq $maxTries) { throw "helm push failed with exit code $LASTEXITCODE for $($env:CHART):$($env:VERSION), $maxTries times." }
               "helm push failed with exit code $LASTEXITCODE for $($env:CHART):$($env:VERSION): reading the registry again before try $($try + 1) of $maxTries."
             }
+            # The registry can list a version only a moment after the push that stored it, so a read that doesn't find
+            # it is made again, $maxReads reads in all, $readDelaySeconds seconds longer apart each time. Nothing is
+            # pushed again: the push succeeded. The template's publish-image.yml has the same loop: a change to one
+            # belongs in the other.
             if (-not $digest) {
-              $digest = Get-TagDigest
-              if (-not $digest) { throw "The registry doesn't list $($env:CHART):$($env:VERSION) after the push." }
+              $maxReads = 5
+              $readDelaySeconds = 5
+              foreach ($read in 1..$maxReads) {
+                if ($read -gt 1) {
+                  "The registry doesn't list $($env:CHART):$($env:VERSION) yet after the push: waiting before read $read of $maxReads."
+                  Start-Sleep -Seconds ($readDelaySeconds * ($read - 1))
+                }
+                $digest = Get-TagDigest
+                if ($digest) { break }
+              }
+              if (-not $digest) { throw "The registry doesn't list $($env:CHART):$($env:VERSION) after the push, in $maxReads reads." }
             }
           }
           "digest=$digest" >> $env:GITHUB_OUTPUT
