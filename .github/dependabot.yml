@@ -6,7 +6,8 @@
 # requires to match theirs, can be bumped together (that Dependabot makes one pull request of them is unconfirmed); a
 # project's own Dependabot moves the pins in its copies: an update merges a merged file's pin, and keeps a
 # template-owned file's pin that is newer than the template's. Like every project's, each entry waits three days before
-# it offers a new version (cooldown) and gives security updates a group of their own.
+# it offers a new version (cooldown), gives security updates a group of their own, and starts its titles and commit
+# subjects with chore(deps) or chore(deps-dev), as Conventional Commits has it (ADR-0978).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -17,6 +18,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       github-actions:
         patterns: ["*"]
@@ -30,6 +34,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       pip:
         patterns: ["*"]
@@ -42,6 +49,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       npm:
         patterns: ["*"]
@@ -54,6 +64,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       claude-code:
         patterns: ["*"]

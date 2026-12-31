@@ -387,6 +387,7 @@ The project edits them freely, and later template changes merge in: an update ke
   - Every job has a timeout
   - Actions are pinned to commit SHAs, and checkouts set `persist-credentials: false`, so later steps can't read the job's token
 - `.github/dependabot.yml`: [Dependabot](stay-current.md), built into GitHub.
+  - Each pull request's title and commit subject start with `chore(deps)`, or `chore(deps-dev)` for a development dependency ([ADR-0978](../template/docs/decisions/project-template/0978-commit-subjects-and-pull-request-titles-follow-conventional-commits.md))
   - A weekly pull request for newer:
     - CI actions, for .NET those of the composite actions under `.github/actions/` too
     - By stack: NuGet packages and the .NET SDK, pip or npm packages, and the dev container's image and Features
