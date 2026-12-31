@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The Node.js packages tests/Test-Template.ps1 runs its YAML and _exclude checks with, installed with pnpm (ADR-0202) at exact versions that Dependabot's npm entry for /tests/node moves.",
   "dependencies": {
-    "nunjucks": "3.2.4",
+    "nunjucks": "3.2.5",
     "yaml": "2.9.1"
   },
   "packageManager": "pnpm@12.30.1"
