@@ -2337,6 +2337,10 @@ Check 'workflow: finish-plan sends a follow-up the follow-ups setting filed in a
 $m = @(Get-MissingText $planFormatFiles ('Plan no issue across a difference in visibility', 'When only one of them is, stop, change no file and post nothing', 'a failed read never shows whether a repository is private', 'an outside plan whose every issue is private', 'leave it off the `Refs:` line, name it nowhere in the plan', 'An outside plan of a private repository for a public issue names and quotes nothing of its own repository either'))
 $m += @(Get-MissingText $issuePlanFiles 'make the check of a difference in visibility that When the Request Names an Issue below gives here')
 Check 'workflow: plan-issue and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private' (-not $m) ($m -join '; ')
+# No command sends an issue to a plan that would stop on that difference.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When only one is, leave the issue out, name no command for it', 'but keep a private issue whose files lie in a public repository that is no template project', 'When a read fails, leave the issue out too, naming the call'))
+$m += @(Get-MissingText $triageFiles ('When only one of the two repositories is private, as `gh api repos/<owner/repo> --jq .private` prints for each, give no command', 'when a read fails, give none either, naming the call'))
+Check 'workflow: run-issues and triage-issues name no plan-issue command for an issue when only one of its repository and the one that holds its files is private' (-not $m) ($m -join '; ')
 # An issue written owner/repo#number is read and commented on in that repository.
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') 'never on this repository''s issue of that number')
 $m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'whose comments come from that path too')
