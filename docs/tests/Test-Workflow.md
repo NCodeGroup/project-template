@@ -301,7 +301,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `best-practices`
 
-- `best-practices` deletes the earlier reports, collects a .NET project's coverage with the command `build/dod.ps1` runs, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`
+- `best-practices` deletes the earlier reports, collects a .NET project's coverage with the command `build/dod.ps1` runs, on Linux and macOS in a temp folder of its own that it deletes, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`
   - **For:** Always
 
 - `best-practices` counts only CodeQL's dismissed alerts for `static_analysis_fixed`, never a Scorecard alert, which is a posture check
