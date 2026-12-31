@@ -318,6 +318,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `decompose-issue`, `finish-plan` and `ship-plan` hold in the item another of their texts refers to what that text says it holds
   - **For:** Always
+- `decompose-issue` reads each open issue a row names again right before it files, and asks again when one changed in a way that alters a row
+  - **For:** Always
 - `finish-plan` and `ship-plan` write a follow-up issue's new title from a file with no line break after it
   - **For:** Always
 - `decompose-issue` keeps the type of an issue that has a parent epic, makes it the split's first story and files the others under that parent

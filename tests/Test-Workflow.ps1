@@ -4089,6 +4089,8 @@ $m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('or the snapshot i
 Check 'workflow: triage-issues takes a plan snapshot as stale only on the three conditions plan-issue checks' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('`/plan-issue <owner/repo>#<a> <owner/repo>#<b> <owner/repo>#<c>`, to run there too, with at most three issues each'))
 Check 'workflow: triage-issues bundles issues whose files lie in another template project as plan-issue lines of at most three' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('Then read again each open issue that a row''s body or table cell names', 'when one changed in a way that alters a row, change nothing, show the changed rows and ask again'))
+Check 'workflow: decompose-issue reads each issue a row names again before it files, and asks again when one changed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
