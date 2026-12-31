@@ -2931,10 +2931,10 @@ Check 'workflow: the plan format searches every tracked file for a name a step r
 $m = @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.github\skills\plan-issue\SKILL.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-feature\SKILL.md') ('When the session refuses that folder, as one isolated in its worktree can, and no step reaches a sibling repository', 'Keep a closing square bracket right before an opening parenthesis', 'keep the plan as it is, since `PLAN.md` is the working copy', 'When the post is refused for its text'))
 Check 'workflow: a planner clones its dry run into the temporary folder when the one beside the main checkout is refused, keeps link openings out of its searches, and records a snapshot a proxy altered' (-not $m) ($m -join '; ')
 # A topic file's scope can't show everything a change does, so the index of the area's file names the changes too.
-$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'each topic file one of these lists for a change the diff makes, whichever file the change is in')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'each topic file one of these files lists for a change the diff makes, whichever file the change is in')
 Check 'workflow: review-plan-diff reads each topic file an instruction file''s index names for a change the diff makes' (-not $m) ($m -join '; ')
 # A planner checks its steps against the same topic files the review reads.
-$m = @(Get-MissingText $planFormatFiles 'each topic file one of these lists for the change the step makes')
+$m = @(Get-MissingText $planFormatFiles 'each topic file one of these files lists for the change the step makes')
 Check 'workflow: the plan format has a planner read each topic file an instruction file''s index names for the change a step makes' (-not $m) ($m -join '; ')
 # A request whose work is in two repositories gets a plan in each, and the reply still hands over one command.
 $m = @(Get-MissingText $planFormatFiles ('gets one plan for each repository this session may write to, never one plan over several', 'its decision records'' numbers, its `Release:` line and its commands from that repository', 'says which lands first and why; when neither does, the line says so', 'A repository this session can''t reach or may not write to gets no plan', 'The reply names one command to run, the one that starts the plan that lands first'))
@@ -4048,7 +4048,7 @@ $m += @(Get-MissingText ($planFormatFiles) ('A step that restores whole files fr
 Check 'workflow: a step can be done without the apply script and can restore whole files from a commit' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($planFormatFiles) 'For each type of file a step writes, read the instructions that apply to it')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'against the instruction files that apply to that file')
-$m += @(Get-MissingText $doneWhenExecutors 'each topic file one of these lists for the change the step makes')
+$m += @(Get-MissingText $doneWhenExecutors 'each topic file one of these files lists for the change the step makes')
 Check 'workflow: a planner and an executor check a step against the instruction files that apply to its files' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($reviewCopies) 'and then the rest of it by hand, its command last, since that script runs no command')
 Check 'workflow: a review runs the command of a fix step by hand in its dry run' (-not $m) ($m -join '; ')
