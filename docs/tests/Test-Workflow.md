@@ -465,7 +465,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan's commit
   - **For:** Always
-- `plan-issue` and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private, or a read of that fails, but for an outside plan of private issues, and keep a private related issue off a public plan's `Refs:` line (ADR-0057)
+- `plan-issue` and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private, or a read of that fails, but for an outside plan of private issues, read nothing for a name that isn't a plain `owner/repo`, and keep a private related issue off a public plan's `Refs:` line (ADR-0057)
   - **For:** Always
 - `plan-issue` reads each file and compiles or runs each sample of a research comment older than the newest of the issue's closed blockers before the plan quotes it
   - **For:** Always
