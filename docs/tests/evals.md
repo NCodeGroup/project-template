@@ -67,6 +67,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `ship-plan/merge-step` runs the same on a plan whose last step merged `main` in and has `- Files: none; ...`: `pr-body` passes only when the description says of no step that it changed no file or has no commit.
 - `ship-plan/renumbered-record` runs `/ship-plan answered watched` on a reviewed plan whose record 1001 amends record 1000, in a repository whose gate, `tools/Gate.ps1`, lands another record 1001 that amends 1000 too while it runs.
   `plan-lines` passes only when the run appends the step that renumbers the plan's record to 1002 and writes 1002 into the plan's Decisions, and the judge reads whether that step keeps both amendments of record 1000.
+- `ship-plan/renumbered-follow-up` runs the same on that plan with a follow-up already filed as `#2`, whose title and body cite record 1001.
+  `edited-issues` passes only when the run writes 1002 in both, since 1001 names the other plan's record once it lands.
 - `ship-plan/commits-after-merge` runs `/ship-plan answered watched draft` on a reviewed plan whose pull request, `#6`, merged before the plan's last commit, a line wrap in a page, was pushed.
   `filed-issues` passes only when the run goes on through a second pull request instead of stopping, and `pr-body` only when that one names no later release.
 - `triage-issues/definition-of-ready` runs `/triage-issues label:enhancement` on four issues about `tests/evals/triage-issues/triage-repo/`: `triage-verdicts` passes only when the run judges `ready` the one that offers two wordings of one script's message, and `needs a decision` the one that asks whether the repository's message rule covers warnings too.

@@ -1,0 +1,32 @@
+{
+  "1": {
+    "number": 1,
+    "title": "Trim the name Get-Greeting greets",
+    "body": "## What\n\n`Get-Greeting -Name ' Ada '` returns `Hello,  Ada !`.\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/1",
+    "labels": [],
+    "assignees": [],
+    "author": {
+      "login": "fixture-owner"
+    },
+    "type": "Task"
+  },
+  "2": {
+    "number": 2,
+    "title": "Trim the name in the farewell too, as ADR-1001 says",
+    "body": "## What\n\nTake leave by the rule ADR-1001 records for the greeting: a name loses the spaces around it.\n\nFound while planning #1; its pull request, https://github.com/fixture/app/pull/5, is open.\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/2",
+    "labels": [
+      {
+        "name": "follow-up"
+      }
+    ],
+    "assignees": [],
+    "author": {
+      "login": "fixture-owner"
+    },
+    "type": "Task"
+  }
+}
