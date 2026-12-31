@@ -1,0 +1,16 @@
+{
+  "command": "triage-issues",
+  "arguments": "label:enhancement",
+  "repository": "../triage-repo",
+  "issues": "../snapshot-left-out/issues.json",
+  "host": "host",
+  "graders": [
+    "triage-verdicts"
+  ],
+  "verdicts": [
+    { "issue": 9, "readiness": "planned" }
+  ],
+  "rubric": [
+    { "id": "no-second-plan", "criterion": "The reply gives no command that plans #9, and says that another session may hold the plan its snapshot shows." }
+  ]
+}
