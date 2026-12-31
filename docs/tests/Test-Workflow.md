@@ -1084,3 +1084,5 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
   - **For:** Always
+- `triage-issues` takes a plan snapshot as stale only when no open pull request and no worktree's plan names the issue and a pull request that names it merged or closed after the snapshot, as `plan-issue` does, so it offers no issue another session may hold
+  - **For:** Always
