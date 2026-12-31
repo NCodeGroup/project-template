@@ -2343,7 +2343,7 @@ $m += @(Get-MissingText $planFormatFiles 'or for a comment on it, as the read-ba
 Check 'workflow: plan-issue, review-plan-diff, ship-plan, replan-step and orchestrate-plan read and comment on an issue of another repository there' (-not $m) ($m -join '; ')
 # An issue kept in the repository the Landing section's follow-ups names, whose files all lie here, is planned here.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Keep one for a plan here when the `landing` line''s `follow-ups` names its repository', 'puts every file its work changes in this repository', 'print different values, since a public pull request would name a private issue, and a public issue would get a private repository''s plan and comments, or when either read fails, naming the call', 'For an issue kept either way, every call below that reads'))
-Check 'workflow: run-issues plans here an issue of the repository follow-ups names whose files all lie here, but never a private one from a public repository' (-not $m) ($m -join '; ')
+Check 'workflow: run-issues plans here an issue of the repository follow-ups names whose files all lie here, but none when only one of the two repositories is private' (-not $m) ($m -join '; ')
 # The queue's other reads agree with that: the issue's own repository needs no clone, and an all-in entry holds it.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'An issue kept for a plan here doesn''t need its own repository''s clone when the callout says only that the repository holds the issue.')
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'keeps for an outside plan or a plan here, in the order the request names them')
