@@ -111,6 +111,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - No sample command in `workflow/templates/` holds a closing square bracket right before an opening parenthesis, which the plan format keeps out of a Done-when
   - **For:** Always
+- The plan format keeps what a session's proxy rewrites out of every text a step gives, a new file's content and a replacement included, where the text can be written another way
+  - **For:** Always
 - The plan format's dry run commits unsigned, `review-plan-diff` runs every command of the Review checklist before the first push, and the changelog step sets each file the gate keeps equal to the version file
   - **For:** Always
 - The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
