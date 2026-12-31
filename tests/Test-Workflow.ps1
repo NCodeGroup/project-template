@@ -2331,6 +2331,7 @@ Check 'workflow: run-issues leaves out an entry another repository''s open issue
 # A follow-up filed where follow-ups says changes files here, so a session here takes it up.
 $m = @(Get-MissingText (Get-CommandCopies 'finish-plan') 'while its files are here, as one to take up from a session in this repository')
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'with the repository whose session takes it up')
+$m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'name no command for that one, and say that a person settles where it''s planned')
 Check 'workflow: finish-plan sends a follow-up the follow-ups setting filed in another repository to a session in this one' (-not $m) ($m -join '; ')
 # An issue written owner/repo#number is read and commented on in that repository.
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') 'never on this repository''s issue of that number')
