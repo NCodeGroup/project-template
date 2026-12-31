@@ -122,7 +122,8 @@ Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' 
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ SkipCoverage = $true }
 Check 'dod.ps1 -SkipCoverage runs the tests without collecting coverage and skips the Coverage stage' ($run.Output.Contains('== Test') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 if (-not $IsWindows) {
-    # The coverage collector leaves CodeCoverage.* files in the temp folder, which another run's can lie in too.
+    # The coverage collector leaves CodeCoverage.* files in the temp folder, which another run's can lie in too, and a
+    # .NET process that lives on or was killed leaves its diagnostics files there.
     $temp = Join-Path $Work 'temp'
     Write-Text (Join-Path $temp 'CodeCoverage.other-run') '1'
     $callerTemp = $env:TMPDIR
@@ -130,16 +131,16 @@ if (-not $IsWindows) {
     try {
         $collect = {
             $folder = [IO.Path]::GetTempPath()
-            [IO.File]::WriteAllText((Join-Path $folder 'CodeCoverage.this-run'), '1')
+            foreach ($file in 'CodeCoverage.this-run', 'dotnet-diagnostic-1-2-socket', 'clr-debug-pipe-1-2-in') { [IO.File]::WriteAllText((Join-Path $folder $file), '1') }
             New-Item -ItemType Directory -Path (Join-Path $folder 'CodeCoverage.this-run-folder/inner'), (Join-Path $folder 'empty') | Out-Null
         }
         $passing = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -Test { & $collect; 'Total: 1' }
         $left = @(Get-ChildItem -LiteralPath $temp -Force | ForEach-Object Name)
-        Check 'dod.ps1 deletes the files the coverage collector leaves in the temp folder, and no other run''s' ($passing.ExitCode -eq 0 -and $passing.Output.Contains('Definition of Done: PASSED') -and ($left -join ',') -ceq 'CodeCoverage.other-run' -and $env:TMPDIR -ceq $temp) "left: $($left -join ', '); $($passing.Output)"
+        Check 'dod.ps1 deletes the files the coverage collector and a killed .NET process leave in the temp folder, and no other run''s' ($passing.ExitCode -eq 0 -and $passing.Output.Contains('Definition of Done: PASSED') -and ($left -join ',') -ceq 'CodeCoverage.other-run' -and $env:TMPDIR -ceq $temp) "left: $($left -join ', '); $($passing.Output)"
         Get-ChildItem -LiteralPath $temp -Force | Where-Object Name -CNE 'CodeCoverage.other-run' | Remove-Item -Recurse -Force
         $failing = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -Test { & $collect; 'Failed!  - Total: 1' }
         $left = @(Get-ChildItem -LiteralPath $temp -Force | ForEach-Object Name)
-        Check 'dod.ps1 deletes the coverage collector''s files after a failed test too, and fails at the Test stage' ($failing.ExitCode -eq 1 -and $failing.Output.Contains('Definition of Done: FAILED at Test') -and ($left -join ',') -ceq 'CodeCoverage.other-run' -and $env:TMPDIR -ceq $temp) "left: $($left -join ', '); $($failing.Output)"
+        Check 'dod.ps1 deletes those files after a failed test too, and fails at the Test stage' ($failing.ExitCode -eq 1 -and $failing.Output.Contains('Definition of Done: FAILED at Test') -and ($left -join ',') -ceq 'CodeCoverage.other-run' -and $env:TMPDIR -ceq $temp) "left: $($left -join ', '); $($failing.Output)"
         Get-ChildItem -LiteralPath $temp -Force | Where-Object Name -CNE 'CodeCoverage.other-run' | Remove-Item -Recurse -Force
         $keeping = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -Test { & $collect; [IO.File]::WriteAllText((Join-Path ([IO.Path]::GetTempPath()) 'evidence.txt'), 'x'); 'Total: 1' }
         $left = @(Get-ChildItem -LiteralPath $temp -Recurse -Force -File | ForEach-Object Name | Sort-Object)
