@@ -15,6 +15,7 @@ The sections below hold the rules for every C# file. The rules of one topic are 
 - `.github/instructions/csharp-configuration.instructions.md`: a change that registers a service, changes `Program.cs`, gives a singleton state, adds an extension member, or adds, reads or validates a setting.
 - `.github/instructions/csharp-state.instructions.md`: a change that reads or writes a record more than one request or instance can touch, caches, counts, locks or accepts something once, sends or receives a message or a webhook, or adds a hosted service or other background work.
 - `.github/instructions/csharp-http.instructions.md`: a change that adds or changes an endpoint, a page, middleware, a cookie, a redirect or a health check, builds a URL the app publishes, or calls another service.
+- `.github/instructions/csharp-telemetry.instructions.md`: a change that writes a log entry, or adds, renames or removes an event ID, a metric, a span or an attribute of one.
 
 ## Code Style
 
@@ -224,20 +225,11 @@ The rules are in `.github/instructions/csharp-http.instructions.md`.
 
 ## Logging
 
-- A library never adds or removes logging providers; the host chooses them. A host logs to standard output.
-- Log through source-generated `[LoggerMessage]` methods, never `ILogger.Log*` with an interpolated message. Group a project's methods in `Logging/Log.cs` as an `internal static partial class Log` of extension methods on `ILogger`.
-- A message template is a constant with named placeholders (`"Order {OrderId} was rejected"`). Pass each value as its own type, not a pre-built `ToString()`.
-- Event IDs are named constants in `Logging/EventIds.cs`, `Base + n`, named like their log methods, and append-only: never renumber or reuse a shipped value. `[LoggerMessage(EventId = EventIds.OrderRejected, ...)]` references the constant, never a literal. In a solution with several runtime projects, each claims a disjoint 1000-wide band, so an ID is unique across the solution.
-- A logged request context carries the path, never the query string, which can carry codes or tokens.
+The rules are in `.github/instructions/csharp-telemetry.instructions.md`.
 
 ## Metrics and Traces
 
-- Measure a signal once, through its owner. Request count, latency and status belong to ASP.NET Core's `http.server.request.duration`, outbound calls to `System.Net.Http`. Add your own instrument only for a mechanism neither covers.
-- Create meters through `IMeterFactory`, one meter per project named after the project as a public constant. Name instruments `{product}.{area}.{name}`, reuse OpenTelemetry semantic-convention names (`error.type`), and use UCUM units: durations as histograms in seconds.
-- Metric attribute values come from a vocabulary the code controls; a request value that names no known member is recorded as `_OTHER`. Never a user id, customer id, address or any value echoed from the request; those belong in logs and traces.
-- Trace only your own mechanisms, through one static `ActivitySource` per project named like its meter. A span never carries a token, cookie, key or personal data.
-- Every instrument and span is listed in the project's metrics catalog (name, unit, attributes and their bounded values, owner), `docs/metrics.md` or the page the project's own instructions name in its place, such as one of its documentation site, updated in the same change that adds, renames or removes one.
-- Test instruments with `MetricCollector<T>` and spans with an `ActivityListener`.
+The rules are in `.github/instructions/csharp-telemetry.instructions.md`.
 
 ## Configuration and Options
 
