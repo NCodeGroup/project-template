@@ -20,6 +20,7 @@
 - `docs/outside-contributions.md`: `outside-contributions.mjs`: how to run it and what each line reports
 - `docs/command-scorecard.md`: `command-scorecard.mjs`: how to run it, where its figures go and what it counts
 - `docs/transcript-review.md`: `transcript-review.mjs`: how to run it, what it counts and what it never sends
+- `docs/agent-cost.md`: `agent-cost.mjs`: how to run it, what it reports and how a plan cites it
 - `docs/feedback-digest.md`: `feedback-digest.mjs`: how to run it and what the digest lists
 - `docs/repeated-rules.md`: `repeated-rules.mjs`: how to run it, what it reads and what it proposes
 - `docs/update-project.md`: `Update-Project.ps1`: its parameters, what happens to each file, the warnings it prints, and how to plan an update with `/plan-template-update`
@@ -46,6 +47,7 @@
 - `tools/outside-contributions.mjs`: Report, for each repository whose `contributions` answer is `open`, the outside contributors' pull requests of the last 90 days or `--days <n>`: opened, merged, closed without merging and open, the median time to a maintainer's first response, the authors with two or more merged, and the open good first issues with their age; read-only, through `gh`
 - `tools/command-scorecard.mjs`: Score the shipped commands' runs in the repositories `--repo` names, over the last 90 days or `--days <n>`, by command and template version: each plan pull request's re-planned steps, NCode Review findings, `/address-feedback` rounds and `Autopilot:` stops, and the `feedback` issues filed; read-only, through `gh`, and a failed read stops it
 - `tools/transcript-review.mjs`: Count the interrupts, denied tool calls and correcting messages in the person's own Claude Code transcripts of the last 30 days or `--days <n>`, by shipped command and kind, on their own machine and only when they run it; `--file` offers each kind that came back as a `feedback` issue that holds its command, summary, counts and dates alone, filed only on their yes
+- `tools/agent-cost.mjs`: Report what the agents' runs of the last 30 days or `--days <n>` cost, from the person's own Copilot session store and Claude Code transcripts: by model, session or subagent, command and landed plan, on their own machine and only when they run it
 - `tools/feedback-digest.mjs`: Digest a repository's `feedback` issues of the last 180 days or `--days <n>`: grouped by the command each title names and by likely cause, with the likely duplicates and, first, each fix that didn't hold; read-only through `gh`, but for the comment `--comment <issue number>` posts
 - `tools/repeated-rules.mjs`: Propose for the template, as `feedback` issues, the rules two or more of the repositories `--repo` names each added to their own `AGENTS.md`, `.claude/rules/` or `.github/instructions/` since their last template update; read-only through `gh`, but for the issues `--file` files, which name and quote no private repository
 - `brand.lock.json`, `vendor-brand.mjs`: The NCodeGroup/brand release `template/NCodeGroup.png` comes from, the NCode `{N}` mark on the blue NuGet tile, and the script that release ships to vendor and check it
@@ -203,6 +205,7 @@
   - `comment-width.mjs`, which finds the comment lines past 120 columns in a render and wraps them in the template's sources, with its `node --test` cases in `comment-width.test.mjs`.
   - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and on any file in a Copilot skill's folder past 16,000 bytes, and reports the ten largest, and whose `write` adds a budget for each new file and `raise` lifts each one a file outgrew, with its `node --test` cases in `command-size.test.mjs`.
   - `transcript-review.test.mjs`, the `node --test` cases of `tools/transcript-review.mjs`, which drive it with seeded transcripts and a stand-in `gh`.
+  - `agent-cost.test.mjs`, the `node --test` cases of `tools/agent-cost.mjs`, which drive it with fixture session stores and transcripts.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
   - `repeated-rules.test.mjs`, the `node --test` cases of `tools/repeated-rules.mjs`, which drive it with two fixture repositories and a stand-in `gh`.
   - `check-instructions.test.mjs`, the `node --test` cases of `template/.template/check-instructions.mjs`, which drive it on plain values and small Git repositories.
