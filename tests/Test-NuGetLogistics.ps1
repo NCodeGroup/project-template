@@ -65,6 +65,20 @@ $cases = [ordered]@{
         Files  = @{ 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" PrivateAssets="All" /></ItemGroup></Project>' }
         Expect = @(@{ Kind = 'RepeatedSettings'; Message = 'src/A/A.csproj repeats settings build/ProjectTemplate.props makes: ImplicitUsings, Nullable, Microsoft.SourceLink.GitHub. Delete them, or keep one only to differ from the template on purpose.' })
     }
+    'repeated-value' = @{
+        Files  = @{ 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IncludeSymbols>True</IncludeSymbols><DocumentationFile>A.xml</DocumentationFile></PropertyGroup></Project>' }
+        Expect = @(@{ Kind = 'RepeatedSettings'; Message = 'src/A/A.csproj repeats settings build/ProjectTemplate.props makes: IncludeSymbols, DocumentationFile. Delete them, or keep one only to differ from the template on purpose.' })
+    }
+    'other-value' = @{
+        Files  = @{ 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk"><!-- <Nullable>enable</Nullable> --><PropertyGroup><IncludeSymbols>false</IncludeSymbols></PropertyGroup></Project>' }
+        Expect = @()
+    }
+    'uncompared-value' = @{
+        Files  = @{ 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IncludeSymbols>$(PackSymbols)</IncludeSymbols><Nullable Condition="''$(Strict)'' == ''true''">enable</Nullable><LangVersion>latest</LangVersion></PropertyGroup></Project>' }
+        Expect = @(
+            @{ Kind = 'RepeatedSettings'; Message = 'src/A/A.csproj repeats settings build/ProjectTemplate.props makes: LangVersion. Delete them, or keep one only to differ from the template on purpose.' }
+            @{ Kind = 'UncomparedSettings'; Message = 'src/A/A.csproj sets Nullable, IncludeSymbols by a condition or a property, so this check can''t tell whether they repeat build/ProjectTemplate.props: delete each that always gives the template''s value.' })
+    }
     'solution' = @{
         Files  = @{ 'A.sln' = 'Microsoft Visual Studio Solution File' }
         Expect = @(@{ Kind = 'Solution'; Message = 'A.sln is a .sln where the template and current SDKs use .slnx: run dotnet sln A.sln migrate, delete the .sln, and rename A.sln.DotSettings to A.slnx.DotSettings if it exists.' })
