@@ -189,6 +189,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
+- `AGENTS.md`'s Pull requests section puts a pull request's `Release:` and `Closes` lines right after its summary, before any list, and its Landing section says the same of the pull requests `/ship-plan` opens (ADR-0950)
+  - **For:** Every render
 - `docs/decisions/README.md` and `0000-template.md` keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day
   - **For:** Every render
 - `docs/decisions/README.md` says a record that one record replaces while another amends it, in the same change, names both on its status line and index row and drops its amended-by note
