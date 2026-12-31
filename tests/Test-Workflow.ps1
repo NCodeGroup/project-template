@@ -4074,6 +4074,8 @@ $m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies '
 Check 'workflow: the protected-path rule counts a lock file that pins vendored files by hash (ADR-0974)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('A refused read alone never permits it.', 'My word covers this pull request alone and lifts no other condition of Land the Pull Request.', 'printed `code scanning by CodeQL: present` and `secret scanning push protection: present`', 'but where that item''s last bullet lets my word land it', 'this session lands no pull request without my word'))
 Check 'workflow: a session refused the alert reads lands a pull request only on a person''s word in that session (ADR-0975)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) 'never begin or end a text to find, or its replacement, with a blank line')
+Check 'workflow: review-plan-diff keeps a blank line off both ends of a fix step''s text to find and of its replacement' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

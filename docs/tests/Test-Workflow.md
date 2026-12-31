@@ -607,6 +607,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
   - **For:** Always
+- `review-plan-diff` keeps a blank line off both ends of a fix step's text to find and of its replacement, as the script that applies them does
+  - **For:** Always
 - `review-plan-diff` merges a default branch that moved into a scratch clone and runs its suites there, and its dry run applies each fix step from the plan's own `PLAN.md`
   - **For:** Always
 - `review-plan-diff` moves the line that names where the checks passed once a later round's checks pass, and finds its commit by its tree after a rebase
