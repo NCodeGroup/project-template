@@ -277,6 +277,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - The template rules say that a merged stable release, which the state script reads, ends pre-release whatever the `pre-release` key says
   - **For:** Every render
+- The template rules say that a shell other than PowerShell runs a `.ps1` script through `pwsh -NoProfile -File`, since the template's scripts have no executable bit
+  - **For:** Every render
 - The template rules say a public document, such as `ROADMAP.md`, links an epic only when it is public, and a private epic's public issues instead
   - **For:** Every render
 - The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
