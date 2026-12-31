@@ -162,7 +162,8 @@ try {
         finally {
             $env:TMPDIR = $callerTemp
             # Beside the collector's files, a .NET process that lives on or was killed leaves its diagnostics socket,
-            # and dotnet test an empty folder.
+            # and dotnet test an empty folder. A failed delete never fails the stage: what the first one leaves
+            # stays in the folder the Kept line names, and the second one, which gets an empty folder, leaves only that.
             $ownNames = '^(CodeCoverage\.|dotnet-diagnostic-|clr-debug-pipe-)'
             Get-ChildItem -LiteralPath $runTemp -Force | Where-Object { $_.Name -cmatch $ownNames -or ($_.PSIsContainer -and -not (Get-ChildItem -LiteralPath $_.FullName -Force | Select-Object -First 1)) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
             if (Get-ChildItem -LiteralPath $runTemp -Force | Select-Object -First 1) { "Kept ${runTemp}: the tests left files there." }
