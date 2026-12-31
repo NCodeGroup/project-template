@@ -956,6 +956,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` stops before its gate, and again before it opens the pull request, when its plan's snapshot is withdrawn, a newer snapshot of another plan names one of its issues, or another open pull request closes one
   - **For:** Always
+- `ship-plan`'s Decision Number Step also writes the new number in the title and the body of each follow-up issue the plan has filed
+  - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
   - **For:** Always
 - Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`

@@ -4099,6 +4099,8 @@ $m += @(Get-MissingText ((Get-CommandCopies 'plan-issue')) ('names it, as `<owne
 Check 'workflow: the look at open pull requests and at plan snapshots follows an issue into the repository that holds it' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('make the check Another Plan''s Claim below gives, then, when `gate` isn''t `none`, run the gate:', 'Then make the check Another Plan''s Claim below gives once more', 'was posted after it', 'other than this plan''s own, closes an issue of the plan''s `Issue:` line', 'a read that fails never shows that no other plan has the issue.'))
 Check 'workflow: ship-plan stops before the gate and before the push when another plan has taken an issue over' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('For each line of `## Follow-ups` that ends with ` — filed as` and a reference', 'write `<number>` for `<old>` wherever they name this plan''s record'))
+Check 'workflow: a decision renumber also changes the number in each follow-up the plan has filed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
