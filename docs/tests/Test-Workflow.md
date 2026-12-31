@@ -218,7 +218,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
   - **For:** Always
-- The protected-path rule counts a lock file that pins vendored files by hash, such as `brand.lock.json`, in each command that defines a protected path (ADR-0974)
+- The protected-path rule counts a lock file that pins vendored files by hash, such as `vendor.lock.json`, in each command that defines a protected path (ADR-0974)
   - **For:** Always
 - The read-back of a posted comment ignores blank lines around a footer the session's tooling owns, in the plan format and in the check of a posted reply
   - **For:** Always
