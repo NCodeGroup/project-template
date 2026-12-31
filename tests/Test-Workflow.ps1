@@ -3545,8 +3545,8 @@ $m = @(Get-MissingText $triageFiles ('that asks for a lesson''s text in a file i
 Check 'workflow: triage-issues judges done a follow-up lesson whose text its file already holds, and ready for the part it lacks' (-not $m) ($m -join '; ')
 # A plan snapshot makes an issue planned only while its plan has a step for the issue and is still open, and a failed
 # read of the plan worktrees judges nothing.
-$m = @(Get-MissingText $triageFiles ('unless that snapshot says its plan has no step for the issue', 'or its plan''s pull request has merged or closed', '`not judged: the plan worktrees couldn''t be read`'))
-Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has no step for the issue, or whose pull request has merged or closed' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $triageFiles ('unless that snapshot says its plan has no step for the issue', 'or the snapshot is stale', '`not judged: the plan worktrees couldn''t be read`'))
+Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has no step for the issue, or that is stale' (-not $m) ($m -join '; ')
 # A review whose fix steps would take a plan past the length limit cuts its done steps, the longest first, unless the
 # plan's Decisions lift the limit.
 $m = @(Get-MissingText $reviewCopies ('When a step this command writes would leave `PLAN.md` longer than 65,000 characters', 'cut each step marked `[x]`, the longest first,', 'also in a plan that was past the limit before this command ran or from its first write'))
