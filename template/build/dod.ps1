@@ -26,6 +26,9 @@
        vulnerability advisories are errors here, as in CI.
     6. Test: every test project, without building again, writing TRX results to artifacts/test-results; -Filter
        narrows the run, and a filter that matches no test fails it. -Serial runs the test projects one after another.
+       While it collects coverage on Linux or macOS, the tests get a temp folder of the run's own, in TMPDIR, since the
+       coverage collector leaves dozens of CodeCoverage.* files there for each test project. The stage deletes them
+       when it ends, after a failure too, and the folder with them, unless the tests left files of their own there.
     7. Coverage: with the coverage_gate answer, the Test stage collects coverage, and .template/Test-Coverage.ps1 fails
        below 90% of the statements or 80% of the branches; skipped with -Filter or -SkipCoverage and while no *.Tests
        project exists.
@@ -120,7 +123,7 @@ try {
         $testArgs += '--collect', 'Code Coverage;Format=cobertura'
         Get-ChildItem -LiteralPath artifacts/test-results -Recurse -File -Filter '*.cobertura.xml' -ErrorAction SilentlyContinue | Remove-Item -Force
     }
-    Invoke-Stage 'Test' {
+    $testStage = {
         if ($Serial) {
             # The solution says which projects the Build stage built. dotnet test does nothing for a .NET one without
             # tests, but fails on another kind the solution lists, such as a .shproj, so only C#, F# and VB ones count.
@@ -144,6 +147,26 @@ try {
         if (-not $LASTEXITCODE -and $Filter -and -not ($testOutput | Select-String -Pattern 'Total:\s*[1-9]' -Quiet)) {
             "The filter '$Filter' matches no test."
             $global:LASTEXITCODE = 1
+        }
+    }
+    # Microsoft.CodeCoverage never deletes the CodeCoverage.* files its processes share in the temp folder on Linux and
+    # macOS, and thousands of them can use up its inodes. Their names don't say which run made them, so the run gets a
+    # temp folder of its own, and nothing of another run's is deleted.
+    Invoke-Stage 'Test' {
+        if (-not $coverage -or $IsWindows) { & $testStage; return }
+        $callerTemp = $env:TMPDIR
+        $runTemp = Join-Path ([IO.Path]::GetTempPath()) "dod-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        New-Item -ItemType Directory -Path $runTemp | Out-Null
+        $env:TMPDIR = $runTemp
+        try { & $testStage }
+        finally {
+            $env:TMPDIR = $callerTemp
+            # Beside the collector's files, a .NET process that lives on or was killed leaves its diagnostics socket,
+            # and dotnet test an empty folder.
+            $ownNames = '^(CodeCoverage\.|dotnet-diagnostic-|clr-debug-pipe-)'
+            Get-ChildItem -LiteralPath $runTemp -Force | Where-Object { $_.Name -cmatch $ownNames -or ($_.PSIsContainer -and -not (Get-ChildItem -LiteralPath $_.FullName -Force | Select-Object -First 1)) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+            if (Get-ChildItem -LiteralPath $runTemp -Force | Select-Object -First 1) { "Kept ${runTemp}: the tests left files there." }
+            else { Remove-Item -LiteralPath $runTemp -Force -ErrorAction SilentlyContinue }
         }
     }
     if ($coverage) { Invoke-Stage 'Coverage' { pwsh -NoProfile -File .template/Test-Coverage.ps1 -Report artifacts/test-results } }

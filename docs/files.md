@@ -40,6 +40,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Checks the formatting with `dotnet csharpier check .` (the `Format` stage, in `-Fast` too) when `.config/dotnet-tools.json` names CSharpier
   - Builds in Release with every analyzer
   - Runs the tests
+    - While it collects coverage on Linux or macOS, they get a temp folder of the run's own, in `TMPDIR`, where the stage deletes the `CodeCoverage.*` files the coverage collector leaves, after a failure too
   - With `coverage_gate`, checks their coverage with `.template/Test-Coverage.ps1` once a `*.Tests` project exists
   - With `nuget_package`, packs into `artifacts/packages`
   - Stops at the first failing stage and ends with `Definition of Done: PASSED`
