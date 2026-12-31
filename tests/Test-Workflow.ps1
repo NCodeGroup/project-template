@@ -2340,6 +2340,7 @@ Check 'workflow: plan-issue and the plan format stop on an issue when only one o
 # No command sends an issue to a plan that would stop on that difference.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When only one is, leave the issue out, name no command for it', 'but keep a private issue whose files lie in a public repository that is no template project', 'When a read fails, leave the issue out too, naming the call'))
 $m += @(Get-MissingText $triageFiles ('When only one of the two repositories is private, as `gh api repos/<owner/repo> --jq .private` prints for each, give no command', 'when a read fails, give none either, naming the call'))
+$m += @(Get-MissingText $triageFiles 'needs no issue there, so say that `/plan-issue #<number>` run in this repository plans it as an outside plan')
 Check 'workflow: run-issues and triage-issues name no plan-issue command for an issue when only one of its repository and the one that holds its files is private' (-not $m) ($m -join '; ')
 # An issue written owner/repo#number is read and commented on in that repository.
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') 'never on this repository''s issue of that number')
