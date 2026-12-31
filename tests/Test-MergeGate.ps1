@@ -61,9 +61,11 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   files             file name -> text, fail:<code> or notbase64 (an answer that isn't base64); a file not in it is a 404
 #   headFiles         the same for a read whose ref is a commit's hash, such as a pull request's head
 #   rulesets          a list of rulesets (ids 101, 102, ...), 'upgrade' (HTTP 403, as for a plan without rulesets) or fail:<code>
+#   rulesetsCut       true leaves the end off the list of rulesets
 #   rulesetFail       fail:<code> refuses every read of one ruleset
 #   secret            present, missing or fail:<code>: the approver's secret in the code-review environment
 #   issues            the repository's issues, or fail:<code> for the read of the open ones
+#   issuesCut         true leaves the end off the list of open issues
 #   labelExists       whether the merge-gate label exists
 #   issueCreateFail   fail:<code> refuses a new issue
 #   issueCreateWarn   true writes a warning to stderr before a new issue is answered
@@ -109,6 +111,8 @@ function Out-Answer([int]$Status, $Body) {
     exit 0
 }
 function Get-FailCode($Value) { if ("$Value" -match '^fail:(\d+)$') { [int]$Matches[1] } else { 0 } }
+# A list of objects as JSON without the bracket that ends it.
+function Get-CutList($List) { (ConvertTo-Json -InputObject @($List) -Depth 20 -Compress).TrimEnd(']') }
 function Out-Fail([int]$Code) { Out-Answer $Code @{ message = "Stand-in refused with $Code" } }
 $base = "repos/$(if ($state.repo) { $state.repo } else { 'NCodeGroup/sample' })"
 $pathOnly, $query = "$path" -split '\?', 2
@@ -132,6 +136,7 @@ if ($pathOnly -eq "$base/rulesets" -and $method -eq 'GET') {
     $code = Get-FailCode $state.rulesets
     if ($code) { Out-Fail $code }
     $list = @(for ($n = 0; $n -lt @($state.rulesets).Count; $n++) { @{ id = 101 + $n; name = @($state.rulesets)[$n].name } })
+    if ($state.rulesetsCut) { Out-Answer 200 (Get-CutList $list) }
     Out-Answer 200 $list
 }
 if ($pathOnly -match "^$base/rulesets/(\d+)$" -and $method -eq 'GET') {
@@ -191,7 +196,9 @@ if ($pathOnly -eq "$base/labels/merge-gate" -and $method -eq 'GET') {
 if ($pathOnly -eq "$base/issues" -and $method -eq 'GET') {
     $code = Get-FailCode $state.issues
     if ($code) { Out-Fail $code }
-    Out-Answer 200 @($state.issues | Where-Object { $_.state -eq 'open' })
+    $open = @($state.issues | Where-Object { $_.state -eq 'open' })
+    if ($state.issuesCut) { Out-Answer 200 (Get-CutList $open) }
+    Out-Answer 200 $open
 }
 if ($pathOnly -eq "$base/labels" -and $method -eq 'POST') {
     $state.labelExists = $true; Save
@@ -482,6 +489,9 @@ try {
     $s = New-GateState; $s.rulesets = 'fail:500'; Set-GateState $s
     $r = Invoke-Gate
     Check 'rulesets: a refused list makes part 1 not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: pull requests required: not readable (couldn't read the rulesets: HTTP 500") -and (Test-Summary $r 'merge gate: unreadable (')) $r.Output
+    $s = New-GateState; $s.rulesetsCut = $true; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: a list cut short is not readable, never a whole list, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: pull requests required: not readable (couldn't read the rulesets: an answer that is not JSON)")) $r.Output
     $s = New-GateState; $s.rulesetFail = 'fail:500'; Set-GateState $s
     $r = Invoke-Gate
     Check 'rulesets: a refused ruleset makes the parts not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: merge queue: not readable (couldn't read ruleset 101: HTTP 500")) $r.Output
@@ -607,6 +617,11 @@ try {
     Set-GateState $s
     $r = Invoke-Gate @('-Landing')
     Check 'landing: an open item with pull_request set counts as none' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: no open merge-gate issue: present')) $r.Output
+    $s = New-GateState; $s.issuesCut = $true
+    $s.issues = @(@{ number = 7; title = 'A pull request'; state = 'open'; html_url = 'https://github.com/NCodeGroup/sample/pull/7'; pull_request = @{ url = 'x' }; labels = @(@{ name = 'merge-gate' }) })
+    Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: a list of issues cut short is not readable, never a whole list, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: no open merge-gate issue: not readable (couldn't read the open merge-gate issues: an answer that is not JSON)")) $r.Output
     $s = New-GateState; $s.issues = 'fail:500'; Set-GateState $s
     $r = Invoke-Gate @('-Landing')
     Check 'landing: issues it can''t read exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: no open merge-gate issue: not readable') -and (Test-Line $r "merge gate: no open merge-gate issue: not readable (couldn't read the open merge-gate issues: HTTP 500")) $r.Output

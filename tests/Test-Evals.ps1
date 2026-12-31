@@ -736,8 +736,10 @@ try {
   console.log(error.message);
 }
 '@
-$ghRunRead = @(& node (Join-Path $ghRunBin 'watch.mjs') (Join-Path $repoRoot 'workflow/watch-pull-requests.mjs') (Join-Path $ghRunBin 'gh.ps1') $ghRunHead 2>&1 | ForEach-Object { "$_" }) -join "`n"
-Check 'gh stand-in: the pull request watcher reads its completed check run' ($ghRunRead -ceq 'read') $ghRunRead
+$ghRunErrFile = Join-Path $ghRunBin 'stderr.txt'
+$ghRunRead = @(& node (Join-Path $ghRunBin 'watch.mjs') (Join-Path $repoRoot 'workflow/watch-pull-requests.mjs') (Join-Path $ghRunBin 'gh.ps1') $ghRunHead 2>$ghRunErrFile | ForEach-Object { "$_" }) -join "`n"
+$ghRunErr = if (Test-Path -LiteralPath $ghRunErrFile) { Get-Content -Raw -LiteralPath $ghRunErrFile } else { '' }
+Check 'gh stand-in: the pull request watcher reads its completed check run' ($ghRunRead -ceq 'read') "stdout: $ghRunRead; stderr: $ghRunErr"
 
 # The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
 # id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
