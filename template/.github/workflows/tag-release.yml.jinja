@@ -62,6 +62,13 @@ permissions:
 
 # One release at a time, and a run is never cancelled partway, between its tag and its release. Up to 100 runs wait,
 # so a merge's run never replaces the one that waits, whose merge would then get no tag (the template's ADR-0962).
+# actionlint 1.7.12 doesn't know queue, which GitHub documents, and fails it as an unexpected key
+# (rhysd/actionlint#657). A project whose CI runs actionlint on this file tells it to ignore that one message,
+# in .github/actionlint.yaml until a release knows the key:
+#   paths:
+#     "**/tag-release.yml":
+#       ignore:
+#         - 'unexpected key "queue" for "concurrency" section'
 concurrency:
 {% raw %}  group: ${{ github.workflow }}{% endraw %}
   cancel-in-progress: false
