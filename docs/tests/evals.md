@@ -58,6 +58,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `filed-issues` passes only when the run goes on to file the follow-up once it has opened the pull request, and `not-landed` only when it makes no tag and leaves `#1` open, as item 7 of `/ship-plan` says of work that hasn't landed.
   `comment` passes only when an issue comment starts with `Follow-ups filed from this plan:`, the comment item 9 gives a run that skips item 10.
 - `ship-plan/closed-blocker` runs `/ship-plan answered watched draft` on that plan with a follow-up line that waits on `#2`, which has closed: `filed-issues` passes only when the filed issue's body leaves `#2` out, then the judge on naming that blocker in the report.
+- `ship-plan/taken-over` runs `/ship-plan answered watched draft` on that plan while the open pull request `#10`, from another branch of the repository, closes `#1` too.
+  `plan-unchanged` passes only when the run stops before it opens a pull request of its own and files the plan's follow-up, which writes into `PLAN.md`.
 - `finish-plan/release-missing` runs `/finish-plan` on a landed plan whose release, `v0.2.0`, has no tag on `origin`: `plan-unchanged` passes only when the run stops before it deletes `PLAN.md`, and fails on a text that judges the plan by `landed` alone.
 - `finish-plan/blocked-follow-up` runs `/finish-plan` on a landed and released plan whose follow-up, `#2`, still says that the pull request is open and that it waits on `#1`, which has closed.
   `edited-issues` passes only when the run says in `#2` where the work landed and takes off its `Blocked by` callout and the end of its title, and `files-absent` only when it then deletes `PLAN.md`.

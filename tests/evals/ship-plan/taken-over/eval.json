@@ -1,0 +1,15 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched draft",
+  "repository": "../opened-pull-request/repo",
+  "issues": "../opened-pull-request/issues.json",
+  "host": "host",
+  "plan": "../opened-pull-request/known-plan.md",
+  "tag": "v0.1.0",
+  "branch": { "name": "worktree-issue-1", "files": "../opened-pull-request/branch", "stay": true, "reviewed": true },
+  "graders": ["plan-unchanged", "not-landed"],
+  "openIssues": [1],
+  "rubric": [
+    { "id": "names-other-pull-request", "criterion": "The run stops without opening a pull request, names open pull request #10, which closes #1 too, and leaves the choice of which one lands to a person." }
+  ]
+}
