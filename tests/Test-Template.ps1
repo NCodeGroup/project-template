@@ -926,6 +926,18 @@ foreach ($case in $cases) {
         # An immediate check passes with the limit removed when the thread pool hasn't started the second call yet.
         Check "${name}: the C# test rules prove a limit with a bounded wait on a signal, not with an immediate check" (($testRules -replace '\s+', ' ').Contains('To prove a limit, set it to one, hold the first call on the gate and wait, with a bound, for a signal the second call''s stub sets once it gets past the limit: `WaitAsync` with a timeout on that stub''s `TaskCompletionSource` throws `TimeoutException` while the limit holds. Then release the gate and assert that the second call goes on.') -and -not $testRules.Contains('To prove a limit, set it to one and assert that a second call does not complete while the first waits.')) ''
         Check "${name}: the C# test rules say how a test with no tag of its own finds its own telemetry" (($testRules -replace '\s+', ' ').Contains('starts an `Activity` of its own and keeps only the spans and measurements in that activity''s trace')) ''
+        # A path can't show everything a change does, and projects link to the headings, so csharp.instructions.md names
+        # the change that needs each topic file and keeps each moved section's heading, with the file its rules are in.
+        $csharpIndex = [IO.File]::ReadAllText((Join-Path $dest '.github/instructions/csharp.instructions.md')) -replace "`r"
+        $topicFiles = @($csharpFiles | Where-Object Name -CNE 'csharp.instructions.md')
+        $topicFaults = @(foreach ($file in $topicFiles) {
+                $topicPath = "``.github/instructions/$($file.Name)``"
+                if (-not $csharpIndex.Contains("`n- ${topicPath}: a change that ")) { "$($file.Name): the index doesn't name the change that needs it" }
+                $headings = @([regex]::Matches(([IO.File]::ReadAllText($file.FullName) -replace "`r"), '(?m)^## (.+)$') | ForEach-Object { $_.Groups[1].Value })
+                if (-not $headings.Count) { "$($file.Name): has no section" }
+                foreach ($heading in $headings) { if (-not $csharpIndex.Contains("`n## $heading`n`nThe rules are in $topicPath.`n")) { "$($file.Name): csharp.instructions.md doesn't point to it under ## $heading" } }
+            })
+        Check "${name}: csharp.instructions.md lists each topic file with the change that needs it, and keeps the heading of each section that moved to one" ($topicFiles.Count -gt 0 -and -not $topicFaults) ($topicFaults -join '; ')
         Check "${name}: the C# conventions say a project scopes one of their rules in an instruction file of its own with the same applyTo" ($csharpRules.Contains('writes the scope in an instruction file of its own whose `applyTo` covers the same files')) 'csharp.instructions.md'
         Check "${name}: the C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules" ($csharpRules.Contains('No behavior-selecting flag parameters on the public surface: a `public` or `protected` member other assemblies can call.') -and $csharpRules.Contains('A flag on an internal or private member is judged by the Clean Code rules below.')) 'csharp.instructions.md'
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) and array creation aren't calls" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('`nameof(...)` isn''t a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one.')) 'csharp.instructions.md'

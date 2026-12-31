@@ -394,6 +394,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET
 - The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` and `-Serial` switches, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
   - **For:** .NET
+- `csharp.instructions.md` lists each topic file with the change that needs it, and keeps the heading of each section that moved to one, with a line that names the file (ADR-0976)
+  - **For:** .NET
 - The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules say how to add a project to a `.slnx` without CRLF line endings
