@@ -22,6 +22,8 @@ function findSh() {
   throw new Error('No sh found: the commit-msg hook needs one');
 }
 const sh = findSh();
+// The hook runs with a PATH of its own in one test, which a bare `sh` wouldn't resolve against.
+const shPath = sh === 'sh' ? execFileSync('sh', ['-c', 'command -v sh'], { encoding: 'utf8' }).trim() : sh;
 
 // A new repository with the checker at checkerFolder, or none when it is null; runs the hook on message.
 function runHook(message, checkerFolder, { withoutNode = false, checkerSource = checker } = {}) {
@@ -43,7 +45,7 @@ function runHook(message, checkerFolder, { withoutNode = false, checkerSource = 
       chmodSync(join(bin, 'git'), 0o755);
       env = { ...process.env, PATH: bin };
     }
-    return spawnSync(sh, [hook, file.replaceAll('\\', '/')], { cwd: folder, encoding: 'utf8', env });
+    return spawnSync(shPath, [hook, file.replaceAll('\\', '/')], { cwd: folder, encoding: 'utf8', env });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
