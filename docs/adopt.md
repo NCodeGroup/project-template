@@ -299,6 +299,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Goes wrong:**
   - A repository whose plan gives it no ruleset, such as a private repository on GitHub Free, prints `unenforceable` where its `AGENTS.md` says `merge: auto`, and a person merges its pull requests (ADR-0056).
   - A ruleset of the owner's gets the merge queue and the up-to-date requirement set in place, its queue merging as that ruleset lets a pull request merge ([ADR-0921](../template/docs/decisions/project-template/0921-the-baseline-gives-a-ruleset-of-the-owners-the-merge-gates-queue-merging-as-that-ruleset-allows.md)).
+  - It also gets each required check it lacks, and where GitHub refuses that, the `merge gate: incomplete` line names the change a person makes ([ADR-0980](../template/docs/decisions/project-template/0980-the-baseline-adds-the-required-checks-a-ruleset-of-the-owners-lacks.md)).
 
 ## 3. Releases
 
