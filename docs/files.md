@@ -133,7 +133,16 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `tests/node/check-devcontainer.mjs` fails the template's tests when a step has no counterpart here ([ADR-0062](../template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md))
 - `build/ProjectTemplate.globalconfig`, `build/ProjectTemplate.Tests.globalconfig` (.NET): The template's analyzer severities: unused usings (IDE0005) are errors; in `*.Tests` projects, CS1591, CA1707, CA1816, CA1859, CA1861 and CA1869 are off, each with its reason. `.editorconfig` overrides them
 - `build/BannedSymbols.txt` (.NET): APIs banned in every project, tests included (RS0030, through `Microsoft.CodeAnalysis.BannedApiAnalyzers`): blocking on tasks (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`, `WaitAll`, `WaitAny`), `JsonDocument.Parse` (use `JsonElement.Parse`) and Newtonsoft.Json. A project bans more in a `BannedSymbols.<name>.txt` of its own
-- `.github/instructions/csharp.instructions.md` (.NET): C# conventions for every `*.cs` file, applied by Copilot: code style, async, nullability, public API discipline, types and collections, file organization, DI registration, concurrency, security defaults, clean code, memory, testability, XML documentation, logging, metrics and traces, configuration, build and EF Core migrations
+- `.github/instructions/csharp.instructions.md` (.NET): C# conventions for every `*.cs` file, applied by Copilot: code style, async, nullability, public API discipline, types and collections, file organization, security defaults, clean code, memory, testability and XML documentation
+  - It lists the topic files below with the changes that need each, and keeps the heading of each section that is in one ([ADR-0976](../template/docs/decisions/project-template/0976-an-instruction-file-loads-with-the-files-its-rules-govern-within-a-size-limit.md))
+- `.github/instructions/csharp-<topic>.instructions.md` (.NET): The conventions of one topic, applied to the files whose names its `applyTo` gives:
+  - `serialization`: Serialized and stored data
+  - `configuration`: DI registration, extension members, configuration and options
+  - `state`: Concurrency, shared and distributed state, and background work
+  - `http`: Outbound calls and ASP.NET Core
+  - `telemetry`: Logging, metrics and traces
+  - `build`: Build, versions and packages
+  - `ef-core`: EF Core and its migrations
 - `.github/instructions/csharp-tests.instructions.md` (.NET): Test conventions for `<Name>.Tests` projects: layout and naming, regions, what a test proves, assertions, strict Moq mocks verified on dispose, real collaborators, isolation, `FakeTimeProvider`, EF Core and integration tests
 - `.claude/hooks/session-start.sh`: Run by the `SessionStart` hook in `.claude/settings.json`
   - In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`):
@@ -158,7 +167,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - Otherwise it installs nvs with `install-nvs.sh` and selects the release through it
     - Either way it puts that Node.js first on `PATH` for the session's later commands through `CLAUDE_ENV_FILE`, so the prelude passes without nvs
   - It never fails the session
-- `.claude/rules/csharp.md`, `.claude/rules/csharp-tests.md` (.NET): Point Claude Code at the same conventions whenever it touches a `*.cs` file, or one in a test project
+- `.claude/rules/csharp.md`, `.claude/rules/csharp-tests.md`, `.claude/rules/csharp-<topic>.md` (.NET): Point Claude Code at the same conventions whenever it touches a `*.cs` file, one in a test project, or one a topic file's `applyTo` names
 - `docs/decisions/project-template/`: The template's architecture decision records, the reasons behind its rules
   - They are numbered below 1000 while a project numbers its own from 1000
   - Every project gets the ones on commit attribution, plan-then-execute, trunk-based development, pull requests, issues, pinned inputs, the pre-release posture and the languages tooling is written in
