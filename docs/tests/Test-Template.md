@@ -356,6 +356,7 @@ Each section's checks are in name order: add a check at its place in that order,
     - `build/Update-PublicApi.ps1` records a new project's API
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
     - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
+    - a build fails with PT0162, naming the project and the record, on a packed project whose `JetBrains.Annotations` reference isn't private, and not on a private one, in any letter case, or a project with `IsPackable` set to `false`
     - an unrecorded public type fails with RS0016
     - a package validation run with no package from `build/dod.ps1` to compare with fails its own check, and the checks after it still run
     - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
@@ -363,6 +364,8 @@ Each section's checks are in name order: add a check at its place in that order,
     - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
   - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
 - A library's pack, and only a library's, failing with PT0205 on a packable project without a description of its own, which the library's template rules say
+  - **For:** .NET, and .NET libraries
+- A library's build, and only a library's, failing with PT0162 on a packable project whose `JetBrains.Annotations` reference isn't private, which the library's template rules say
   - **For:** .NET, and .NET libraries
 - Neither rules file says `build/dod.ps1` checks the README layout as CI does, since CI checks it only through that gate
   - **For:** .NET
