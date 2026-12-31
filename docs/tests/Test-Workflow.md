@@ -115,7 +115,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a planner read each topic file an instruction file's index names for the change a step makes, as well as the files whose `applyTo` matches (ADR-0976)
   - **For:** Always
-- The plan format gives a request for changes in more than one repository one plan in each repository the session may write to, says which lands first, leaves work in a repository out of reach as a follow-up, and names one command to start
+- The plan format gives a request for changes in more than one repository one plan in each repository the session may write to, says which lands first, leaves work in a repository out of reach as a follow-up, keeps a private repository out of a public one's plan and re-plan comments (ADR-0057), and names one command to start
   - **For:** Always
 - The plan format keeps what a session's proxy rewrites out of every text a step gives, a new file's content and a replacement included, where the text can be written another way, keeps a bare address short, and has the snapshot say when a proxy put backticks around a longer one or a link's target
   - **For:** Always
