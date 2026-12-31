@@ -53,13 +53,17 @@ How `/ship-plan` lands a reviewed plan. `integrate`: `pull-request` pushes the p
 - follow-up-label: follow-up
 - gate: {% if stack == 'dotnet' %}./build/dod.ps1 -Fast{% elif stack == 'node' and node_lint is defined and node_lint %}if (Test-Path package.json) { {{ package_manager }} run lint }{% else %}none{% endif %}
 - protect: none
-- pr-format: none
+- pr-format: AGENTS.md#Pull requests
 - review-bots: ncode-review
 - max-review-rounds: 3
 - board: none
 - planning: none
 - prelude: {% if uses_node %}./.template/Use-Node.ps1{% else %}none{% endif %}
 - template-feedback: NCodeGroup/project-template
+
+## Pull requests
+
+A pull request's title follows Conventional Commits, `type(scope): description`, like the first line of each commit (ADR-0978 in `docs/decisions/project-template/`): the type is `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`, the scope is optional and lowercase, and the title has at most 100 characters. Its description says what changes and why in a few sentences, and ends with its `Closes` lines.
 
 ## Conventions
 

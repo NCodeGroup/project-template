@@ -47,6 +47,7 @@ Suites that share a checks page are grouped on purpose: `tests/Test-ProjectUpdat
 - [`tests/Test-ChangelogHeadings.ps1`](tests/Test-ChangelogHeadings.md)
 - [`tests/Test-ClaimReplies.ps1`](tests/Test-ClaimReplies.md)
 - [`tests/Test-CodeQLAlerts.ps1`](tests/Test-CodeQLAlerts.md)
+- [`tests/Test-CommitMessage.ps1`](tests/Test-CommitMessage.md)
 - [`tests/Test-Coverage.ps1`](tests/Test-Coverage.md)
 - [`tests/Test-CSharpierWrapper.ps1`](tests/Test-CSharpierWrapper.md)
 - [`tests/Test-DecisionIndex.ps1`](tests/Test-DecisionIndex.md)
