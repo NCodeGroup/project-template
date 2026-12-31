@@ -337,7 +337,7 @@ It never acts on a finding whose fix would change a file in any of these, whatev
 
 - A `.github`, `.gitlab`, `.template`, `.claude`, `.githooks`, `.husky`, `.vscode` or `build` folder.
 - An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file. A file whose name ends in `.jinja` counts by its name without that ending.
-- A dependency manifest or lock file.
+- A dependency manifest or lock file, one that pins vendored files by hash, such as `brand.lock.json`, included.
 
 It judges those too, lists those that hold for you, and replies `Autopilot: left for you`, with the change the finding proposes, to a finding whose fix would change one.
 
@@ -395,9 +395,9 @@ Only the planning session posts; the executor never calls `gh`.
   - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
   - With a filter, `max-issues:<n>` bounds the run to the first `<n>` ready issues; it leaves the rest open and names them with the command that takes the next batch, such as `/run-issues-all-in label:feedback max-issues:20` ([ADR-0939](template/docs/decisions/project-template/0939-a-word-bounds-the-issues-an-all-in-filter-run-takes.md)).
   - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.
-  - An issue you name that isn't ready to plan, such as one that waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
+  - An issue you name that isn't ready to plan, such as one that has a plan already or waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
 - It asks nothing.
-- It fixes every follow-up and every NCode Review finding that holds in that pull request:
+- It fixes every follow-up and every NCode Review finding that holds in that pull request, but one whose design your instructions reserve for a planner or a person it can't call on, or that waits on open work, which it files ([ADR-0973](template/docs/decisions/project-template/0973-an-all-in-run-leaves-a-follow-up-another-planner-or-open-work-holds.md)):
   - Out of scope included.
   - Each nit that holds in a review of its own plan, which gets a fix step like any other finding.
   - Protected paths too, when you name the issues by number rather than give a filter.
@@ -589,6 +589,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They never land a pull request whose description has a `Hold:` line, which `/ship-plan` writes for each check a plan leaves to a person before the merge: you make the check, mark it ready and merge it ([ADR-0943](template/docs/decisions/project-template/0943-a-plan-can-hold-its-pull-request-for-a-persons-check.md)).
   - They still resolve the threads of its fixed findings, so its required approval and the merge recommendation can come before your check.
+  - A session that is refused the security alert reads, as a Claude Code cloud session is, lands a pull request only when you ask it to there, by number, the landing check shows code scanning and push protection present and CodeQL passed ([ADR-0975](template/docs/decisions/project-template/0975-a-session-refused-the-alert-reads-lands-only-on-the-persons-word.md)). It names the unread reads there.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
   - That check also refuses a pull request whose `Release:` line names another version than `version.json` holds on its branch, which the release workflow would refuse to tag after the merge ([ADR-0945](template/docs/decisions/project-template/0945-the-landing-check-compares-a-pull-requests-release-line-with-its-heads-version.md)).
@@ -653,7 +654,7 @@ When the default branch has changed files the plan also changed, so the pull req
 - When another plan also took the number of a decision record this plan adds, `/ship-plan` first adds the step that renumbers this plan's record, then, in the same run, the renumber or merge step the state calls for, so one execution and one review cover them all.
 - A branch that merges cleanly isn't merged in: the pull request merges it.
 
-Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word.
+Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word; a `(blocked on …)` or `(waits on …)` suffix comes on top.
 
 Before it opens the pull request, and each time it pushes to an open one, it also looks at every open issue with that label, whenever it was filed, since a plan can complete a follow-up filed long before it and name it nowhere, such as one waiting for a cooldown that a template update ends.
 

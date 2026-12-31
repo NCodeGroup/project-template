@@ -5,7 +5,7 @@
 # commit-msg - keep commit subjects in the Conventional Commits format.
 #
 # The first line of a commit message is `type(scope): description`, as the
-# template's ADR-0977 sets it. This hook runs .template/check-commit-message.mjs
+# template's ADR-0978 sets it. This hook runs .template/check-commit-message.mjs
 # on the message and refuses the commit, with the reason, when it doesn't
 # match. `git commit --no-verify` skips it.
 # It needs Node.js. Unlike pre-push, which protects the default branch and so

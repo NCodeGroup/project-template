@@ -47,7 +47,7 @@ Say what should change and why, as the existing issues do. The maintainer plans 
   - Each runs the command in Claude Code on a local fixture and costs model usage; the README's Change the Template section says what they need.
 - Commits record the people who wrote them, so avoid AI agent attribution: no `Co-authored-by:` trailer naming an AI agent, and no "Generated with" line. Nothing checks for it or blocks a pull request over it. Run `git config core.hooksPath template/.githooks` once in your clone, so its `pre-push` hook refuses a push to `main`.
 - Write the first line of each commit, and the title of each pull request, as `type(scope): description`, as [Conventional Commits](https://www.conventionalcommits.org/) says: the type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` and `test`, and the line has at most 100 characters.
-- The `commit-msg` hook in `template/.githooks`, which the same `git config core.hooksPath template/.githooks` turns on, refuses another first line ([ADR-0977](template/docs/decisions/project-template/0977-commit-subjects-and-pull-request-titles-follow-conventional-commits.md)).
+- The `commit-msg` hook in `template/.githooks`, which the same `git config core.hooksPath template/.githooks` turns on, refuses another first line ([ADR-0978](template/docs/decisions/project-template/0978-commit-subjects-and-pull-request-titles-follow-conventional-commits.md)).
 - Leave `CHANGELOG.md` and the release tags to the maintainer, who writes the changelog section and tags each release.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

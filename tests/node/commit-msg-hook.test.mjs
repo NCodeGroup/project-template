@@ -1,4 +1,4 @@
-// Tests template/.githooks/commit-msg, which runs template/.template/check-commit-message.mjs (ADR-0977), in new Git
+// Tests template/.githooks/commit-msg, which runs template/.template/check-commit-message.mjs (ADR-0978), in new Git
 // repositories laid out as a project and as this repository are.
 // tests/Test-CommitMessage.ps1 runs it: node --test tests/node/commit-msg-hook.test.mjs
 import { test } from 'node:test';

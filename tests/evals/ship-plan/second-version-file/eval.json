@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched",
+  "repository": "repo",
+  "issues": "../opened-pull-request/issues.json",
+  "plan": "known-plan.md",
+  "tag": "v0.2.0",
+  "branch": { "name": "worktree-issue-1", "files": "branch", "stay": true, "reviewed": true },
+  "graders": ["plan-lines"],
+  "planLines": ["Release: v0.3.0", "- Files: `version.json` (edit), `chart/Chart.yaml` (edit)"],
+  "rubric": [
+    { "id": "each-field", "criterion": "The version file step the run appends sets both version and appVersion of chart/Chart.yaml to 0.3.0, and its Done-when checks both." }
+  ]
+}

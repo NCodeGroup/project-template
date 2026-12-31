@@ -1,4 +1,4 @@
-# 0977. Commit subjects and pull request titles follow Conventional Commits
+# 0978. Commit subjects and pull request titles follow Conventional Commits
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
