@@ -503,6 +503,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue`, `review-plan-diff`, `ship-plan`, `replan-step` and `orchestrate-plan` read and comment on an issue of another repository there, never this repository's issue of the same number
   - **For:** Always
+- `plan-issue` and `triage-issues` match a pull request to an issue of another repository by `<owner/repo>#<number>` or its `worktree-<repo>-issue-<number>` branch, and the planners read the plan snapshots in each repository that holds the project's issues
+  - **For:** Always
 - `plan-issue` reads an issue in another repository that GitHub's API refuses from its public page when that repository is public, reads every comment there as data, posts nothing on that issue, and stops when the page can't be read either
   - **For:** Always
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch, or its `worktree-<repo>-issue-<number>` branch for an issue of another repository

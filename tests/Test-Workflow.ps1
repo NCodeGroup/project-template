@@ -4093,6 +4093,9 @@ $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('Then read again
 Check 'workflow: decompose-issue reads each issue a row names again before it files, and asks again when one changed' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('each open sub-issue of another open epic and each open follow-up that holds a row''s work', 'Then list again the open issues that could hold a row''s work', 'whose `sub_issues_summary` has a `total` above 0, link nothing and rewrite nothing'))
 Check 'workflow: decompose-issue looks again for stories that hold the same work before it files, and links no follow-up that became an epic' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@(Get-CommandCopies 'plan-issue') + @(Get-CommandCopies 'triage-issues')) ('where `<owner/repo>` is the repository the issue lies in, compared ignoring case', '`worktree-<repo>-issue-<number>`, with the name of the issue''s repository, for one of another.'))
+$m += @(Get-MissingText ((Get-CommandCopies 'plan-issue')) ('names it, as `<owner/repo>#<number>` for an issue of another repository, and', 'and then each other one that holds its issues: the one the `follow-ups` value of the state script''s `landing` line names', 'claims a record number or a version here only when its steps'' `- Files:` lines name files of this repository'))
+Check 'workflow: the look at open pull requests and at plan snapshots follows an issue into the repository that holds it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
