@@ -113,6 +113,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` reads each topic file an instruction file's index names for a change the diff makes, as well as the files whose `applyTo` matches (ADR-0976)
   - **For:** Always
+- The plan format has a planner read each topic file an instruction file's index names for the change a step makes, as well as the files whose `applyTo` matches (ADR-0976)
+  - **For:** Always
 - The plan format gives a request for changes in more than one repository one plan in each repository the session may write to, says which lands first, leaves work in a repository out of reach as a follow-up, and names one command to start
   - **For:** Always
 - The plan format keeps what a session's proxy rewrites out of every text a step gives, a new file's content and a replacement included, where the text can be written another way

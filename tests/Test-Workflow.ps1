@@ -2892,6 +2892,9 @@ Check 'workflow: a planner clones its dry run into the temporary folder when the
 # A topic file's scope can't show everything a change does, so the index of the area's file names the changes too.
 $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'each topic file one of these lists for a change the diff makes, whichever file the change is in')
 Check 'workflow: review-plan-diff reads each topic file an instruction file''s index names for a change the diff makes' (-not $m) ($m -join '; ')
+# A planner checks its steps against the same topic files the review reads.
+$m = @(Get-MissingText $planFormatFiles 'each topic file one of these lists for the change the step makes')
+Check 'workflow: the plan format has a planner read each topic file an instruction file''s index names for the change a step makes' (-not $m) ($m -join '; ')
 # A request whose work is in two repositories gets a plan in each, and the reply still hands over one command.
 $m = @(Get-MissingText $planFormatFiles ('gets one plan for each repository this session may write to, never one plan over several', 'its decision records'' numbers, its `Release:` line and its commands from that repository', 'says which lands first and why; when neither does, the line says so', 'A repository this session can''t reach or may not write to gets no plan', 'The reply names one command to run, the one that starts the plan that lands first'))
 Check 'workflow: the plan format gives a request for changes in several repositories one plan in each, says which lands first, and names one command to start' (-not $m) ($m -join '; ')
