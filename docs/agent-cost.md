@@ -40,5 +40,6 @@ A plan that changes cost gives the figures as evidence under its Decisions: the 
 
 - Both tools call their records internal. A store the script can't open or read is reported as `Unread, so not zero`, and the other tool's section still prints.
 - A transcript line that is no JSON entry is left out of the figures and counted. A last line Claude Code is still writing is skipped.
+- A call of either tool whose time can't be read may lie in the window or outside it, so it is left out of the figures and counted.
 - `--repo` keeps a Claude Code call when a folder of the path it ran in has the repository's name, since a transcript names no repository. A Copilot session that names no repository is left out.
 - It reads the machine's own records: a cloud session's aren't there.

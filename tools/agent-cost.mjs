@@ -13,8 +13,8 @@
  *
  * It opens both read-only, writes nothing but its output and sends nothing. The output holds command names, model
  * names, issue numbers and figures, never a message's text or a path in a transcript. A store it can't open is
- * reported as unread, never as zero, and a transcript line it can't read is counted and left out. It needs Node.js
- * alone, the release .node-version names.
+ * reported as unread, never as zero. A transcript line it can't read, and a call whose time it can't read, are counted
+ * and left out. It needs Node.js alone, the release .node-version names.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -67,6 +67,9 @@ function timeOf(value) {
   const text = String(value ?? '');
   return Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(text) ? `${text.replace(' ', 'T')}Z` : text);
 }
+
+/** Whether a call's time could be read. One without a time is in no window. */
+const hasTime = (call) => !Number.isNaN(call.at);
 
 /**
  * Read the calls of Copilot's session store.
@@ -226,7 +229,8 @@ const weigh = (calls, priced) => (priced ? sum(calls, 'credits') : sum(calls, 'c
 export function findRewrites(calls) {
   const last = new Map();
   const rewrites = new Map();
-  for (const call of [...calls].sort((a, b) => a.at - b.at)) {
+  // A call without a time has no place in the order, and no gap can be measured from it.
+  for (const call of calls.filter(hasTime).sort((a, b) => a.at - b.at)) {
     const previous = last.get(call.thread);
     if (previous !== undefined && call.cacheWrite > call.context / 2) {
       rewrites.set(call, call.at - previous);
@@ -347,6 +351,10 @@ export function main(argv, { log, home, now }) {
     const lines = report(tool, calls, since, priced);
     if (unread.length) {
       lines.push('', `Unread, so left out of the figures: ${count(unread.length, 'transcript line')} without a JSON entry.`);
+    }
+    const untimed = calls.filter((call) => !hasTime(call)).length;
+    if (untimed) {
+      lines.push('', `Unread, so left out of the figures: ${count(untimed, 'call')} whose time can't be read.`);
     }
     log(lines.join('\n'));
     read += 1;

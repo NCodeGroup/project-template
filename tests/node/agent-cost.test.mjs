@@ -218,6 +218,35 @@ test('an error the report itself throws leaves with its stack, never as an unrea
   });
 });
 
+test('a call whose time cannot be read is counted for each tool, and changes no other figure', () => {
+  const output = (untimed) => withFolder((home) => {
+    // Each call without a time stands between two calls of one session, so a gap measured from it would show.
+    const strays = ['yesterday', null].map((at) => ['s1', null, 'big', 800, 8, 0, 800, 8_000_000_000, at]);
+    writeStore(join(home, '.copilot', 'session-store.db'), SESSIONS, untimed ? CALLS.toSpliced(1, 0, ...strays) : CALLS);
+    const replies = [reply('m1', '2026-06-30T09:00:00.000Z', [10, 0, 90, 5]), reply('m2', '2026-06-30T09:30:00.000Z', [20, 30, 150, 5])];
+    const project = join(home, '.claude', 'projects', 'sample');
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, 'c1.jsonl'), jsonl(untimed ? replies.toSpliced(1, 0, reply('m3', 'yesterday', [0, 0, 800, 8])) : replies));
+    return run([], home).out;
+  });
+  const [title, copilot, claude] = output(false).split(/\n\n(?=## )/);
+  assert.match(copilot, /after an idle gap of 10\.0 min /);
+  assert.match(claude, /after an idle gap of 30\.0 min /);
+  assert.doesNotMatch(`${copilot}${claude}`, /Unread/);
+  assert.equal(output(true), [
+    title,
+    `${copilot}\n\nUnread, so left out of the figures: 2 calls whose time can't be read.`,
+    `${claude}\n\nUnread, so left out of the figures: 1 call whose time can't be read.`,
+  ].join('\n\n'));
+});
+
+test('a window whose only call has no time that can be read says that it left one out', () => {
+  withFolder((home) => {
+    writeStore(join(home, '.copilot', 'session-store.db'), SESSIONS, [['s1', null, 'big', 1, 1, 0, 0, 1, 'yesterday']]);
+    assert.match(run([], home).out, /## Copilot\n\nNo call in this window\.\n\nUnread, so left out of the figures: 1 call whose time can't be read\./);
+  });
+});
+
 test('arguments it does not take exit 2 with the usage, and a window holds 1 to 3650 days', () => {
   withFolder((home) => {
     for (const args of [['--days', '0'], ['--days', '3651'], ['--days', '1.5'], ['--repo', 'sample'], ['--file']]) {
