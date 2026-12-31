@@ -69,6 +69,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - The worked example of an edit in `workflow/templates/_plan-format.md` applies as written
   - A moved file keeps its bytes and its executable bit, and a move or a delete that can't apply changes nothing
   - **For:** Always
+- Every `node --test` case of `tests/node/check-instructions.test.mjs` passes: the globs, scopes and imports `.template/check-instructions.mjs` reads, each problem it names, its budgets, and its run from `check-markdown.mjs` (ADR-0976)
+  - **For:** Always
 - Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
   - **For:** Always
 - Every `node --test` case of `tests/node/read-skill.test.mjs` passes, and `template/.template/read-skill.mjs` gives each rendered skill's and each Claude Code command's text as `Join-HybridPart` joins it
@@ -105,7 +107,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
-- `.github/copilot/settings.json` names the model `workflow/Install-HybridWorkflow.ps1`'s `-CliStageModel` defaults to, and sets `includeCoAuthoredBy` to the Boolean `false`
+- `.github/copilot/settings.json` names the model `workflow/Install-HybridWorkflow.ps1`'s `-CliStageModel` defaults to, and sets `contextTier` to `long_context` and `includeCoAuthoredBy` to the Boolean `false`
   - **For:** Every render
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:
@@ -275,6 +277,8 @@ Each section's checks are in name order: add a check at its place in that order,
 - The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
+  - **For:** Every render
+- Each render's instruction files pass `.template/check-instructions.mjs`, and the template rules say where a rule goes and what the check bounds (ADR-0976)
   - **For:** Every render
 - `AGENTS.md` and `CLAUDE.md` import no file, and `.claude/rules/agents.md` imports `AGENTS.md` and the template rules where the project takes Claude Code (ADR-0970)
   - **For:** Every render

@@ -1,4 +1,4 @@
-// Tests template/.template/check-commit-message.mjs, which .githooks/commit-msg runs (ADR-0976).
+// Tests template/.template/check-commit-message.mjs, which .githooks/commit-msg runs (ADR-0977).
 // tests/Test-CommitMessage.ps1 runs it: node --test tests/node/check-commit-message.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,7 +55,7 @@ test('passes the subjects Git writes', () => {
 });
 
 test('passes the subjects the workflow and scripts write, and refuses their near misses', () => {
-  for (const subject of ['Plan: Adopt conventional commits', 'Plan step 3: Write the hook', 'Re-plan step 3', 'Re-plan step 12: Split it', 'Record decision: Record ADR-0976', 'Create project from project-template v0.1.0', 'Create project from project-template', 'Update from project-template v0.2.0', 'Adopt project-template v0.1.0', 'Reset template-owned files']) {
+  for (const subject of ['Plan: Adopt conventional commits', 'Plan step 3: Write the hook', 'Re-plan step 3', 'Re-plan step 12: Split it', 'Record decision: Record ADR-0977', 'Create project from project-template v0.1.0', 'Create project from project-template', 'Update from project-template v0.2.0', 'Adopt project-template v0.1.0', 'Reset template-owned files']) {
     assert.equal(checkMessage(subject).ok, true, subject);
   }
   for (const subject of ['Plan:', 'Plan step x: Write it', 'Plan step 3:', 'Re-plan step', 'Record decision:', 'Update from project-template', 'Adopt project-template', 'Reset template-owned files again']) {
@@ -85,7 +85,7 @@ test('the script exits 1 and explains the format for a message that is refused',
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Commit message refused: "Add a thing" doesn't start with type\(scope\): description\./);
   assert.match(result.stderr, /build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test/);
-  assert.match(result.stderr, /ADR-0976/);
+  assert.match(result.stderr, /ADR-0977/);
 });
 
 test('the script exits 2 for no argument, two arguments and a file it cannot read', () => {

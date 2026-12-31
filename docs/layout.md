@@ -56,7 +56,7 @@
 - `.claude/`, `.github/agents/`, `.github/prompts/`, `.github/skills/`, the scripts in `.template/`: This repository's own workflow: the same generated files as `template/` gets, committed so that working on the template with Claude Code or Copilot has its commands on any PC that clones it. Never edit them; `tools/Update-Template.ps1` regenerates them
   - A Copilot skill whose source marks a section with a `{{PART:<name>|<case>}}` token is split, as [ADR-0906](../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md) says: `.github/skills/<command>/SKILL.md` is its entry, and `references/<name>.md` beside it holds each part, here and under `template/`.
   - The same token splits a Claude Code command, as [ADR-0953](../template/docs/decisions/project-template/0953-a-claude-code-command-longer-than-one-read-is-split-as-a-skill-is.md) says: `.claude/commands/<command>.md` is its entry, and `.claude/command-parts/<command>/<name>.md` holds each part.
-- `.github/copilot/settings.json`: This repository's own Copilot CLI settings, the same file as `template/` gets: Copilot CLI starts on Sonnet here and adds no co-author trailer. Never edit it; `tools/Update-Template.ps1` regenerates it
+- `.github/copilot/settings.json`: This repository's own Copilot CLI settings, the same file as `template/` gets: Copilot CLI starts on Sonnet here, with its long context window, and adds no co-author trailer. Never edit it; `tools/Update-Template.ps1` regenerates it
 - `tests/`: This repository's tests, one script per area: they find the repository root themselves, run from any folder, and CI runs them all, except the end-to-end tests in `tests/e2e/`, which it only sets up
 - `tests/Test-Template.ps1`: Render every stack and check the result
 - `tests/Test-Workflow.ps1`: Check the workflow's text in its generated commands, prompts, skills and agents, and its scripts on fixtures
@@ -205,6 +205,7 @@
   - `transcript-review.test.mjs`, the `node --test` cases of `tools/transcript-review.mjs`, which drive it with seeded transcripts and a stand-in `gh`.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
   - `repeated-rules.test.mjs`, the `node --test` cases of `tools/repeated-rules.mjs`, which drive it with two fixture repositories and a stand-in `gh`.
+  - `check-instructions.test.mjs`, the `node --test` cases of `template/.template/check-instructions.mjs`, which drive it on plain values and small Git repositories.
   - `markdown.mjs`, which `tests/Test-Markdown.ps1` runs:
     - Checks the table rows, long lines and relative links of `README.md`, `USAGE.md`, `CONTRIBUTING.md` and the `docs/` pages.
     - Rewrites a table as a list.

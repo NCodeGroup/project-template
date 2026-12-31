@@ -225,7 +225,7 @@ foreach ($linkCase in $linkCases.Keys) {
 }
 
 $common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig', '.github\copilot\settings.json',
-    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
+    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\check-instructions.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
@@ -607,6 +607,9 @@ Check 'tools/repeated-rules.mjs: every node --test case passes' ($LASTEXITCODE -
 # template/.template/apply-plan-step.mjs has no suite of its own either, so this suite runs its cases.
 $applyOutput = node --test "$repoRoot/tests/node/apply-plan-step.test.mjs" 2>&1 | Out-String
 Check 'template/.template/apply-plan-step.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $applyOutput.Trim()
+# template/.template/check-instructions.mjs has no suite of its own either, so this suite runs its cases.
+$instructionOutput = node --test "$repoRoot/tests/node/check-instructions.test.mjs" 2>&1 | Out-String
+Check 'template/.template/check-instructions.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $instructionOutput.Trim()
 # template/.template/read-skill.mjs has no suite of its own either, so this suite runs its cases.
 $readSkillOutput = node --test "$repoRoot/tests/node/read-skill.test.mjs" 2>&1 | Out-String
 Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $readSkillOutput.Trim()
@@ -704,6 +707,21 @@ foreach ($case in $cases) {
             }) | Out-String
     } finally { Pop-Location }
     Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
+    # The check lists the project's files with git, so it runs over a repository of its own whose folder isn't the render's.
+    $instructionGit = Join-Path $Work "$name-instructions"
+    git -c core.autocrlf=false init -q $instructionGit
+    Push-Location -LiteralPath $dest
+    try {
+        $env:GIT_DIR = Join-Path $instructionGit '.git'
+        $env:GIT_WORK_TREE = $dest
+        $instructionOut = node .template/check-instructions.mjs 2>&1 | Out-String
+        $instructionExit = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE -ErrorAction SilentlyContinue
+        Pop-Location
+        Remove-Item -LiteralPath $instructionGit -Recurse -Force
+    }
+    Check "${name}: the instruction files load within the limits of .template/check-instructions.mjs" ($instructionExit -eq 0 -and $instructionOut.Contains('Instruction files: every session loads')) $instructionOut
     # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
     # may write it without the heading (#674).
     $headingLinks = @(Get-ProjectHeadingLink $dest ($markdownFiles | ForEach-Object { $_.Replace('\', '/') }) $skipIfExists)
@@ -1933,6 +1951,7 @@ foreach ($case in $cases) {
     $rules = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw
     Check "${name}: the template rules say Node.js finds a package the worktree lacks in the main checkout, so a plan that changes the dependencies proves them outside it" ($rules.Contains('fail in CI, such as with `Cannot find module`') -eq (Test-Path -LiteralPath (Join-Path $dest '.node-version')))
     Check "${name}: the template rules say to list an instruction file without an @ and give it an applyTo, and how Claude Code reads it only where the project takes Claude Code" ($rules.Contains('never with an `@` in front') -and $rules.Contains('Give each one an `applyTo`') -and ($rules.Contains('Claude Code reads it through a `.claude/rules/<name>.md`') -eq $claude))
+    Check "${name}: the template rules say a rule goes in the instruction file whose scope it governs, and what .template/check-instructions.mjs bounds" ($rules.Contains('Put a rule in the instruction file whose scope it governs') -and $rules.Contains('an index that names, for each topic file, the change that needs it') -and $rules.Contains('over 65,000 characters') -and $rules.Contains('goes into the instruction file whose scope it governs, or an ADR'))
     Check "${name}: template rules for the chosen tools" (($rules.Contains('.claude/commands/') -eq $claude) -and ($rules.Contains('as `.claude/settings.json` lets it in Claude Code') -eq $claude) -and ($rules.Contains('.github/skills/') -eq ('copilot' -in $tools)) -and $rules.Contains('goes into an issue, of type Task, Story or Epic, in the repository whose files it would change') -and $rules.Contains('An agent never keeps a lesson in a tool''s local memory') -and ($rules.Contains('and `.claude/settings.json` turns Claude Code''s auto memory off') -eq $claude))
     Check "${name}: the template rules say a session reads the epic status comment before it plans a sub-issue, and leaves a story a run started to that run" ($rules.Contains('starts with `Autopilot: epic status`') -and $rules.Contains('a session that run didn''t start leaves the issue to it') -and $rules.Contains('so two sessions don''t plan the same story') -and $rules.Contains('whose author is the session''s own login or has the `author_association` `OWNER`, `MEMBER` or `COLLABORATOR`') -and $rules.Contains('whose `started` isn''t `null`, a run started the issue') -and $rules.Contains('or first deletes the issue''s entry from the block') -and $rules.Contains('A read of the epic or its comments that fails is never read as no comment: the session stops and names the call.'))
     Check "${name}: the template rules say every planning command that takes an issue, /plan-issue and /plan-feature among them, checks the epic status comment, and a session /run-epic started is told so and skips it" ($rules.Contains('Every planning command that takes an issue makes this check and stops on such an issue: `/plan-issue`, which `/run-issues` and `/run-issues-all-in` run for each issue they plan, `/plan-feature`, `/plan-bugfix`, `/handoff-plan` and the other planning commands') -and $rules.Contains('a session `/run-epic` started is told so in its task, and skips the check.'))
@@ -1953,7 +1972,7 @@ foreach ($case in $cases) {
     }
     $copilotSettingsPath = Join-Path $dest '.github/copilot/settings.json'
     $copilotSettings = if (Test-Path -LiteralPath $copilotSettingsPath) { Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json }
-    Check "${name}: .github/copilot/settings.json starts Copilot CLI on the installer's -CliStageModel and turns its co-author trailer off" ($installerCliStageModel -and ($copilotSettings.model -ceq $installerCliStageModel) -and ($copilotSettings.includeCoAuthoredBy -is [bool]) -and -not $copilotSettings.includeCoAuthoredBy) "model: $($copilotSettings.model); includeCoAuthoredBy: $($copilotSettings.includeCoAuthoredBy); installer: $installerCliStageModel"
+    Check "${name}: .github/copilot/settings.json starts Copilot CLI on the installer's -CliStageModel with its long context window and turns its co-author trailer off" ($installerCliStageModel -and ($copilotSettings.model -ceq $installerCliStageModel) -and ($copilotSettings.contextTier -ceq 'long_context') -and ($copilotSettings.includeCoAuthoredBy -is [bool]) -and -not $copilotSettings.includeCoAuthoredBy) "model: $($copilotSettings.model); contextTier: $($copilotSettings.contextTier); includeCoAuthoredBy: $($copilotSettings.includeCoAuthoredBy); installer: $installerCliStageModel"
     $readme = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
     Check "${name}: README for the chosen tools" (($readme.Contains('| Claude Code |') -eq $claude) -and ($readme.Contains('| Copilot CLI |') -eq ('copilot' -in $tools)) -and ($readme.Contains('Hybrid Planner') -eq $local))
     Check "${name}: answers record v0.1.0" ((Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw) -match '(?m)^_commit: v0\.1\.0$')

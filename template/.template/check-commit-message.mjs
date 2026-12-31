@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Marcin Polewski
 // SPDX-License-Identifier: MIT
 
-// Checks the first line of a commit message against Conventional Commits 1.0.0, as the template's ADR-0976 sets it:
+// Checks the first line of a commit message against Conventional Commits 1.0.0, as the template's ADR-0977 sets it:
 // type(scope)!: description. .githooks/commit-msg runs it with the path of the message file Git gives the hook.
 // Git's own subjects and the subjects the template's workflow and scripts write and read pass as they are.
 // Usage: node check-commit-message.mjs <message file>
@@ -53,7 +53,7 @@ function main(argv) {
   if (result.ok) return 0;
   console.error(`Commit message refused: ${result.reason}.`);
   console.error(`The first line is type(scope): description, with type one of ${types.join(', ')}, and at most ${maxSubjectLength} characters`);
-  console.error('(Conventional Commits 1.0.0, ADR-0976 in docs/decisions/project-template/). Example: fix(api): return 404 for a missing project');
+  console.error('(Conventional Commits 1.0.0, ADR-0977 in docs/decisions/project-template/). Example: fix(api): return 404 for a missing project');
   return 1;
 }
 

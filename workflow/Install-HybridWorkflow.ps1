@@ -17,7 +17,8 @@
       Claude      -Repo: .claude\commands\<template>.md, .claude\command-parts\<template>\<part>.md, .claude\agents\plan-executor.md
                   -User: ~\.claude\commands, ~\.claude\command-parts, ~\.claude\agents
       CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md, planning-stage.agent.md, workflow-stage.agent.md,
-                         .github\copilot\settings.json (model: -CliStageModel; includeCoAuthoredBy: false; its other settings kept)
+                         .github\copilot\settings.json (model: -CliStageModel; contextTier: long_context; includeCoAuthoredBy: false;
+                         its other settings kept)
                   -User: ~\.copilot\skills, ~\.copilot\agents
 
     Version file: records the template version it installed in .template-version, one line: git describe of this
@@ -236,15 +237,17 @@ foreach ($d in $dest) {
         Write-Generated (Join-Path $d.Agents 'workflow-stage.agent.md') (Get-RenderedFile "$templateDir/workflow-stage.cli.md" @{ CLI_STAGE_MODEL = $CliStageModel })
         if ($d.Scope -eq 'repo') {
             # Copilot CLI starts a session in the repository on -CliStageModel and adds no co-author trailer (the
-            # template's ADR-0947 decision 8); every other setting the file holds stays as it is.
+            # template's ADR-0947 decision 8); every other setting the file holds stays as it is. A repository's model
+            # drops the user's own contextTier, so the file names the tier too (ADR-0972).
             $copilotSettingsPath = Join-Path $root '.github/copilot/settings.json'
             $copilotSettings = [ordered]@{}
             if (Test-Path -LiteralPath $copilotSettingsPath) {
                 try { $copilotSettings = Get-Content -Raw -LiteralPath $copilotSettingsPath | ConvertFrom-Json -AsHashtable }
-                catch { throw "$copilotSettingsPath isn't valid JSON, so the installer can't set its model and includeCoAuthoredBy: fix or delete it, then run the installer again. $($_.Exception.Message)" }
-                if ($copilotSettings -isnot [Collections.IDictionary]) { throw "$copilotSettingsPath holds no JSON object, so the installer can't set its model and includeCoAuthoredBy: fix or delete it, then run the installer again." }
+                catch { throw "$copilotSettingsPath isn't valid JSON, so the installer can't set its model, contextTier and includeCoAuthoredBy: fix or delete it, then run the installer again. $($_.Exception.Message)" }
+                if ($copilotSettings -isnot [Collections.IDictionary]) { throw "$copilotSettingsPath holds no JSON object, so the installer can't set its model, contextTier and includeCoAuthoredBy: fix or delete it, then run the installer again." }
             }
             $copilotSettings['model'] = $CliStageModel
+            $copilotSettings['contextTier'] = 'long_context'
             $copilotSettings['includeCoAuthoredBy'] = $false
             # ConvertTo-Json ends its lines with CRLF on Windows; every generated file is LF.
             Write-Generated $copilotSettingsPath (($copilotSettings | ConvertTo-Json -Depth 20).Replace("`r`n", "`n"))

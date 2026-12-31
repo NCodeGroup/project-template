@@ -1,10 +1,10 @@
-// Tests template/.githooks/commit-msg, which runs template/.template/check-commit-message.mjs (ADR-0976), in new Git
+// Tests template/.githooks/commit-msg, which runs template/.template/check-commit-message.mjs (ADR-0977), in new Git
 // repositories laid out as a project and as this repository are.
 // tests/Test-CommitMessage.ps1 runs it: node --test tests/node/commit-msg-hook.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,17 +24,26 @@ function findSh() {
 const sh = findSh();
 
 // A new repository with the checker at checkerFolder, or none when it is null; runs the hook on message.
-function runHook(message, checkerFolder) {
+function runHook(message, checkerFolder, { withoutNode = false, checkerSource = checker } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'commit-msg-'));
   try {
     execFileSync('git', ['-c', 'core.autocrlf=false', 'init', '-q', folder]);
     if (checkerFolder) {
       mkdirSync(join(folder, checkerFolder), { recursive: true });
-      copyFileSync(checker, join(folder, checkerFolder, 'check-commit-message.mjs'));
+      copyFileSync(checkerSource, join(folder, checkerFolder, 'check-commit-message.mjs'));
     }
     const file = join(folder, '.git', 'COMMIT_EDITMSG');
     writeFileSync(file, message);
-    return spawnSync(sh, [hook, file.replaceAll('\\', '/')], { cwd: folder, encoding: 'utf8' });
+    let env = process.env;
+    if (withoutNode) {
+      // A PATH holding only a stand-in for git, which the hook asks for the repository's root, has no node on it.
+      const bin = join(folder, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'git'), `#!/bin/sh\necho '${folder.replaceAll('\\', '/')}'\n`);
+      chmodSync(join(bin, 'git'), 0o755);
+      env = { ...process.env, PATH: bin };
+    }
+    return spawnSync(sh, [hook, file.replaceAll('\\', '/')], { cwd: folder, encoding: 'utf8', env });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -61,4 +70,22 @@ test('the hook lets a message through, with a notice, when the checker is missin
   const result = runHook('Add a thing\n', null);
   assert.equal(result.status, 0);
   assert.match(result.stderr, /so the message isn't checked/);
+});
+
+test('the hook lets a message through, with a notice, when Node.js is missing', () => {
+  const result = runHook('Add a thing\n', '.template', { withoutNode: true });
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /Node\.js isn't on PATH/);
+});
+
+test('the hook lets a message through, with a notice, when the checker itself fails', () => {
+  const broken = join(mkdtempSync(join(tmpdir(), 'commit-msg-broken-')), 'check-commit-message.mjs');
+  writeFileSync(broken, 'process.exit(2);\n');
+  try {
+    const result = runHook('Add a thing\n', '.template', { checkerSource: broken });
+    assert.equal(result.status, 0);
+    assert.match(result.stderr, /exit code 2/);
+  } finally {
+    rmSync(resolve(broken, '..'), { recursive: true, force: true });
+  }
 });
