@@ -237,7 +237,7 @@ $toolFiles = @{
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step-local.prompt.md'
 }
 $dotnetOnly = '.template\Test-NestedCalls.ps1', 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
-    '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md',
+    '.claude\rules\csharp.md', '.claude\rules\csharp-*.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-*.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md',
     'docs\decisions\project-template\0159-*.md', 'docs\decisions\project-template\0160-*.md', 'docs\decisions\project-template\0161-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
@@ -915,7 +915,9 @@ foreach ($case in $cases) {
         # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
         # rule covers, the forms a nested call takes, the region for a constant and a new test project's first file.
         $dodBullet = [regex]::Match($rulesText, '(?m)^- `\./build/dod\.ps1` is the Definition of Done: .*$').Value
-        $csharpRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp.instructions.md'))
+        # The C# rules are csharp.instructions.md and its topic files, read as one text whichever file a rule is in.
+        $csharpFiles = @(Get-ChildItem -LiteralPath (Join-Path $dest '.github/instructions') -Filter 'csharp*.instructions.md' -File | Where-Object Name -CNE 'csharp-tests.instructions.md')
+        $csharpRules = @($csharpFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
         $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
         $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and $dodBullet.Contains('`-Serial`') -and $csharpRules.Contains('`-Serial` tests the solution''s projects one after another') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
         Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
@@ -1212,7 +1214,7 @@ foreach ($case in $cases) {
         $agentsText = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: AGENTS.md names the Definition of Done and gates each push with it" ($agentsText.Contains('- Definition of Done: `./build/dod.ps1`') -and $agentsText -match '(?m)^- gate: \./build/dod\.ps1 -Fast\r?$' -and ($agentsText.Contains('./build/Update-PublicApi.ps1') -eq $library)) $agentsText
         # A context's migrations folder named for its class becomes a namespace segment that hides the class (CS0118).
-        $efRule = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\csharp.instructions.md') -Raw
+        $efRule = $csharpRules
         $migrationsAdr = Get-Content -LiteralPath (Join-Path $dest 'docs\decisions\project-template\0143-migrations-run-before-the-rollout-and-only-expand.md') -Raw
         $efCommand = 'dotnet ef migrations add InitialCreate --context <Context> --output-dir Migrations/<Name>'
         $efMissing = @(foreach ($doc in @(@{ N = 'rule'; T = $efRule }, @{ N = 'ADR-0143'; T = $migrationsAdr })) { foreach ($t in $efCommand, 'without its `DbContext` or `Context` suffix', '`Migrations/OpenId` for', 'CS0118') { if (-not $doc.T.Contains($t)) { "$($doc.N): $t" } }; if ($doc.T.Contains('Migrations/<Context>')) { "$($doc.N): still Migrations/<Context>" } })
