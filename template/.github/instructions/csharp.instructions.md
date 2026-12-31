@@ -7,6 +7,12 @@ applyTo: "**/*.cs"
 
 These conventions come from the project template, for every `.cs` file. Test projects also follow `.github/instructions/csharp-tests.instructions.md`. The build enforces what a machine can check: warnings are errors, the .NET analyzers run at `latest-recommended`, code style is enforced in the build, and `build/BannedSymbols.txt` bans APIs (RS0030). The reasons behind the rules are in `docs/decisions/project-template/`. Where the project's own instruction files differ, they win: a project that scopes or narrows one of these rules, such as the rule on nested calls for its tests, writes the scope in an instruction file of its own whose `applyTo` covers the same files, such as `.github/instructions/project-csharp.instructions.md` with `applyTo: "**/*.cs"`, and lists it in `AGENTS.md`. Template updates replace this file and never touch that one, and a review, an agent's or a bot's, that loads the instruction files whose `applyTo` matches a file reads both.
 
+## Rules by Topic
+
+The sections below hold the rules for every C# file. The rules of one topic are in a file of that topic, which loads with the files its `applyTo` names. A path can't show everything a change does, so before a change this list names, read the topic's file, whichever file the change is in (ADR-0976):
+
+- `.github/instructions/csharp-serialization.instructions.md`: a change that reads or writes JSON, stores or sends a payload, parses or formats a value meant for machines, compares an opaque key, or does arithmetic on times.
+
 ## Code Style
 
 ### Collection Expressions
@@ -128,14 +134,7 @@ Use explicit byte arrays only for invalid UTF-8 or error-condition tests. A fixe
 
 ## Serialized and Stored Data
 
-- Use `System.Text.Json`; Newtonsoft.Json is banned.
-- A DTO that reads, changes and writes back JSON it doesn't own keeps unknown members with `[JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }`.
-- A payload stored at rest goes through one serializer that writes it in a versioned envelope, `{ "$ver": N, "$payload": { ... } }`, and refuses a document that isn't one with a descriptive `JsonException`, unless the project adopted the envelope over documents it already stored (ADR-0108). Enums are written as strings. Once a stable release has shipped it, it evolves additively: a new member is optional (nullable or defaulted), never `required`, because `System.Text.Json` enforces `required` on read and every older row then fails; never rename, remove or retype a member in place: a non-additive change bumps the version and ships an upcaster from the previous one. In a pre-release project (ADR-0015), its shape changes in place at version 1, with no upcaster.
-- Parse JSON into a `JsonElement` (`JsonElement.Parse`, or `JsonSerializer.Deserialize<JsonElement>` for a stream); `JsonDocument.Parse` is banned. Check `ValueKind == JsonValueKind.Object` before reading members of JSON from the wire; `TryGetProperty` throws on anything else.
-- Format and parse values meant for machines with `CultureInfo.InvariantCulture` and an exact `NumberStyles` (`Integer`, `Float`), never `Any`. Parse a string as a date only where it is declared to be one; never sniff whether text looks like a date (`"1.2"` and `"10:30"` parse).
-- Match an opaque, case-significant key (a Base64Url id, a hash, a token) ordinally and verbatim. Case-fold only a value meant to match case-insensitively, such as an email address.
-- A structured record the project emits for others to consume (an audit record, a webhook or event payload) is a contract documented in `docs/` and changed in the same change as the code: it carries a schema version bumped on each addition (in a pre-release project, it changes in place at version 1), omits an absent member rather than writing `null`, and uses the same field names in logs, span tags and metric attributes.
-- Time arithmetic never overflows: `DateTimeOffset.FromUnixTimeSeconds` throws on out-of-range input, so range-check first; saturate when adding a margin near `DateTimeOffset.MaxValue`, or compare elapsed time instead (`now - issuedAt > limit`).
+The rules are in `.github/instructions/csharp-serialization.instructions.md`.
 
 ## File and Code Organization
 
