@@ -2668,6 +2668,8 @@ $rulePaths = @(@([regex]::Matches($folderText, '`([^`]+)`') | ForEach-Object { "
 # Template sources: the first four render a protected file, the last three an ordinary one.
 $ppSources = 'template/.devcontainer/Dockerfile.jinja', 'template/Directory.Packages.props.JINJA', 'template/agents.md.jinja', 'template/src/App.csproj.jinja',
     'template/README.md.jinja', 'template/Dockerfile.jinja.txt', 'template/props.jinja'
+# Lock file names: the first two end in .lock.json and .lock, and the last four only look like a lock file.
+$ppLocks = 'deep/pins.LOCK', 'deep/vendored.lock.json', 'deep/lock.json', 'deep/notes.lockfile.txt', 'deep/pins.lock.txt', 'deep/unlock'
 Push-Location $ppRepo
 try {
     Invoke-Git remote add origin $ppOrigin
@@ -2701,6 +2703,9 @@ try {
     Invoke-Git switch -q -c rules main
     Add-PathCommit $rulePaths 'Plan step 1: Change every protected name'
     $ppRules = @((Get-ProtectedPaths 'main') -split ', ')
+    Invoke-Git switch -q -c locks main
+    Add-PathCommit $ppLocks 'Plan step 1: Change lock files'
+    $ppLockAnswer = Get-ProtectedPaths 'main'
     Invoke-Git switch -q -c sources main
     Add-PathCommit $ppSources 'Plan step 1: Change template sources'
     $ppSourceState = (Get-State $ppRepo -NoFetch)['protected-paths']
@@ -2719,6 +2724,8 @@ Check 'protected-paths: -ProtectedPathsList prints the one bullet - none when th
 $ppUnknownErr = if (Test-Path -LiteralPath $ppErrFile) { Get-Content -Raw -LiteralPath $ppErrFile } else { '' }
 Check 'protected-paths: -ProtectedPathsList prints nothing on standard output, says why on standard error and exits 1 when the list is unknown' ($ppUnknownExit -eq 1 -and $ppUnknownList.Count -eq 0 -and "$ppUnknownErr".Contains('protected-paths is unknown')) "exit $ppUnknownExit; out: $($ppUnknownList -join ' | '); err: $ppUnknownErr"
 Check 'protected-paths: every folder and file name the protected-path rule in _protected-paths.md lists counts' ($rulePaths.Count -gt 30 -and $ppRules.Count -eq $rulePaths.Count -and -not @($rulePaths | Where-Object { $_ -notin $ppRules }).Count) "missing: $(@($rulePaths | Where-Object { $_ -notin $ppRules }) -join ', ')"
+$ppLocksWant = $ppLocks[0..1] -join ', '
+Check 'protected-paths: a file whose name ends in .lock or .lock.json counts, ignoring case, as a path edited by hand, and one whose name only looks like a lock file''s doesn''t' ($ppLockAnswer -ceq $ppLocksWant) "answer='$ppLockAnswer'"
 $ppSourcesWant = $ppSources[0..3] -join ', '
 Check 'protected-paths: a template source of a protected file counts by its name without .jinja, ignoring case, under its real path, and one of an ordinary file doesn''t' ($ppSourceState -ceq $ppSourcesWant) "answer='$ppSourceState'"
 
