@@ -214,6 +214,9 @@ export function readClaude(folder, { repo, since = 0 } = {}) {
 /** The sum of a field over calls, a missing value left out. */
 const sum = (calls, field) => calls.reduce((total, call) => total + (call[field] ?? 0), 0);
 
+/** What calls cost: their credits where the records carry a price, else the tokens they read and wrote. */
+const weigh = (calls, priced) => (priced ? sum(calls, 'credits') : sum(calls, 'context') + sum(calls, 'output'));
+
 /**
  * Find the calls that wrote an expired cache again: the cache writes pass half of what the call read, and an earlier
  * call of the same session or subagent had written one. The first call of each always writes its cache, so it is none.
@@ -252,8 +255,7 @@ function table(title, head, calls, keyOf, priced) {
       }
     }
   }
-  const weigh = (group) => (priced ? sum(group, 'credits') : sum(group, 'context') + sum(group, 'output'));
-  const rows = [...groups].sort((a, b) => weigh(b[1]) - weigh(a[1]) || (a[0] < b[0] ? -1 : 1));
+  const rows = [...groups].sort((a, b) => weigh(b[1], priced) - weigh(a[1], priced) || (a[0] < b[0] ? -1 : 1));
   if (!rows.length) {
     return ['', `### ${title}`, '', 'None.'];
   }
@@ -262,7 +264,7 @@ function table(title, head, calls, keyOf, priced) {
     `| ${head} | Sessions | Calls |${priced ? ' Credits | Share |' : ''} Read | Cache read | Cache written | Output |`,
     `| --- | ---: | ---: |${priced ? ' ---: | ---: |' : ''} ---: | ---: | ---: | ---: |`,
     ...rows.map(([key, group]) => {
-      const cost = priced ? ` ${credit(weigh(group))} | ${percent(weigh(group), weigh(calls))} |` : '';
+      const cost = priced ? ` ${credit(weigh(group, priced))} | ${percent(weigh(group, priced), weigh(calls, priced))} |` : '';
       const tokens = ['context', 'cacheRead', 'cacheWrite', 'output'].map((field) => whole(sum(group, field))).join(' | ');
       return `| ${key} | ${new Set(group.map((call) => call.session)).size} | ${whole(group.length)} |${cost} ${tokens} |`;
     }),
@@ -283,20 +285,19 @@ export function report(tool, all, since, priced) {
   if (!calls.length) {
     return [...lines, 'No call in this window.'];
   }
-  const weigh = (group) => (priced ? sum(group, 'credits') : sum(group, 'context') + sum(group, 'output'));
   const unit = priced ? 'credits' : 'tokens';
   const show = priced ? credit : whole;
   const rewrites = findRewrites(all);
   const again = calls.filter((call) => rewrites.has(call));
   const gaps = again.map((call) => rewrites.get(call)).sort((a, b) => a - b);
-  lines.push(`- Calls: ${whole(calls.length)} in ${count(new Set(calls.map((call) => call.session)).size, 'session')}, ${show(weigh(calls))} ${unit}`);
+  lines.push(`- Calls: ${whole(calls.length)} in ${count(new Set(calls.map((call) => call.session)).size, 'session')}, ${show(weigh(calls, priced))} ${unit}`);
   const free = priced ? calls.filter((call) => call.credits === undefined).length : 0;
   if (free) {
     lines.push(`- Calls whose record holds no cost, which the credits leave out: ${whole(free)}`);
   }
   lines.push(
     `- Context of a call: ${whole(sum(calls, 'context') / calls.length)} tokens on average, ${whole(calls.reduce((most, call) => Math.max(most, call.context), 0))} at most`,
-    `- Expired cache written again: ${count(again.length, 'call')}, ${show(weigh(again))} ${unit}, ${percent(weigh(again), weigh(calls))} of the total${gaps.length ? `, after an idle gap of ${minutes(gaps[Math.floor((gaps.length - 1) / 2)])} at the median and ${minutes(gaps.at(-1))} at most` : ''}`,
+    `- Expired cache written again: ${count(again.length, 'call')}, ${show(weigh(again, priced))} ${unit}, ${percent(weigh(again, priced), weigh(calls, priced))} of the total${gaps.length ? `, after an idle gap of ${minutes(gaps[Math.floor((gaps.length - 1) / 2)])} at the median and ${minutes(gaps.at(-1))} at most` : ''}`,
     ...table('By model', 'Model', calls, (call) => call.model, priced),
     ...table('By session or subagent', 'Where', calls, (call) => (call.subagent ? 'subagent' : 'session'), priced),
     ...table('By command', 'Command', calls, (call) => call.command, priced),
