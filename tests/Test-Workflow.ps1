@@ -4101,6 +4101,12 @@ $m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('make the check Anothe
 Check 'workflow: ship-plan stops before the gate and before the push when another plan has taken an issue over' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'ship-plan')) ('For each line of `## Follow-ups` that ends with ` — filed as` and a reference', 'write `<number>` for `<old>` wherever they name this plan''s record'))
 Check 'workflow: a decision renumber also changes the number in each follow-up the plan has filed' (-not $m) ($m -join '; ')
+# A Bash tool can't run a shipped .ps1 file by its path, since the template commits none with the executable bit. A
+# gate, a prelude and a command that ends in a PowerShell expression run in PowerShell already.
+$m = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'workflow/templates') -Filter *.md) {
+        foreach ($match in [regex]::Matches((Get-Content -Raw -LiteralPath $file.FullName), '(?:run|runs|then|with|or|and) `(\./[^`\s]+\.ps1[^`;]*)`')) { "$($file.Name): $($match.Groups[1].Value)" }
+    })
+Check 'workflow: a command that runs a shipped script names pwsh, so it runs from Bash too' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

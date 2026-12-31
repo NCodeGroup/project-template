@@ -113,6 +113,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - No sample command in `workflow/templates/` holds a closing square bracket right before an opening parenthesis, which the plan format keeps out of a Done-when
   - **For:** Always
+- A command in `workflow/templates/` that runs a shipped `.ps1` script names `pwsh`, so it runs from Bash too, where the scripts have no executable bit
+  - **For:** Always
 - `review-plan-diff` reads each topic file an instruction file's index names for a change the diff makes, as well as the files whose `applyTo` matches (ADR-0976)
   - **For:** Always
 - The plan format has a planner read each topic file an instruction file's index names for the change a step makes, as well as the files whose `applyTo` matches (ADR-0976)
