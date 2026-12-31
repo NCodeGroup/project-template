@@ -79,6 +79,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `node --test` case of `tests/node/agent-cost.test.mjs` passes, which drive `tools/agent-cost.mjs` with fixture session stores and transcripts
   - They read a store in pages of every size, transcripts with CRLF, a line that is no JSON entry, an empty window, and a store that is missing or no database, which is unread and never zero
+  - They check that a call whose time can't be read is counted for each tool, and changes no other figure
   - They check the figures it prints for the fixtures, and that it prints no text of a message
   - They check that an error the report itself throws leaves with its stack, and never reads as an unread store
   - **For:** Always
