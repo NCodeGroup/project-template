@@ -117,7 +117,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives a request for changes in more than one repository one plan in each repository the session may write to, says which lands first, leaves work in a repository out of reach as a follow-up, and names one command to start
   - **For:** Always
-- The plan format keeps what a session's proxy rewrites out of every text a step gives, a new file's content and a replacement included, where the text can be written another way
+- The plan format keeps what a session's proxy rewrites out of every text a step gives, a new file's content and a replacement included, where the text can be written another way, keeps a bare address short, and has the snapshot say when a proxy put backticks around a longer one
   - **For:** Always
 - The plan format's dry run commits unsigned, `review-plan-diff` runs every command of the Review checklist before the first push, and the changelog step sets each file the gate keeps equal to the version file
   - **For:** Always
