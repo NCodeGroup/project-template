@@ -78,6 +78,11 @@ $updateOwnable = @(git -C $repoRoot ls-files -- template/ | ForEach-Object { Con
 $adoptOwnable = @(Get-OwnableFile (Join-Path $repoRoot 'template') | Sort-Object -Unique)
 $onlyOne = @(Compare-Object $updateOwnable $adoptOwnable | ForEach-Object { "$($_.InputObject) $($_.SideIndicator)" })
 Check 'unit: Get-OwnableFile and Update-Project.ps1 agree on which files a project can own' ($updateOwnable.Count -gt 50 -and -not $onlyOne.Count) "update=$($updateOwnable.Count) adopt=$($adoptOwnable.Count) $($onlyOne -join '; ')"
+# The names are read from the template's folder, so a topic file it gains is never taken for the repository's own.
+$topicTemplate = New-TestFolder 'topic-template' @{ '.github/instructions/csharp.instructions.md' = "t`n"; '.github/instructions/csharp-example.instructions.md' = "t`n"; '.github/instructions/project-template.instructions.md.jinja' = "t`n" }
+$topicProject = New-TestFolder 'topic-project' @{ '.github/instructions/csharp.instructions.md' = "t`n"; '.github/instructions/csharp-example.instructions.md' = "t`n"; '.github/instructions/project-template.instructions.md' = "t`n"; '.github/instructions/csharp-production.instructions.md' = "t`n"; '.github/instructions/api.instructions.md' = "t`n" }
+$ownInstructions = @(Get-OwnInstruction $topicProject $topicTemplate) -join ','
+Check 'unit: Get-OwnInstruction names a repository''s own instruction files and none the template has, a topic file it gained included' ($ownInstructions -ceq 'api.instructions.md,csharp-production.instructions.md') $ownInstructions
 $msbuild = New-TestFolder 'bin/msbuild' @{ 'Directory.Build.props' = "<Project />`n"; 'src/A/A.csproj' = "<Project />`n"; 'src/A/obj/B.csproj' = "<Project />`n"; '.claude/worktrees/wt/src/C/C.csproj' = "<Project />`n" }
 $found = @(Get-MSBuildFile $msbuild | ForEach-Object { [IO.Path]::GetRelativePath($msbuild, $_.FullName) -replace '\\', '/' } | Sort-Object) -join ','
 $inWorktree = @(Get-MSBuildFile (Join-Path $msbuild '.claude/worktrees/wt') | ForEach-Object Name) -join ','
@@ -509,7 +514,10 @@ exit 0
     Check 'scaffold: its own changelog stays as it is, with a follow-up to convert it' ((Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo 'CHANGELOG.md')) -eq "# Changes`n`n## 1.0.0`n`n- First.`n" -and $out.Contains('convert CHANGELOG.md to Keep a Changelog 1.1.0')) $out
     Check 'scaffold: asks no backfill of a tag below 1.0.0 once the changelog''s oldest section is a stable version' (-not $out.Contains('backfill CHANGELOG.md from the releases')) $out
     Check 'scaffold: asks to re-admit the imported build files in .dockerignore' ($out.Contains("re-admit Directory.Build.props and build/ProjectTemplate.props, which it imports, in each list of the build's files: .dockerignore")) $out
-    Check 'scaffold: reconciles the C# instructions' ($out.Contains('reconcile .github/instructions/csharp.instructions.md with csharp-production.instructions.md')) $out
+    $topicNames = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/instructions') -Filter 'csharp-*.instructions.md' -File | ForEach-Object Name)
+    $missingTopics = @($topicNames | Where-Object { -not (Test-Path -LiteralPath (Join-Path $scaffoldRepo ".github/instructions/$_")) })
+    $reconciled = [regex]::Match($out, 'reconcile \.github/instructions/csharp\.instructions\.md with ([^;\r\n]*)').Groups[1].Value
+    Check 'scaffold: reconciles the C# instructions with the repository''s own file, and with none of the topic files the template adds' ($topicNames.Count -gt 1 -and -not $missingTopics -and $reconciled -ceq 'csharp-production.instructions.md') "reconciled: $reconciled; missing: $($missingTopics -join ', ')"
     Check 'scaffold: no commit attribution follow-up' (-not $out.Contains('commit-attribution job')) $out
     Check 'scaffold: enables the template hooks' (((git -C $scaffoldRepo config core.hooksPath) -join '') -eq '.githooks') ''
     Check 'scaffold: a library without a license of its own gets the template''s LICENSE.txt and COPYRIGHT.txt' ((Test-Path -LiteralPath (Join-Path $scaffoldRepo 'LICENSE.txt')) -and (Test-Path -LiteralPath (Join-Path $scaffoldRepo 'COPYRIGHT.txt')) -and -not $out.Contains('Skipped LICENSE.txt')) $out

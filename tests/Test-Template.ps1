@@ -237,7 +237,7 @@ $toolFiles = @{
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step-local.prompt.md'
 }
 $dotnetOnly = '.template\Test-NestedCalls.ps1', 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
-    '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md',
+    '.claude\rules\csharp.md', '.claude\rules\csharp-*.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-*.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md',
     'docs\decisions\project-template\0159-*.md', 'docs\decisions\project-template\0160-*.md', 'docs\decisions\project-template\0161-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
@@ -772,6 +772,7 @@ foreach ($case in $cases) {
     Check "${name}: docs/best-practices-criteria.md's Coverage check says CI doesn't gate on coverage exactly when it doesn't, and names Test-Coverage.ps1 exactly when it does" ($coverageCheck -and $coverageCheck.Contains("even when CI doesn't gate on it") -ne $coverageGated -and $coverageCheck.Contains('Test-Coverage.ps1') -eq $coverageGated) $coverageCheck
     $collectsCoverage = $coverageCheck.Contains('`dotnet test --results-directory artifacts/test-results --collect "Code Coverage;Format=cobertura"`')
     Check "${name}: docs/best-practices-criteria.md's Coverage check collects the coverage on .NET with the command build/dod.ps1's Test stage runs, never with coverlet's collector" ($collectsCoverage -eq ($case.Stack -eq 'dotnet') -and -not $criteriaText.Contains('XPlat Code Coverage')) $coverageCheck
+    Check "${name}: docs/best-practices-criteria.md's Coverage check has the collector's temp files deleted exactly on .NET" ($coverageCheck.Contains('with `TMPDIR` set, for `dotnet test` alone, to a new folder under the system temp folder that you delete once it ends, also when it fails') -eq ($case.Stack -eq 'dotnet')) $coverageCheck
     $fixedRow = [regex]::Match($criteriaText, '(?m)^\| `static_analysis_fixed` \|.*$').Value
     Check "${name}: docs/best-practices-criteria.md's static_analysis_fixed row leaves out Scorecard's dismissed alerts exactly on a stack CodeQL analyzes" ($fixedRow -and $fixedRow.Contains('not code findings, so never name a dismissed one here') -eq ($case.Stack -in 'dotnet', 'node', 'python')) $fixedRow
     # A .NET project's map answers dynamic_analysis_unsafe by checking for unsafe code, with an Unsafe code check; another stack's answers N/A.
@@ -915,7 +916,9 @@ foreach ($case in $cases) {
         # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
         # rule covers, the forms a nested call takes, the region for a constant and a new test project's first file.
         $dodBullet = [regex]::Match($rulesText, '(?m)^- `\./build/dod\.ps1` is the Definition of Done: .*$').Value
-        $csharpRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp.instructions.md'))
+        # The C# rules are csharp.instructions.md and its topic files, read as one text whichever file a rule is in.
+        $csharpFiles = @(Get-ChildItem -LiteralPath (Join-Path $dest '.github/instructions') -Filter 'csharp*.instructions.md' -File | Where-Object Name -CNE 'csharp-tests.instructions.md')
+        $csharpRules = @($csharpFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
         $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
         $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and $dodBullet.Contains('`-Serial`') -and $csharpRules.Contains('`-Serial` tests the solution''s projects one after another') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
         Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
@@ -924,6 +927,40 @@ foreach ($case in $cases) {
         # An immediate check passes with the limit removed when the thread pool hasn't started the second call yet.
         Check "${name}: the C# test rules prove a limit with a bounded wait on a signal, not with an immediate check" (($testRules -replace '\s+', ' ').Contains('To prove a limit, set it to one, hold the first call on the gate and wait, with a bound, for a signal the second call''s stub sets once it gets past the limit: `WaitAsync` with a timeout on that stub''s `TaskCompletionSource` throws `TimeoutException` while the limit holds. Then release the gate and assert that the second call goes on.') -and -not $testRules.Contains('To prove a limit, set it to one and assert that a second call does not complete while the first waits.')) ''
         Check "${name}: the C# test rules say how a test with no tag of its own finds its own telemetry" (($testRules -replace '\s+', ' ').Contains('starts an `Activity` of its own and keeps only the spans and measurements in that activity''s trace')) ''
+        # A path can't show everything a change does, and projects link to the headings, so csharp.instructions.md names
+        # the change that needs each topic file and keeps each moved section's heading, with the file its rules are in.
+        $csharpIndex = [IO.File]::ReadAllText((Join-Path $dest '.github/instructions/csharp.instructions.md')) -replace "`r"
+        $topicFiles = @($csharpFiles | Where-Object Name -CNE 'csharp.instructions.md')
+        $topicFaults = @(foreach ($file in $topicFiles) {
+                $topicPath = "``.github/instructions/$($file.Name)``"
+                if (-not $csharpIndex.Contains("`n- ${topicPath}: a change that ")) { "$($file.Name): the index doesn't name the change that needs it" }
+                $headings = @([regex]::Matches(([IO.File]::ReadAllText($file.FullName) -replace "`r"), '(?m)^## (.+)$') | ForEach-Object { $_.Groups[1].Value })
+                if (-not $headings.Count) { "$($file.Name): has no section" }
+                foreach ($heading in $headings) { if (-not $csharpIndex.Contains("`n## $heading`n`nThe rules are in $topicPath.`n")) { "$($file.Name): csharp.instructions.md doesn't point to it under ## $heading" } }
+            })
+        Check "${name}: csharp.instructions.md lists each topic file with the change that needs it, and keeps the heading of each section that moved to one" ($topicFiles.Count -gt 0 -and -not $topicFaults) ($topicFaults -join '; ')
+        # Claude Code reads a topic file only through a rules file that gives its paths, so each has exactly one.
+        if ('claude' -in $tools) {
+            $ruledTopics = @(Get-ChildItem -LiteralPath (Join-Path $dest '.github/instructions') -Filter 'csharp-*.instructions.md' -File | ForEach-Object Name)
+            $topicsNamed = [Collections.Generic.List[string]]::new()
+            $topicRuleFaults = @(
+                foreach ($file in Get-ChildItem -LiteralPath (Join-Path $dest '.claude/rules') -Filter 'csharp-*.md' -File) {
+                    $topicRule = [IO.File]::ReadAllText($file.FullName) -replace "`r"
+                    if ($topicRule -cnotmatch '\A---\npaths:\n(  - "[^"\n]+"\n)+---\n') { "$($file.Name): gives no paths" }
+                    $topics = @([regex]::Matches($topicRule, '`\.github/instructions/(csharp-[^`/]+\.instructions\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+                    if ($topics.Count -ne 1) { "$($file.Name): names $($topics.Count) topic files, not one" }
+                    foreach ($topic in $topics) {
+                        $topicsNamed.Add($topic)
+                        if ($topic -cnotin $ruledTopics) { "$($file.Name): names $topic, which doesn't exist" }
+                    }
+                }
+                foreach ($topic in $ruledTopics) {
+                    $ruleCount = @($topicsNamed | Where-Object { $_ -ceq $topic }).Count
+                    if ($ruleCount -ne 1) { "${topic}: $ruleCount rules files name it, not one" }
+                }
+            )
+            Check "${name}: each .claude/rules/csharp-<topic>.md gives its paths and names one topic file that exists, and each topic file has one such rules file" ($ruledTopics.Count -gt 1 -and -not $topicRuleFaults) ($topicRuleFaults -join '; ')
+        }
         Check "${name}: the C# conventions say a project scopes one of their rules in an instruction file of its own with the same applyTo" ($csharpRules.Contains('writes the scope in an instruction file of its own whose `applyTo` covers the same files')) 'csharp.instructions.md'
         Check "${name}: the C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules" ($csharpRules.Contains('No behavior-selecting flag parameters on the public surface: a `public` or `protected` member other assemblies can call.') -and $csharpRules.Contains('A flag on an internal or private member is judged by the Clean Code rules below.')) 'csharp.instructions.md'
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) and array creation aren't calls" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('`nameof(...)` isn''t a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one.')) 'csharp.instructions.md'
@@ -1212,7 +1249,7 @@ foreach ($case in $cases) {
         $agentsText = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: AGENTS.md names the Definition of Done and gates each push with it" ($agentsText.Contains('- Definition of Done: `./build/dod.ps1`') -and $agentsText -match '(?m)^- gate: \./build/dod\.ps1 -Fast\r?$' -and ($agentsText.Contains('./build/Update-PublicApi.ps1') -eq $library)) $agentsText
         # A context's migrations folder named for its class becomes a namespace segment that hides the class (CS0118).
-        $efRule = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\csharp.instructions.md') -Raw
+        $efRule = $csharpRules
         $migrationsAdr = Get-Content -LiteralPath (Join-Path $dest 'docs\decisions\project-template\0143-migrations-run-before-the-rollout-and-only-expand.md') -Raw
         $efCommand = 'dotnet ef migrations add InitialCreate --context <Context> --output-dir Migrations/<Name>'
         $efMissing = @(foreach ($doc in @(@{ N = 'rule'; T = $efRule }, @{ N = 'ADR-0143'; T = $migrationsAdr })) { foreach ($t in $efCommand, 'without its `DbContext` or `Context` suffix', '`Migrations/OpenId` for', 'CS0118') { if (-not $doc.T.Contains($t)) { "$($doc.N): $t" } }; if ($doc.T.Contains('Migrations/<Context>')) { "$($doc.N): still Migrations/<Context>" } })
@@ -1554,6 +1591,8 @@ foreach ($case in $cases) {
     # A version published minutes ago waits out the cooldown before it reaches the project.
     $ecosystems = [regex]::Matches($dependabot, '(?m)^  - package-ecosystem: ').Count
     Check "${name}: every Dependabot entry has a cooldown" ($ecosystems -gt 0 -and [regex]::Matches($dependabot, '(?m)^    cooldown:\r?\n      default-days: 3\r?$').Count -eq $ecosystems) $dependabot
+    # The commit-msg hook never sees a bot's commit, so the entries set the format ADR-0978 asks of titles and subjects.
+    Check "${name}: every Dependabot entry starts its titles and commit subjects with chore and the scope Dependabot gives" ([regex]::Matches($dependabot, '(?m)^    commit-message:\r?\n      prefix: chore\r?\n      include: scope\r?$').Count -eq $ecosystems) $dependabot
     $actionsDirectories = if ($case.Stack -eq 'dotnet') { '    directories: \["/", "/\.github/actions/\*"\]' } else { '    directory: /' }
     Check "${name}: Dependabot moves the actions of the workflows and, for .NET, of the composite actions under .github/actions" ($dependabot -match "(?m)^  - package-ecosystem: github-actions\r?\n(?:    #.*\r?\n)*$actionsDirectories\r?$") $dependabot
     Check "${name}: CI cancels a superseded run, but never a default-branch commit's or a merge queue entry's, whose group holds the commit SHA" ($ci.Contains('  group: ci-${{ github.ref }}-${{ (github.ref == format(''refs/heads/{0}'', github.event.repository.default_branch) || github.event_name == ''merge_group'') && github.sha || ''latest'' }}') -and $ci.Contains('  cancel-in-progress: ${{ github.ref != format(''refs/heads/{0}'', github.event.repository.default_branch) && github.event_name != ''merge_group'' }}')) $ci
@@ -2195,6 +2234,8 @@ $ownEcosystems = [regex]::Matches($ownDependabot, '(?m)^  - package-ecosystem: '
 $ownCooldowns = [regex]::Matches($ownDependabot, '(?m)^    cooldown:\r?\n      default-days: 3\r?$').Count
 $ownGrouped = [regex]::Matches($ownDependabot, '(?m)^    groups:\r?$').Count
 $ownSecurity = [regex]::Matches($ownDependabot, '(?m)^      [\w-]+-security:\r?\n        applies-to: security-updates\r?\n        patterns: \["\*"\]\r?$').Count
+$ownPrefixes = [regex]::Matches($ownDependabot, '(?m)^    commit-message:\r?\n      prefix: chore\r?\n      include: scope\r?$').Count
+Check 'repository: every entry in .github/dependabot.yml starts its titles and commit subjects with chore and the scope Dependabot gives' ($ownEcosystems -gt 0 -and $ownPrefixes -eq $ownEcosystems) $ownDependabot
 Check 'repository: every entry in .github/dependabot.yml waits a three-day cooldown and gives security updates a group of its own' ($ownEcosystems -gt 0 -and $ownCooldowns -eq $ownEcosystems -and $ownGrouped -eq $ownEcosystems -and $ownSecurity -eq $ownEcosystems) $ownDependabot
 $excludeOutput = node "$repoRoot/tests/node/check-exclude.mjs" (Join-Path $repoRoot 'copier.yml') 2>&1 | Out-String
 Check 'copier.yml: _exclude patterns exclude nothing without the answers' ($LASTEXITCODE -eq 0) $excludeOutput.Trim()

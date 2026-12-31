@@ -218,9 +218,9 @@ _exclude:
     {% if stack is defined and stack != 'dotnet' %}
     docs/metrics.md
     .claude/rules/csharp.md
-    .claude/rules/csharp-tests.md
+    .claude/rules/csharp-*.md
     .github/instructions/csharp.instructions.md
-    .github/instructions/csharp-tests.instructions.md
+    .github/instructions/csharp-*.instructions.md
     {% endif %}
   - |-
     {% if workflow_tools is defined and 'copilot' not in workflow_tools %}

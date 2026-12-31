@@ -25,9 +25,9 @@
       passes a mutable release and refuses an immutable or missing one.
     - The push step: pushes each platform's image by digest and then one index under the version tag only after a 404,
       pushes nothing for a tag the registry holds, writes the index's digest and the platforms it reads, and fails,
-      writing no digest, on any other status, a tag missing after the push, a digest that isn't sha256, a failed crane
-      push, index creation, docker load, login or tag, and an index that misses a platform, has an extra image or is a
-      plain manifest.
+      writing no digest, on any other status, a tag missing from five reads after the push, a digest that isn't sha256,
+      a failed crane push, index creation, docker load, login or tag, and an index that misses a platform, has an extra
+      image or is a plain manifest. A tag the registry lists only at a later read after the push passes.
     - The digest steps: the publish job's hands the entry's digest and its platforms' digests on, and the attest job's
       the index's and the platform's, each refusing an entry for another image or without a sha256 digest.
     - The attest pre-check and verify steps: attested=true or attested=false from gh attestation verify, exiting 0
@@ -526,9 +526,13 @@ function crane {
     }
     Check 'image gates: the push step fails on a 401 or a 500, pushing nothing and writing no digest' (-not $wrong) (@($wrong) -join ' || ')
 
-    $unlisted = Invoke-PushStep '404,404'
+    $late = Invoke-PushStep '404,404,404,200'
+    $detail = "exit $($late.Code); calls: $($late.Calls -join ' | '); output: $($late.Output); GITHUB_OUTPUT: $($late.GitHubOutput)"
+    Check 'image gates: the push step reads a tag the registry lists only at a later read after the push again after 5 and then 10 seconds, creating one index, and writes its digest' ($late.Code -eq 0 -and (& $callsStarting $late 'docker buildx imagetools create') -eq 1 -and (& $callsStarting $late 'Head ') -eq 4 -and (@($late.Calls | Where-Object { $_.StartsWith('sleep ') }) -join ',') -ceq 'sleep 5,sleep 10' -and $late.GitHubOutput.Contains("digest=$imageDigest")) $detail
+
+    $unlisted = Invoke-PushStep '404,404,404,404,404,404'
     $detail = "exit $($unlisted.Code); calls: $($unlisted.Calls -join ' | '); output: $($unlisted.Output)"
-    Check 'image gates: the push step fails when the registry doesn''t list the tag after the push, writing no digest' ($unlisted.Code -ne 0 -and (& $callsStarting $unlisted 'docker buildx imagetools create') -eq 1 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails when the registry doesn''t list the tag in five reads after the push, writing no digest' ($unlisted.Code -ne 0 -and (& $callsStarting $unlisted 'docker buildx imagetools create') -eq 1 -and (& $callsStarting $unlisted 'Head ') -eq 6 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
 
     $badDigest = Invoke-PushStep '200' "sha256:$('C' * 64)"
     $detail = "exit $($badDigest.Code); output: $($badDigest.Output); GITHUB_OUTPUT: $($badDigest.GitHubOutput)"

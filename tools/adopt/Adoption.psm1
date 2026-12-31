@@ -31,6 +31,15 @@ function Get-OwnedFile($Value, [string[]]$Ownable) {
     , $files
 }
 
+# The names of the instruction files in $Path's .github/instructions/ that the template in $TemplateFolder doesn't have,
+# for the follow-up that reconciles them with csharp.instructions.md. The template's names come from its own files, so a
+# topic file it gains is never taken for the repository's own.
+function Get-OwnInstruction([string]$Path, [string]$TemplateFolder) {
+    $templateNames = @(Get-ChildItem -LiteralPath (Join-Path $TemplateFolder '.github/instructions') -File -ErrorAction Stop | ForEach-Object { $_.Name -replace '\.jinja$' })
+    Get-ChildItem -LiteralPath (Join-Path $Path '.github/instructions') -Filter '*.instructions.md' -File -ErrorAction SilentlyContinue |
+        Where-Object Name -NotIn $templateNames | Sort-Object Name | ForEach-Object Name
+}
+
 function Get-MSBuildFile([string]$Path) {
     $root = (Resolve-Path -LiteralPath $Path).ProviderPath
     Get-ChildItem -LiteralPath $Path -Recurse -File -Include '*.csproj', '*.fsproj', '*.vbproj', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props' |
@@ -1235,4 +1244,4 @@ function Get-RepositoryNameWarning([string]$Name, [string]$Stack) {
     "$message The adoption renames nothing. A rename goes through an issue in the repository that lists what it touches, as ADR-1001's Consequences say: badges and services keyed by the name, such as OpenSSF Scorecard and Codecov; federated-identity conditions; workflow conditions on github.repository; the name in the repository's own files, except released changelog sections; and, for more than a change of case, the nuget.org trusted publishing policy, links to the GitHub Pages default URL and the clone's folder. https://github.com/NCodeGroup/.github/blob/main/docs/decisions/1001-a-dotnet-repository-is-named-for-its-root-namespace-and-every-other-repository-in-lowercase.md"
 }
 
-Export-ModuleMember -Function Get-CiJobNote, Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Test-PreReleaseProject, Get-PreReleaseAnswer, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-DefaultBranch, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-DevContainerLeftOut, Get-RepositoryVisibility, Get-VisibilityNote
+Export-ModuleMember -Function Get-CiJobNote, Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Test-PreReleaseProject, Get-PreReleaseAnswer, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-OwnInstruction, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-DefaultBranch, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-DevContainerLeftOut, Get-RepositoryVisibility, Get-VisibilityNote

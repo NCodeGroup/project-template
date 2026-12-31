@@ -84,7 +84,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, or is named in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, so CI runs it
   - **For:** Always
-- Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown and gives security updates a group of its own
+- Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown, gives security updates a group of its own, and starts its titles and commit subjects with `chore` and the scope Dependabot gives (ADR-0978)
   - **For:** Always
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
@@ -112,6 +112,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:
     - grouped, with a security-update group per ecosystem
+    - each entry's titles and commit subjects starting with `chore` and the scope Dependabot gives
     - NCode Review's bump in a group of its own ahead of the catch-all actions group
     - only the majors of the .NET SDK and the dev container's image ignored
     - for .NET, the actions under `.github/actions/*` read beside the workflows
@@ -249,7 +250,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - The badge page with a blank line before its Where It Stands heading and, only where `contributions` is `open`, its `dco` row in the Toward Silver table
   - The badge page and the criteria map citing what `CONTRIBUTING.md` says, which it says, never a heading or a list item by number
   - `GOVERNANCE.md` and `docs/architecture.md` never saying the project starts with `release: none`
-  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
+  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, and on .NET alone deletes the collector's files, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
   - Its Coverage check collects the coverage on .NET with the command `build/dod.ps1`'s Test stage runs, never with coverlet's collector, whose reports `.template/Test-Coverage.ps1` doesn't find
   - Its `static_analysis_fixed` row leaves out Scorecard's dismissed alerts, which are posture checks, exactly on a stack CodeQL analyzes: .NET, Node.js or Python
   - With `best_practices_project`, the answer recorded and the badge in `README.md`, `docs/best-practices-badge.md` and the criteria page; and Copier refusing a project number that isn't digits
@@ -393,6 +394,10 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET
 - The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` and `-Serial` switches, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
   - **For:** .NET
+- `csharp.instructions.md` lists each topic file with the change that needs it, and keeps the heading of each section that moved to one, with a line that names the file (ADR-0976)
+  - **For:** .NET
+- Each `.claude/rules/csharp-<topic>.md` gives its `paths` and names one topic file that exists, and each topic file, the one for tests included, has exactly one such rules file (ADR-0976)
+  - **For:** .NET, with Claude Code
 - The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules say how to add a project to a `.slnx` without CRLF line endings

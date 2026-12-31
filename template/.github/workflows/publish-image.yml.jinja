@@ -376,9 +376,22 @@ jobs:{% raw %}
               if ($try -eq $maxTries) { throw "$failed It failed $maxTries times." }
               "$failed Reading the registry again before try $($try + 1) of $maxTries."
             }
+            # The registry can list a tag only a moment after the push that stored it, so a read that doesn't find
+            # it is made again, $maxReads reads in all, $readDelaySeconds seconds longer apart each time. Nothing is
+            # pushed again: the push succeeded. The template's publish-chart.yml has the same loop: a change to one
+            # belongs in the other.
             if (-not $digest) {
-              $digest = Get-TagDigest
-              if (-not $digest) { throw "The registry doesn't list $($env:IMAGE):$($env:VERSION) after the push." }
+              $maxReads = 5
+              $readDelaySeconds = 5
+              foreach ($read in 1..$maxReads) {
+                if ($read -gt 1) {
+                  "The registry doesn't list $($env:IMAGE):$($env:VERSION) yet after the push: waiting before read $read of $maxReads."
+                  Start-Sleep -Seconds ($readDelaySeconds * ($read - 1))
+                }
+                $digest = Get-TagDigest
+                if ($digest) { break }
+              }
+              if (-not $digest) { throw "The registry doesn't list $($env:IMAGE):$($env:VERSION) after the push, in $maxReads reads." }
             }
           }
           $raw = docker buildx imagetools inspect --raw "$($env:IMAGE)@$digest"; if ($LASTEXITCODE) { throw "docker buildx imagetools inspect failed with exit code $LASTEXITCODE for $($env:IMAGE)@$digest." }

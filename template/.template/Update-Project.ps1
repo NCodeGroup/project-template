@@ -1194,7 +1194,9 @@ function Test-HunkApplied([string]$File, [string[]]$Hunk, [string]$Folder) {
 # the project made the same change by hand: it has each line the hunk adds at least as often as $Rendered, the
 # template's new file, and each line it removes no more often. A line the hunk both adds and removes doesn't count, nor
 # does an empty one; a hunk with no other line, or a missing file, gives false.
-function Test-HunkHeld([string]$File, [string[]]$Hunk, [string]$Rendered) {
+function Test-HunkHeld {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseLiteralInitializerForHashtable', '', Justification = 'Lines are compared case-sensitively, and a literal @{} is not.')]
+    param([string]$File, [string[]]$Hunk, [string]$Rendered)
     $paths = (Join-Path $project $File), $Rendered
     if (@($paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }).Count -lt 2) { return $false }
     $counts = foreach ($path in $paths) {

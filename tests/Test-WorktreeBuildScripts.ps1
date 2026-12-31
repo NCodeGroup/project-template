@@ -8,7 +8,8 @@
     and runs the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. dod.ps1 runs the Markdown
     stage, fails there on a broken link or when .template/Use-Node.ps1 throws, takes Node.js from that script when it
     isn't on PATH, and skips it without Node.js or outside a Git working tree. With -Serial it tests each project of
-    the solution in turn.
+    the solution in turn. While it collects coverage on Linux or macOS, it gives the tests a temp folder of the run's
+    own and deletes the coverage collector's files there, and no other run's.
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. In a Git repository that
     ignores a folder holding a project, Update-PublicApi.ps1 skips that project, and takes it when -Project names it.
@@ -120,6 +121,33 @@ $run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
 Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' ($run.Output.Contains('not a Git working tree') -and -not @($run.Calls -match '^node ').Count -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ SkipCoverage = $true }
 Check 'dod.ps1 -SkipCoverage runs the tests without collecting coverage and skips the Coverage stage' ($run.Output.Contains('== Test') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+if (-not $IsWindows) {
+    # The coverage collector leaves CodeCoverage.* files in the temp folder, which another run's can lie in too, and a
+    # .NET process that lives on or was killed leaves its diagnostics files there.
+    $temp = Join-Path $Work 'temp'
+    Write-Text (Join-Path $temp 'CodeCoverage.other-run') '1'
+    $callerTemp = $env:TMPDIR
+    $env:TMPDIR = $temp
+    try {
+        $collect = {
+            $folder = [IO.Path]::GetTempPath()
+            foreach ($file in 'CodeCoverage.this-run', 'dotnet-diagnostic-1-2-socket', 'clr-debug-pipe-1-2-in') { [IO.File]::WriteAllText((Join-Path $folder $file), '1') }
+            New-Item -ItemType Directory -Path (Join-Path $folder 'CodeCoverage.this-run-folder/inner'), (Join-Path $folder 'empty') | Out-Null
+        }
+        $passing = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -Test { & $collect; 'Total: 1' }
+        $left = @(Get-ChildItem -LiteralPath $temp -Force | ForEach-Object Name)
+        Check 'dod.ps1 deletes the files the coverage collector and a killed .NET process leave in the temp folder, and no other run''s' ($passing.ExitCode -eq 0 -and $passing.Output.Contains('Definition of Done: PASSED') -and ($left -join ',') -ceq 'CodeCoverage.other-run' -and $env:TMPDIR -ceq $temp) "left: $($left -join ', '); $($passing.Output)"
+        Get-ChildItem -LiteralPath $temp -Force | Where-Object Name -CNE 'CodeCoverage.other-run' | Remove-Item -Recurse -Force
+        $failing = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -Test { & $collect; 'Failed!  - Total: 1' }
+        $left = @(Get-ChildItem -LiteralPath $temp -Force | ForEach-Object Name)
+        Check 'dod.ps1 deletes those files after a failed test too, and fails at the Test stage' ($failing.ExitCode -eq 1 -and $failing.Output.Contains('Definition of Done: FAILED at Test') -and ($left -join ',') -ceq 'CodeCoverage.other-run' -and $env:TMPDIR -ceq $temp) "left: $($left -join ', '); $($failing.Output)"
+        Get-ChildItem -LiteralPath $temp -Force | Where-Object Name -CNE 'CodeCoverage.other-run' | Remove-Item -Recurse -Force
+        $keeping = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -Test { & $collect; [IO.File]::WriteAllText((Join-Path ([IO.Path]::GetTempPath()) 'evidence.txt'), 'x'); 'Total: 1' }
+        $left = @(Get-ChildItem -LiteralPath $temp -Recurse -Force -File | ForEach-Object Name | Sort-Object)
+        Check 'dod.ps1 keeps a file the tests themselves left in the run''s temp folder, naming the folder' ($keeping.ExitCode -eq 0 -and ($left -join ',') -ceq 'CodeCoverage.other-run,evidence.txt' -and $keeping.Output.Contains('the tests left files there')) "left: $($left -join ', '); $($keeping.Output)"
+    }
+    finally { $env:TMPDIR = $callerTemp }
+}
 # dotnet sln list prints a heading and a rule above the projects.
 $threeProjects = { 'Project(s)'; '----------'; 'src/Demo/Demo.csproj'; 'tests/A.Tests/A.Tests.csproj'; 'tests/B.Tests/B.Tests.csproj'; 'src/Shared/Shared.shproj'; 'docker-compose.dcproj' }
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Serial = $true } -Solution $threeProjects

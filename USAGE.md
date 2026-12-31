@@ -217,6 +217,7 @@ To plan an issue, run `/plan-issue #42`, or give `42`, `owner/repo#42` or the is
 
 - Reads the issue and its comments.
 - Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, doesn't fit one plan, or is a story a `/run-epic` run started, as the epic's status comment records.
+- Stops too when the issue lies in another repository than the files its work changes and only one of the two is private, so no private text reaches a public issue or pull request. An outside plan for a private issue goes on, since its pull request doesn't name that issue.
 - Picks the kind of plan from the labels:
   - `bug` makes a bugfix plan.
   - `enhancement` makes a feature plan.
@@ -239,7 +240,7 @@ To choose the kind yourself, name the issue to a planning command instead: `/pla
 
 To name an issue the plan relates to but doesn't resolve, such as one in another repository, mark it in the request with `refs`, `see` or `related to`: `/plan-migration Backfill the changelog refs owner/repo#90`.
 
-It goes on the plan's `Refs:` line, gets no snapshot comment, and appears in the pull request description as a `Refs` line, which closes nothing.
+It goes on the plan's `Refs:` line, gets no snapshot comment, and appears in the pull request description as a `Refs` line, which closes nothing. A public plan leaves a private repository's issue off that line.
 
 ### Triage Issues
 
@@ -295,9 +296,11 @@ It does the same when another pull request leaves a waiting pull request, or an 
 
 It does the same when the default branch takes a template update after the plan changed an answer in `.copier-answers.yml`: the steps merge the default branch in and render the plan's answers again at the new version.
 
-It leaves out an issue whose files all lie in another repository that is a template project, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+It leaves out an issue whose files all lie in another repository that is a template project, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository, or no command when only one of the two repositories is private.
 
 When that repository is no template project, one without `.template/Get-PlanState.ps1`, it plans the issue as an outside plan and ends the entry once its draft pull request there is open, for you to read and mark ready ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
+
+It takes one entry for each such repository, since its clone holds one outside plan at a time, and names the command that takes the others once `/finish-plan` has retired that plan.
 
 It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same. It leaves out an issue you name that is already closed too, naming the commit that closed it, and makes no worktree for it.
 
@@ -392,6 +395,7 @@ Only the planning session posts; the executor never calls `gh`.
 `/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes only the words named below.
 
 - Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
+  - An issue an outside plan covers never shares that plan with an issue whose files lie elsewhere: the run leaves the others open and names the command that takes them.
   - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
   - With a filter, `max-issues:<n>` bounds the run to the first `<n>` ready issues; it leaves the rest open and names them with the command that takes the next batch, such as `/run-issues-all-in label:feedback max-issues:20` ([ADR-0939](template/docs/decisions/project-template/0939-a-word-bounds-the-issues-an-all-in-filter-run-takes.md)).
   - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.

@@ -482,7 +482,7 @@ try {
         $backfill = Get-ChangelogBackfill
         if ($backfill.Range -ne '-') { $followUps.Add("backfill $($backfill.File) from the releases $($backfill.Range)") }
         if ((Get-Answer 'stack') -eq 'dotnet') {
-            $otherInstructions = @(Get-ChildItem -LiteralPath .github/instructions -Filter '*.instructions.md' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'csharp.instructions.md', 'csharp-tests.instructions.md', 'project-template.instructions.md' } | Sort-Object Name | ForEach-Object Name)
+            $otherInstructions = @(Get-OwnInstruction $project (Join-Path $PSScriptRoot 'template'))
             if ($otherInstructions.Count) { $followUps.Add("reconcile .github/instructions/csharp.instructions.md with $($otherInstructions -join ', ')") }
             foreach ($wrapper in @(Get-CSharpierWrapper $ownable)) { $followUps.Add("drop dotnet csharpier check from $wrapper, which build/dod.ps1 already runs in its Format stage now that .config/dotnet-tools.json names CSharpier (ADR-0148), and update any comment or decision record of the repository's that says build/dod.ps1 doesn't check the formatting") }
             # The template's build settings are a new import, so each list of the build's files must admit them.

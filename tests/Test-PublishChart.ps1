@@ -15,8 +15,8 @@
       wrote, and a failed helm package fails naming it.
     - The push step: with stand-ins for the registry and helm, a version the registry answers 404 for is pushed once to
       oci://ghcr.io/<owner>/charts and its digest is written; a 200 pushes nothing and writes the held digest; a 401 or
-      a 500, a failed login, a failed push, a version missing after the push and a digest that isn't sha256 each fail
-      and write no digest.
+      a 500, a failed login, a failed push, a version missing from five reads after the push and a digest that isn't
+      sha256 each fail and write no digest. A version the registry lists only at a later read after the push passes.
     - The record step: with a stand-in for gh, two entries upload one compact chart.json in the matrix's order, with a
       summary line each; a release holding the same record uploads nothing; one holding another fails without
       uploading; a missing entry fails before the release is read; a failed upload fails naming gh release upload.
@@ -276,9 +276,13 @@ function Get-Random([int]$Maximum) { $Maximum - 1 }
     $detail = "exit $($stored.Code); calls: $($stored.Calls -join ' | '); output: $($stored.Output); GITHUB_OUTPUT: $($stored.GitHubOutput)"
     Check 'push step: a failed push that stored the version stops at the registry''s digest' ($stored.Code -eq 0 -and (& $callsStarting $stored 'helm push') -eq 1 -and $stored.Output.Contains('after try 1') -and $stored.GitHubOutput.Trim() -ceq $digestLine) $detail
 
-    $unlisted = Invoke-PushStep '404,404'
+    $late = Invoke-PushStep '404,404,404,200'
+    $detail = "exit $($late.Code); calls: $($late.Calls -join ' | '); output: $($late.Output); GITHUB_OUTPUT: $($late.GitHubOutput)"
+    Check 'push step: a version the registry lists only at a later read after the push is read again after 5 and then 10 seconds, pushed once, and its digest is written' ($late.Code -eq 0 -and (& $callsStarting $late 'helm push') -eq 1 -and (& $callsStarting $late 'Head ') -eq 4 -and (@($late.Calls | Where-Object { $_.StartsWith('sleep ') }) -join ',') -ceq 'sleep 5,sleep 10' -and $late.GitHubOutput.Trim() -ceq $digestLine) $detail
+
+    $unlisted = Invoke-PushStep '404,404,404,404,404,404'
     $detail = "exit $($unlisted.Code); calls: $($unlisted.Calls -join ' | '); output: $($unlisted.Output)"
-    Check 'push step: a version the registry doesn''t list after the push fails, writing no digest' ($unlisted.Code -ne 0 -and (& $callsStarting $unlisted 'helm push') -eq 1 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
+    Check 'push step: a version the registry doesn''t list in five reads after the push fails, writing no digest' ($unlisted.Code -ne 0 -and (& $callsStarting $unlisted 'helm push') -eq 1 -and (& $callsStarting $unlisted 'Head ') -eq 6 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
 
     $badDigest = Invoke-PushStep '200' "sha256:$('C' * 64)"
     $detail = "exit $($badDigest.Code); output: $($badDigest.Output); GITHUB_OUTPUT: $($badDigest.GitHubOutput)"

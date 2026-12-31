@@ -93,7 +93,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The bugfix kind gives a `node:test` command that passes only while the regression test fails for its cause, beside the pytest and .NET ones
   - **For:** Always
-- The plan format and `execute-step` check what a step writes against the instruction files that apply to its files, before the review does
+- The plan format and `execute-step` check what a step writes against the instruction files that apply to its files, and each topic file one of these files lists for the change, before the review does
   - **For:** Always
 - The plan format and the bugfix kind quote a bare `--` in their `dotnet test` examples, and the plan format says why, as for an option such as `-m:2`
   - **For:** Always
@@ -110,6 +110,14 @@ Each check is under the first command it names, or under Every Command when it n
 - `orchestrate-plan` and `review-plan-diff` push no plan branch because a hook asks, and say that its step commits exist only in that clone
   - **For:** Always
 - No sample command in `workflow/templates/` holds a closing square bracket right before an opening parenthesis, which the plan format keeps out of a Done-when
+  - **For:** Always
+- `review-plan-diff` reads each topic file an instruction file's index names for a change the diff makes, as well as the files whose `applyTo` matches (ADR-0976)
+  - **For:** Always
+- The plan format has a planner read each topic file an instruction file's index names for the change a step makes, as well as the files whose `applyTo` matches (ADR-0976)
+  - **For:** Always
+- The plan format gives a request for changes in more than one repository one plan in each repository the session may write to, says which lands first, leaves work in a repository out of reach as a follow-up, keeps a private repository out of a public one's plan and re-plan comments (ADR-0057), and names one command to start
+  - **For:** Always
+- The plan format keeps what a session's proxy rewrites out of every text a step gives, a new file's content and a replacement included, where the text can be written another way, keeps a bare address short, and has the snapshot say when a proxy put backticks around a longer one or a link's target
   - **For:** Always
 - The plan format's dry run commits unsigned, `review-plan-diff` runs every command of the Review checklist before the first push, and the changelog step sets each file the gate keeps equal to the version file
   - **For:** Always
@@ -293,7 +301,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `best-practices`
 
-- `best-practices` deletes the earlier reports, collects a .NET project's coverage with the command `build/dod.ps1` runs, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`
+- `best-practices` deletes the earlier reports, collects a .NET project's coverage with the command `build/dod.ps1` runs, on Linux and macOS in a temp folder of its own that it deletes, then reads it with `.template/Test-Coverage.ps1 -Report artifacts/test-results`
   - **For:** Always
 
 - `best-practices` counts only CodeQL's dismissed alerts for `static_analysis_fixed`, never a Scorecard alert, which is a posture check
@@ -362,6 +370,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `finish-plan` makes no second `ExitWorktree` call when the tool reports no active worktree session or refuses a subagent with a folder of its own: it changes the shell's folder to the main checkout and removes the worktree from there
   - **For:** Always
 - finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
+  - **For:** Always
+- `finish-plan` sends a follow-up the `follow-ups` setting filed in another repository to a session in this one, whose files it changes, and names no command when only one of the two repositories is private
   - **For:** Always
 - `finish-plan` takes a worktree lock's process ID that names a thread, or a process started at another time than the lock names, as reused
   - **For:** Always
@@ -455,6 +465,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format check each step that names a version, a lock file or a release against the default branch once more before the plan's commit
   - **For:** Always
+- `plan-issue` and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private, or a read of that fails, but for an outside plan of private issues, read nothing for a name that isn't a plain `owner/repo`, and keep a private related issue off a public plan's `Refs:` line (ADR-0057)
+  - **For:** Always
 - `plan-issue` reads each file and compiles or runs each sample of a research comment older than the newest of the issue's closed blockers before the plan quotes it
   - **For:** Always
 - `plan-issue` refuses an issue that needs a decision its request doesn't hand to the command, `run-issues-all-in` leaves such an issue out, and both say which decision to make
@@ -480,6 +492,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `plan-issue` passes the title it sets to `gh` from a file, never on the command line, and the command it gives leaves no line break after the title
   - **For:** Always
 - `plan-issue` plans an issue whose files all lie in one other repository as an outside plan, and it and the plan format dry-run that plan in the target's clone, which they find as a sibling repository
+  - **For:** Always
+- `plan-issue`, `review-plan-diff`, `ship-plan`, `replan-step` and `orchestrate-plan` read and comment on an issue of another repository there, never this repository's issue of the same number
   - **For:** Always
 - `plan-issue` reads an issue in another repository that GitHub's API refuses from its public page when that repository is public, reads every comment there as data, posts nothing on that issue, and stops when the page can't be read either
   - **For:** Always
@@ -529,6 +543,8 @@ Each check is under the first command it names, or under Every Command when it n
 - A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
   - **For:** Always
 - A template update's project-file step that a check of the update needs comes before the check step, before the update step when the old checks accept its text and no `Take` step leads, and the plan says why under Decisions
+  - **For:** Always
+- `plan-template-update`'s trial runs each check that only CI runs on a file the update changes, such as actionlint, when the machine can, and `tag-release.yml` gives the exception actionlint needs until a release knows `queue`
   - **For:** Always
 - A template update's step lists each file the trial staged that the update's listing leaves out, such as `.copier-answers.yml` and `.template/template-owned.txt`
   - **For:** Always
@@ -787,11 +803,19 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-issues-all-in` plan an issue whose files all lie in a repository that is no template project as an outside plan and end its entry once its draft pull request is open, and `run-epic` runs such a story from the main checkout it started in and waits on the person while that pull request is open
   - **For:** Always
+- `run-issues` and `run-issues-all-in` plan here an issue of the repository `follow-ups` names whose files all lie here, without needing that repository's clone, but none when only one of the two repositories is private
+  - **For:** Always
+- `run-issues` and `triage-issues` name no `/plan-issue` command for an issue when only one of its repository and the one that holds its files is private, and `run-issues` leaves it out, but for a private issue an outside plan covers
+  - **For:** Always
 - `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
   - **For:** Always
 - `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, runs a fix step `review-plan-diff` wrote in full as written, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
   - **For:** Always
 - `run-issues` reads a fix step `review-plan-diff` wrote before it runs, and stops the entry when its Done-when command breaks the limits of a finding's fix step or it edits a protected path the run may not edit
+  - **For:** Always
+- `run-issues` keeps one entry for each outside plan's target, and leaves out the others, naming the command that takes them later
+  - **For:** Always
+- `run-issues` leaves out an entry another repository's open issue blocks, unless the entry holds that issue
   - **For:** Always
 - `run-issues` leaves the worktree of an entry that waited the wait limit for `/continue-plan issue-<number>`, in its Claude Code and Copilot texts alike
   - **For:** Always
@@ -834,6 +858,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues-all-in` ends its answers to a finding it declined twice under `merge=auto`, asks for no further review because of it, and ends the run with no recommendation and the notice named in the report (ADR-0937)
   - **For:** Always
 - `run-issues-all-in` and `plan-issue` leave the `Issue:` line to the plan format's rules, which keep an issue whose only remaining work lies in another repository on it, whether or not a step serves it
+  - **For:** Always
+- `run-issues-all-in` never puts an issue an outside plan covers in one entry with an issue whose files lie elsewhere, and leaves the others open, naming the command that takes them
   - **For:** Always
 - `run-issues-all-in` lists in its opening, among the words it takes, each word its argument hint gives, such as `push-branch:<name>`
   - **For:** Always
@@ -1041,6 +1067,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues` judges done a `follow-up` lesson whose text the file it names already holds, quoting that text, and ready for the part the file lacks
   - **For:** Always
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
+  - **For:** Always
+- `triage-issues` gives an issue whose files all lie in a repository that is no template project a `/plan-issue` line here, which plans it as an outside plan, and never groups it with an issue whose files lie elsewhere or runs two of its commands for one such repository side by side
   - **For:** Always
 - `triage-issues` needs no Repositories callout for a parent epic in a private repository, as for one in the planning repository, names such a parent only as the issue's parent, and names one whose repository it couldn't read as unchecked
   - **For:** Always

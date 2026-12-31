@@ -6,6 +6,8 @@
 # advisory run is one pull request. A new .NET SDK major isn't offered: moving to a new .NET major is a planned
 # migration (/plan-migration). A docker entry a project adds ignores major updates of its base images the same way. One
 # update comes apart: a new release of the NCode Review action (NCodeGroup/code-review) has a pull request of its own.
+# Each title and commit subject starts with chore(deps), or chore(deps-dev) for a development dependency, as
+# Conventional Commits has it (the template's ADR-0978); code-review-auto-merge.yml reads no title.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -19,6 +21,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       # Dependabot puts an update in the first group that matches it, so this one comes before the catch-all group:
       # .github/workflows/code-review-auto-merge.yml merges only a pull request whose one change is the NCode Review
@@ -37,6 +42,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       nuget:
         patterns: ["*"]
@@ -49,6 +57,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
@@ -59,6 +70,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       pip:
         patterns: ["*"]
@@ -73,6 +87,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       {{ ecosystem }}:
         patterns: ["*"]
@@ -88,6 +105,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
@@ -99,3 +119,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
