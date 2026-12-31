@@ -250,7 +250,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - The badge page with a blank line before its Where It Stands heading and, only where `contributions` is `open`, its `dco` row in the Toward Silver table
   - The badge page and the criteria map citing what `CONTRIBUTING.md` says, which it says, never a heading or a list item by number
   - `GOVERNANCE.md` and `docs/architecture.md` never saying the project starts with `release: none`
-  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
+  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, and on .NET alone deletes the collector's files, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
   - Its Coverage check collects the coverage on .NET with the command `build/dod.ps1`'s Test stage runs, never with coverlet's collector, whose reports `.template/Test-Coverage.ps1` doesn't find
   - Its `static_analysis_fixed` row leaves out Scorecard's dismissed alerts, which are posture checks, exactly on a stack CodeQL analyzes: .NET, Node.js or Python
   - With `best_practices_project`, the answer recorded and the badge in `README.md`, `docs/best-practices-badge.md` and the criteria page; and Copier refusing a project number that isn't digits
