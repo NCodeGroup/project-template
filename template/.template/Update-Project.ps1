@@ -1864,13 +1864,35 @@ function Get-NuGetLogistics {
         }
     }
 
-    $elements = 'ImplicitUsings', 'Nullable', 'LangVersion', 'PublishRepositoryUrl', 'EmbedUntrackedSources', 'IncludeSymbols', 'SymbolPackageFormat', 'DocumentationFile'
+    # The value build/ProjectTemplate.props gives each setting. It gives DocumentationFile none, since the SDK names
+    # that file, so any value of it is one the template makes needless.
+    $templateValues = [ordered]@{
+        ImplicitUsings = 'enable'; Nullable = 'enable'; LangVersion = 'latest'; PublishRepositoryUrl = 'true'
+        EmbedUntrackedSources = 'true'; IncludeSymbols = 'true'; SymbolPackageFormat = 'snupkg'; DocumentationFile = $null
+    }
     foreach ($file in $projectFiles | Where-Object { $_.Name -like '*.csproj' -or $_.Name -in 'Directory.Build.props', 'Directory.Packages.props' }) {
         $text = Get-Content -LiteralPath $file.Full -Raw
-        $repeated = @($elements | Where-Object { $text -match "<$_[\s>]" })
+        $settings = $text -replace '(?s)<!--.*?-->'
+        # A setting with another value differs from the template on purpose, so it is named nowhere; one whose value a
+        # condition or a property decides can't be compared here, and the finding says so.
+        $repeated = @()
+        $uncompared = @()
+        foreach ($element in $templateValues.Keys) {
+            $given = @([regex]::Matches($settings, "(?s)<$element(?<attributes>\s[^>]*)?>(?<value>.*?)</$element\s*>"))
+            if (-not $given.Count) { continue }
+            $open = @($given | Where-Object { $_.Groups['attributes'].Value -match '\bCondition\s*=' -or $_.Groups['value'].Value.Contains('$(') })
+            $plain = @($given | Where-Object { $_ -notin $open })
+            if ($null -eq $templateValues[$element]) { $repeated += $element }
+            elseif (@($plain | Where-Object { $_.Groups['value'].Value.Trim() -ne $templateValues[$element] }).Count) { continue }
+            elseif ($open.Count) { $uncompared += $element }
+            else { $repeated += $element }
+        }
         if ($text -match '<Package(Reference|Version)\b[^>]*\bInclude\s*=\s*"Microsoft\.SourceLink\.GitHub"') { $repeated += 'Microsoft.SourceLink.GitHub' }
         if ($repeated.Count) {
             [pscustomobject]@{ Kind = 'RepeatedSettings'; Message = "$($file.Path) repeats settings build/ProjectTemplate.props makes: $($repeated -join ', '). Delete them, or keep one only to differ from the template on purpose." }
+        }
+        if ($uncompared.Count) {
+            [pscustomobject]@{ Kind = 'UncomparedSettings'; Message = "$($file.Path) sets $($uncompared -join ', ') by a condition or a property, so this check can't tell whether they repeat build/ProjectTemplate.props: delete each that always gives the template's value." }
         }
     }
 
