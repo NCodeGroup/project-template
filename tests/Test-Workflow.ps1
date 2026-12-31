@@ -2333,6 +2333,10 @@ $m = @(Get-MissingText (Get-CommandCopies 'finish-plan') 'while its files are he
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'with the repository whose session takes it up')
 $m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'name no command for that one, and say that a person settles where it''s planned')
 Check 'workflow: finish-plan sends a follow-up the follow-ups setting filed in another repository to a session in this one' (-not $m) ($m -join '; ')
+# No plan puts a private repository's text on a public issue, or names a private issue in a public pull request.
+$m = @(Get-MissingText $planFormatFiles ('Plan no issue across a difference in visibility', 'When only one of them is, stop, change no file and post nothing', 'a failed read never shows whether a repository is private', 'an outside plan whose every issue is private', 'leave it off the `Refs:` line, name it nowhere in the plan', 'An outside plan of a private repository for a public issue names and quotes nothing of its own repository either'))
+$m += @(Get-MissingText $issuePlanFiles 'make the check of a difference in visibility that When the Request Names an Issue below gives here')
+Check 'workflow: plan-issue and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private' (-not $m) ($m -join '; ')
 # An issue written owner/repo#number is read and commented on in that repository.
 $m = @(Get-MissingText (Get-CommandCopies 'plan-issue') 'never on this repository''s issue of that number')
 $m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'whose comments come from that path too')
