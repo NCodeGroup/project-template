@@ -2325,6 +2325,20 @@ $epicRunnerFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\ru
 $epicCloudFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md'
 $m = @(Get-MissingText $epicRunnerFiles ('except for the `Take <repository> <version>` steps below, which may change one', 'lists under Decisions each protected path the step changes'))
 Check 'workflow: the run-epic Take step may change a protected path, and the plan lists each one under Decisions' (-not $m) ($m -join '; ')
+# A blocker the run keeps for a plan here, held by another entry, still leaves the blocked entry out.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'that the blocked issue''s own entry doesn''t hold is always work this run doesn''t do')
+Check 'workflow: run-issues leaves out an entry another repository''s open issue blocks, unless the entry holds that issue' (-not $m) ($m -join '; ')
+# A follow-up filed where follow-ups says changes files here, so a session here takes it up.
+$m = @(Get-MissingText (Get-CommandCopies 'finish-plan') 'while its files are here, as one to take up from a session in this repository')
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'with the repository whose session takes it up')
+Check 'workflow: finish-plan sends a follow-up the follow-ups setting filed in another repository to a session in this one' (-not $m) ($m -join '; ')
+# An issue written owner/repo#number is read and commented on in that repository.
+$m = @(Get-MissingText (Get-CommandCopies 'plan-issue') 'never on this repository''s issue of that number')
+$m += @(Get-MissingText (Get-CommandCopies 'review-plan-diff') 'whose comments come from that path too')
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') 'or its own repository''s path when it is written')
+$m += @(Get-MissingText (Get-CommandCopies 'replan-step') 'for an issue written `<owner/repo>#<number>`')
+$m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') 'for an issue written `<owner/repo>#<number>`')
+Check 'workflow: plan-issue, review-plan-diff, ship-plan, replan-step and orchestrate-plan read and comment on an issue of another repository there' (-not $m) ($m -join '; ')
 # An issue kept in the repository the Landing section's follow-ups names, whose files all lie here, is planned here.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Keep one for a plan here when the `landing` line''s `follow-ups` names its repository', 'puts every file its work changes in this repository', 'print different values, since a public pull request would name a private issue, and a public issue would get a private repository''s plan and comments, or when either read fails, naming the call', 'For an issue kept either way, every call below that reads'))
 Check 'workflow: run-issues plans here an issue of the repository follow-ups names whose files all lie here, but never a private one from a public repository' (-not $m) ($m -join '; ')
