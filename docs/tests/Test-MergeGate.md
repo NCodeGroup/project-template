@@ -20,6 +20,7 @@
   - `-Landing -PullRequest` refuses a pull request whose description's `Release:` line names another version than `version.json` holds at its head or carries a prerelease label, or whose description or `version.json` it can't read, and needs no such line under `release: none`, in a description without one or at a head without `version.json` (ADR-0945)
   - It also refuses a `Release:` line that starts with a version but isn't `major.minor.patch` alone, such as `1.2`, `v2` or `1.2.3 (patch)`, and takes a line of prose as no line; such a line, and one with a prerelease label, is refused at a head without `version.json` too
   - It refuses the version another landing pull request names, one into the default branch with auto-merge on or in the merge queue, whether or not the head has a `version.json`, and is not readable when the list can't be read, is no list or isn't JSON, or when that pull request's events can't be read (ADR-0969)
+  - It reads a list whose end is missing, of the rulesets, the open merge-gate issues, the open pull requests or a pull request's reviews, as no JSON, never as a whole list
   - A pull request whose answer names no 40-digit head commit, or a `version.json` read answered 404 for another reason than `Not Found`, is not readable
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
   - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
