@@ -12,10 +12,10 @@ These conventions come from the project template, for every `.cs` file. Test pro
 The sections below hold the rules for every C# file. The rules of one topic are in a file of that topic, which loads with the files its `applyTo` names. A path can't show everything a change does, so before a change this list names, read the topic's file, whichever file the change is in (ADR-0976):
 
 - `.github/instructions/csharp-serialization.instructions.md`: a change that reads or writes JSON, stores or sends a payload, parses or formats a value meant for machines, compares an opaque key, or does arithmetic on times.
-- `.github/instructions/csharp-configuration.instructions.md`: a change that registers a service, changes `Program.cs`, gives a singleton state, adds an extension member, or adds, reads or validates a setting.
-- `.github/instructions/csharp-state.instructions.md`: a change that reads or writes a record more than one request or instance can touch, caches, counts, locks or accepts something once, sends or receives a message or a webhook, or adds a hosted service or other background work.
-- `.github/instructions/csharp-http.instructions.md`: a change that adds or changes an endpoint, a page, middleware, a cookie, a redirect or a health check, builds a URL the app publishes, or calls another service.
-- `.github/instructions/csharp-telemetry.instructions.md`: a change that writes a log entry, or adds, renames or removes an event ID, a metric, a span or an attribute of one.
+- `.github/instructions/csharp-configuration.instructions.md`: a change that registers a service, changes `Program.cs`, gives a singleton state, adds an extension member or a seeder, or adds, reads or validates a setting.
+- `.github/instructions/csharp-state.instructions.md`: a change that reads or writes a record more than one request or instance can touch, caches, counts, locks or accepts something once, sends or receives a message or a webhook, adds a table that grows with use, writes data to the local file system, or adds a hosted service or other background work.
+- `.github/instructions/csharp-http.instructions.md`: a change that adds or changes an endpoint, a page, middleware, a cookie, a redirect or a health check, builds a URL the app publishes, sets up Data Protection or `AllowedHosts`, or calls another service.
+- `.github/instructions/csharp-telemetry.instructions.md`: a change that writes a log entry, sets up logging providers, or adds, renames or removes an event ID, a metric, a span or an attribute of one.
 - `.github/instructions/csharp-build.instructions.md`: a change that adds or updates a package, changes a project, solution or build file, a version, a suppressed warning or a file header, or moves, renames or deletes C# files.
 - `.github/instructions/csharp-ef-core.instructions.md`: a change that adds or changes an entity, its mapping, a `DbContext`, a migration, raw SQL in the model or an interceptor of saves.
 
