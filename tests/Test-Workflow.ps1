@@ -2315,7 +2315,7 @@ Check 'workflow: the decision-records kind rule says it wins over the label rule
 $m = @(Get-MissingText $triageFiles 'gets no `/plan-issue` line here, since `run-issues` leaves such an issue out of its queue')
 Check 'workflow: triage routes an issue whose files all lie in another repository to that repository' (-not $m) ($m -join '; ')
 # A run that names no issues takes only triage's plan-issue lines, so an issue an outside plan covers gets one.
-$m = @(Get-MissingText $triageFiles ('unless that repository is no template project, as below', 'is grouped and planned here like any other, with a `/plan-issue #<number>` line among the commands above, which plans it as an outside plan', 'Never group it with an issue whose files lie elsewhere', 'and say that the command they give works only in one'))
+$m = @(Get-MissingText $triageFiles ('unless that repository is no template project, as below', 'is grouped and planned here like any other, with a `/plan-issue #<number>` line among the commands above, which plans it as an outside plan', 'Never group it with an issue whose files lie elsewhere', 'say that each waits until `/finish-plan` has retired the plan before it there', 'and say that the command they give works only in one'))
 Check 'workflow: triage gives an issue whose files all lie in a repository that is no template project a plan-issue line here' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('is no protected path of its own when a change edits only that source and runs the generator', 'A copy edited by hand, or written from a protected source or by a protected generator, is a protected path as before'))
