@@ -396,6 +396,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET
 - `csharp.instructions.md` lists each topic file with the change that needs it, and keeps the heading of each section that moved to one, with a line that names the file (ADR-0976)
   - **For:** .NET
+- Each `.claude/rules/csharp-<topic>.md` gives its `paths` and names one topic file that exists, and each topic file, the one for tests included, has exactly one such rules file (ADR-0976)
+  - **For:** .NET, with Claude Code
 - The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules say how to add a project to a `.slnx` without CRLF line endings

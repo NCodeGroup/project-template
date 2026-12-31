@@ -939,6 +939,28 @@ foreach ($case in $cases) {
                 foreach ($heading in $headings) { if (-not $csharpIndex.Contains("`n## $heading`n`nThe rules are in $topicPath.`n")) { "$($file.Name): csharp.instructions.md doesn't point to it under ## $heading" } }
             })
         Check "${name}: csharp.instructions.md lists each topic file with the change that needs it, and keeps the heading of each section that moved to one" ($topicFiles.Count -gt 0 -and -not $topicFaults) ($topicFaults -join '; ')
+        # Claude Code reads a topic file only through a rules file that gives its paths, so each has exactly one.
+        if ('claude' -in $tools) {
+            $ruledTopics = @(Get-ChildItem -LiteralPath (Join-Path $dest '.github/instructions') -Filter 'csharp-*.instructions.md' -File | ForEach-Object Name)
+            $topicsNamed = [Collections.Generic.List[string]]::new()
+            $topicRuleFaults = @(
+                foreach ($file in Get-ChildItem -LiteralPath (Join-Path $dest '.claude/rules') -Filter 'csharp-*.md' -File) {
+                    $topicRule = [IO.File]::ReadAllText($file.FullName) -replace "`r"
+                    if ($topicRule -cnotmatch '\A---\npaths:\n(  - "[^"\n]+"\n)+---\n') { "$($file.Name): gives no paths" }
+                    $topics = @([regex]::Matches($topicRule, '`\.github/instructions/(csharp-[^`/]+\.instructions\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+                    if ($topics.Count -ne 1) { "$($file.Name): names $($topics.Count) topic files, not one" }
+                    foreach ($topic in $topics) {
+                        $topicsNamed.Add($topic)
+                        if ($topic -cnotin $ruledTopics) { "$($file.Name): names $topic, which doesn't exist" }
+                    }
+                }
+                foreach ($topic in $ruledTopics) {
+                    $ruleCount = @($topicsNamed | Where-Object { $_ -ceq $topic }).Count
+                    if ($ruleCount -ne 1) { "${topic}: $ruleCount rules files name it, not one" }
+                }
+            )
+            Check "${name}: each .claude/rules/csharp-<topic>.md gives its paths and names one topic file that exists, and each topic file has one such rules file" ($ruledTopics.Count -gt 1 -and -not $topicRuleFaults) ($topicRuleFaults -join '; ')
+        }
         Check "${name}: the C# conventions say a project scopes one of their rules in an instruction file of its own with the same applyTo" ($csharpRules.Contains('writes the scope in an instruction file of its own whose `applyTo` covers the same files')) 'csharp.instructions.md'
         Check "${name}: the C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules" ($csharpRules.Contains('No behavior-selecting flag parameters on the public surface: a `public` or `protected` member other assemblies can call.') -and $csharpRules.Contains('A flag on an internal or private member is judged by the Clean Code rules below.')) 'csharp.instructions.md'
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) and array creation aren't calls" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('`nameof(...)` isn''t a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one.')) 'csharp.instructions.md'
