@@ -4087,6 +4087,8 @@ $m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCo
 Check 'workflow: only a Done-when''s own text keeps off the network, and a run that a download alone failed runs once more' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('or the snapshot is stale, as Open Pull Requests below says', 'and a pull request of this repository that names it merged or closed after the comment was posted.', 'A snapshot that isn''t stale keeps its issue planned, also when nothing here shows its plan'))
 Check 'workflow: triage-issues takes a plan snapshot as stale only on the three conditions plan-issue checks' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('`/plan-issue <owner/repo>#<a> <owner/repo>#<b> <owner/repo>#<c>`, to run there too, with at most three issues each'))
+Check 'workflow: triage-issues bundles issues whose files lie in another template project as plan-issue lines of at most three' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

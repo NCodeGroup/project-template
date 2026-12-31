@@ -1086,3 +1086,5 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` takes a plan snapshot as stale only when no open pull request and no worktree's plan names the issue and a pull request that names it merged or closed after the snapshot, as `plan-issue` does, so it offers no issue another session may hold
   - **For:** Always
+- `triage-issues` gives a bundle of issues whose files all lie in another template project as one `/plan-issue` line of at most three issues, to run in that project's clone
+  - **For:** Always

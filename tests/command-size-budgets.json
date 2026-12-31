@@ -359,7 +359,7 @@
     ".claude/command-parts/triage-issues/open-pull-requests.md": 3098,
     ".claude/command-parts/triage-issues/steps-1.md": 12830,
     ".claude/command-parts/triage-issues/steps-2.md": 12370,
-    ".claude/command-parts/triage-issues/steps-3.md": 8571,
+    ".claude/command-parts/triage-issues/steps-3.md": 8904,
     ".claude/command-parts/triage-issues/template-feedback.md": 9657,
     ".claude/commands/address-feedback.md": 14678,
     ".claude/commands/analyze-architecture.md": 10467,
@@ -438,7 +438,7 @@
     ".github/prompts/run-issues-all-in.prompt.md": 43911,
     ".github/prompts/run-issues.prompt.md": 209007,
     ".github/prompts/ship-plan.prompt.md": 195237,
-    ".github/prompts/triage-issues.prompt.md": 62691,
+    ".github/prompts/triage-issues.prompt.md": 63024,
     ".github/skills/address-feedback/SKILL.md": 15326,
     ".github/skills/address-feedback/references/checkout.md": 7236,
     ".github/skills/address-feedback/references/plan-fixes.md": 9825,
@@ -794,7 +794,7 @@
     ".github/skills/triage-issues/references/open-pull-requests.md": 3098,
     ".github/skills/triage-issues/references/steps-1.md": 12830,
     ".github/skills/triage-issues/references/steps-2.md": 12370,
-    ".github/skills/triage-issues/references/steps-3.md": 8571,
+    ".github/skills/triage-issues/references/steps-3.md": 8904,
     ".github/skills/triage-issues/references/template-feedback.md": 9657
   }
 }
