@@ -212,6 +212,7 @@ function Invoke-Process([string]$FileName, [string[]]$Arguments, [string]$Workin
 function Invoke-Script([string]$File, [string[]]$Arguments, [string]$WorkingDirectory, [string]$Label) {
     $body = {
         param([string]$File, [string[]]$Arguments, [string]$Folder)
+        # Moves the caller: only the runspace this block has to itself, never the script's own session.
         Set-Location -LiteralPath $Folder
         $global:LASTEXITCODE = 0
         $errors = [Collections.Generic.List[string]]::new()

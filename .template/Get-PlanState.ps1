@@ -898,6 +898,7 @@ function Start-Concurrent([string]$Folder, [string]$Command, [object[]]$Argument
     $null = $shell.AddScript({
             param($Folder, $Command, $Arguments)
             $ErrorActionPreference = 'Stop'
+            # Moves the caller: only the runspace this block has to itself, never the script's own session.
             Set-Location -LiteralPath $Folder
             $value = & $Command @Arguments 2>$null
             [pscustomobject]@{ Value = $value; ExitCode = $LASTEXITCODE }
