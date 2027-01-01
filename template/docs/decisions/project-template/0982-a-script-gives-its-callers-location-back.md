@@ -53,4 +53,4 @@ can.
 ## References
 
 - `.template/Test-ScriptLocation.ps1`, `.github/workflows/ci.yml`, `build/dod.ps1`
-- NCodeGroup/project-template#2113
+- [#2113](https://github.com/NCodeGroup/project-template/issues/2113)
