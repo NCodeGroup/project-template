@@ -298,6 +298,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `address-feedback` has its planner still check what other unlanded work claims, though its worktree section is done for the branch
   - **For:** Always
 - `address-feedback` lists a bot's item for approval by the files its fix would edit, as `run-feedback` sorts a finding, never by its thread's path alone
+  - An approval covers the paths the question gave for the item, which the planner gets and the check before the push reads
   - **For:** Always
 
 ## `analyze-decision`
@@ -496,6 +497,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `plan-issue` refuses an issue that needs a decision its request doesn't hand to the command, `run-issues-all-in` leaves such an issue out, and both say which decision to make
   - **For:** Always
 - `plan-issue` takes a title's `(waits on …)` off once its blockers closed and reads a wait's callout after the Repositories callout, and the changelog rules name the plan that ends a pre-release
+  - It keeps the callout while a "blocked by" link names an open issue
   - **For:** Always
 - `plan-issue`'s Copilot skill reads its numbered steps from the parts `issue-steps-1` and `issue-steps-2` and the choice of its kind from `choosing-the-kind`, which every run reads, and each kind's instructions, the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
   - **For:** Always
@@ -638,6 +640,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` keeps a blank line off both ends of a fix step's text to find and of its replacement, as the script that applies them does
   - **For:** Always
 - `review-plan-diff` posts one short comment on each issue of the steps it adds, with the files they change, as `replan-step` does for a re-plan
+  - Neither posts an outside plan's comment to an issue in a repository of another owner
   - **For:** Always
 - `review-plan-diff` merges a default branch that moved into a scratch clone and runs its suites there, and its dry run applies each fix step from the plan's own `PLAN.md`
   - **For:** Always
