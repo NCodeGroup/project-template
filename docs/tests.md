@@ -82,6 +82,7 @@ Suites that share a checks page are grouped on purpose: `tests/Test-ProjectUpdat
 - [`tests/Test-ReproducibleBuild.ps1`](tests/Test-ReproducibleBuild.md)
 - [`tests/Test-ScorecardAlerts.ps1`](tests/Test-ScorecardAlerts.md)
 - [`tests/Test-ScriptAnalyzer.ps1`](tests/Test-ScriptAnalyzer.md)
+- [`tests/Test-ScriptLocation.ps1`](tests/Test-ScriptLocation.md)
 - [`tests/Test-SignOff.ps1`](tests/Test-SignOff.md)
 - [`tests/Test-Template.ps1`](tests/Test-Template.md)
 - [`tests/Test-TemplateDotnet.ps1`](tests/Test-Template.md), among `tests/Test-Template.ps1`'s checks

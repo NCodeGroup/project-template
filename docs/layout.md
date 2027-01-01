@@ -107,6 +107,7 @@
 - `tests/Test-FileHeaders.ps1`: Test the file header check every project gets
 - `tests/Test-Readme.ps1`: Test the README layout check a .NET library gets
 - `tests/Test-DecisionIndex.ps1`: Test the decision index check every project gets as `.template/Test-AdrIndex.ps1`
+- `tests/Test-ScriptLocation.ps1`: Test the check every project gets that a PowerShell script gives its caller's location back, `.template/Test-ScriptLocation.ps1`
 - `tests/Test-DotnetVersionProse.ps1`: Check that no Markdown file names a .NET version
 - `tests/Test-LibraryRelease.ps1`: Test the checks that name an assembly version to keep and a second NuGet publisher, `Get-PublishedPackageVersion`, the baseline check and the file header check and the package metadata comparison with the newest published package
 - `tests/Test-PublishRelease.ps1`: Test `template/.template/Publish-Release.ps1`, which this repository's `.github/workflows/release.yml` and a project's `.github/workflows/tag-release.yml` run to tag and publish a release when it merges
@@ -228,7 +229,7 @@
   - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-Evals.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1` and `tests/Test-KanbanBoard.ps1`.
   - Runs `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-MergeHotspots.ps1`, `tests/Test-DefaultBranchCheck.ps1`, `tests/Test-CodeQLAlerts.ps1`, `tests/Test-BreakGlassRevert.ps1` and `tests/Test-Markdown.ps1`.
-  - Runs `tests/Test-MergeGate.ps1`.
+  - Runs `tests/Test-MergeGate.ps1` and `tests/Test-ScriptLocation.ps1`.
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.
     - With `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`, also with `-Scenario rest`, `-Scenario resume-claude` and `-Scenario resume-copilot`.
