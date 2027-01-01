@@ -914,6 +914,7 @@ foreach ($case in $cases) {
     Check "${name}: project-template.instructions.md names a split command's parts among the files the template owns exactly where the project takes Claude Code" ($rulesText.Contains('the generated commands in `.claude/commands/` and their parts in `.claude/command-parts/`') -eq ('claude' -in $tools)) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says a project's check reads a split skill or Claude Code command through .template/read-skill.mjs" ($rulesText.Contains('reads the skill through `node .template/read-skill.mjs <skill folder> --output <file>` and the command the same way, by its file')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says each update lists the files the template owns in .template/template-owned.txt" ($rulesText.Contains('Each update lists the files the template owns in this project, one per line, in `.template/template-owned.txt`')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md has a public issue name a private blocker only through its link" (($rulesText -replace '\s+', ' ').Contains('A public issue names a blocker in a private repository only through that link, as ADR-0981 says')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says a public document links a private epic's public issues, never the epic" (($rulesText -replace '\s+', ' ').Contains('links an epic only when it is public: for an epic in a private repository, such as the planning repository, it links the public issues that carry the direction instead')) 'project-template.instructions.md'
     if ($case.Stack -eq 'dotnet') {
         # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
@@ -2030,6 +2031,13 @@ $listProject = Join-Path $Work 'new-project-list'
 & (Join-Path $repoRoot 'New-Project.ps1') -Path $listProject -Template $tpl -Ref v0.1.0 -Defaults -Data @{ project_name = 'List Answer'; stack = 'other'; workflow_tools = 'claude', 'copilot' } | Out-Null
 $listAnswers = [IO.File]::ReadAllText((Join-Path $listProject '.copier-answers.yml')) -replace "`r`n", "`n"
 Check 'New-Project: a list answer in -Data reaches Copier' (($listAnswers -match '(?m)^workflow_tools:\n- claude\n- copilot\n') -and -not (Test-Path (Join-Path $listProject '.github\agents\hybrid-planner.agent.md'))) $listAnswers
+# The answer file wraps a value past 80 columns and can write an apostrophe twice, so the text is short and read back as
+# one.
+$quoteText = "The Group's client for the vendor's API"
+$quoteProject = Join-Path $Work 'new-project-apostrophe'
+& (Join-Path $repoRoot 'New-Project.ps1') -Path $quoteProject -Template $tpl -Ref v0.1.0 -Defaults -Data @{ project_name = 'Apostrophe'; project_description = $quoteText; stack = 'other' } | Out-Null
+$quoteLost = @('README.md', 'AGENTS.md', '.copier-answers.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $quoteProject $_)).Replace("''", "'").Contains($quoteText) })
+Check 'New-Project: a description in -Data keeps its apostrophes in README.md, AGENTS.md and the answers' ($quoteLost.Count -eq 0) "lost in $($quoteLost -join ', ')"
 $hooksPath = (git -C $listProject config core.hooksPath) -join ''
 $pushMode = (git -C $listProject ls-files -s .githooks/pre-push) -join ''
 Check 'New-Project: enables the hooks with an executable pre-push' (($hooksPath -eq '.githooks') -and $pushMode.StartsWith('100755')) "$hooksPath $pushMode"

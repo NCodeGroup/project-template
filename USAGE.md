@@ -388,6 +388,8 @@ The plan records it on an `Issue:` line under its title and posts itself to each
 
 A re-plan that changes the Decisions or adds or removes steps posts a short follow-up on the issues those steps serve, or on every issue of the plan when it changes what the plan does or leaves out, such as its Goal; a change that only keeps a list in Out of scope current comments on the changed steps' issues alone.
 
+A review that adds steps posts a short comment too, on the issues those steps serve. When an issue asks for a person's exact steps in a comment, the planning session posts them right after the snapshot.
+
 When you ask for the push, the pull request description gets a short summary of the plan and `Closes #42`. `/run-issues` writes it again after each review round that adds fix steps, so it describes the plan that lands, keeping the `Release:` line the release workflow reads when the pull request merges.
 
 Only the planning session posts; the executor never calls `gh`.
@@ -449,6 +451,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - A follow-up a story covers that already sits under another epic moves under this one only when you approve that move.
   - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
   - An open issue a new story blocks without covering it, such as one that names a placeholder blocker, gets its "blocked by" link to that story, and its callout, `Depends on` section and title name it.
+    - A public issue names a story in a private repository only through that link ([ADR-0981](template/docs/decisions/project-template/0981-a-public-issue-names-a-private-blocker-only-through-its-link.md)).
   - A body that names a story filed after it names it by a placeholder until every story is filed, then gets the story's number.
   - Its reply names the one run that takes the stories next: `/run-epic #12` when any story lands in another repository, else `/run-issues epic:#12`.
 - `/triage-issues epic:#12` lists the epic's open stories in that order.

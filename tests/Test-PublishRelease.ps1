@@ -18,11 +18,12 @@
     digits as none, and it stops with gh's message when the pull request lookup fails. The stand-in also accepts the
     call that starts publish.yml. Also checks that it starts publish.yml once, on the tag, after publishing the release
     when publish.yml has a workflow_dispatch trigger, starts nothing on a second run or without a publish.yml, and fails
-    naming the trigger when publish.yml has none, and fails naming publish.yml and the tag when starting it fails. Also
-    checks that it starts publish-image.yml the same way, beside publish.yml, and fails naming its trigger when it has
-    none. Also checks that, with no publish-image.yml, it starts publish-chart.yml the same way and fails naming its
-    trigger when it has none, and that with both it starts publish-image.yml only. Also runs publish-image.yml's tag
-    check. Also checks that with a nuget_publisher answer in
+    naming the trigger when publish.yml has none, and fails naming publish.yml and the tag when starting it fails and
+    no run of it appears on the tag; when one does, at once or after a few looks, it passes; and when its runs can't be
+    read it fails saying so. Also checks that it starts publish-image.yml the same way, beside publish.yml, and fails
+    naming its trigger when it has none. Also checks that, with no publish-image.yml, it starts publish-chart.yml the
+    same way and fails naming its trigger when it has none, and that with both it starts publish-image.yml only. Also
+    runs publish-image.yml's tag check. Also checks that with a nuget_publisher answer in
     .copier-answers.yml it starts the workflow the answer names instead of publish.yml, with the tag as input only
     when its workflow_dispatch trigger declares a tag input, and fails naming the workflow, the answer and the
     trigger when it has none. It also fails, after starting the others, naming the answer and each workflow it names
@@ -112,7 +113,8 @@ $standIn = Join-Path $temp 'gh.ps1'
 # repos/{owner}/{repo}/releases -f tag_name=<tag> ... -F body=@<file>` copies the notes to it, `api
 # repos/{owner}/{repo}/commits/<sha>/pulls` prints pulls.json (or [], or a 500 when PUBLISH_RELEASE_TEST_PULLS_ERROR is set),
 # a workflow's dispatch succeeds and is logged in runs.log as the workflow's name and ref (or prints a 500 when
-# PUBLISH_RELEASE_TEST_DISPATCH_ERROR is set), `api
+# PUBLISH_RELEASE_TEST_DISPATCH_ERROR is set: 'started' logs the run all the same, and 'late' logs it too but has the
+# next two reads of the runs answer none), `api
 # repos/{owner}/{repo}/actions/workflows/<name>/runs?branch=<tag>&per_page=1` answers total_count, the dispatches
 # runs.log holds for that name and tag (or a 500 when PUBLISH_RELEASE_TEST_RUNS_ERROR is set), and every call is
 # logged.
@@ -200,12 +202,17 @@ if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/commits/[
     exit 0
 }
 if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/actions/workflows/(?<name>[^/]+)/dispatches$') {
-    if ($env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
-    Add-Content -LiteralPath (Join-Path $releases 'runs.log') -Value "$($Matches.name) $(@($args -match '^ref=')[0] -replace '^ref=')"
+    $mode = "$env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR"
+    if ($mode -in '', 'started', 'late') { Add-Content -LiteralPath (Join-Path $releases 'runs.log') -Value "$($Matches.name) $(@($args -match '^ref=')[0] -replace '^ref=')" }
+    if ($mode -eq 'late') { Set-Content -LiteralPath (Join-Path $releases 'hidden-reads') -Value '2' }
+    if ($mode) { 'gh: Server Error (HTTP 500)'; exit 1 }
     exit 0
 }
 if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/actions/workflows/(?<name>[^/]+)/runs\?branch=(?<tag>[^&]+)&per_page=1$') {
     if ($env:PUBLISH_RELEASE_TEST_RUNS_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
+    $hidden = Join-Path $releases 'hidden-reads'
+    $left = if (Test-Path -LiteralPath $hidden) { [int](Get-Content -Raw -LiteralPath $hidden) } else { 0 }
+    if ($left -gt 0) { Set-Content -LiteralPath $hidden -Value ($left - 1); '{"total_count":0,"workflow_runs":[]}'; exit 0 }
     $runs = Join-Path $releases 'runs.log'
     $count = if (Test-Path -LiteralPath $runs) { @(Get-Content -LiteralPath $runs | Where-Object { $_ -eq "$($Matches.name) $($Matches.tag)" }).Count } else { 0 }
     "{`"total_count`":$count,`"workflow_runs`":[]}"
@@ -960,7 +967,24 @@ exit 0
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR = '1'
     try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR }
-    Check 'publish.yml start that fails: it fails and names publish.yml and the tag' ($run.Code -ne 0 -and $run.Output -match 'publish\.yml' -and $run.Output -match 'v0\.2\.0' -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0'))) $run.Output
+    $runReads = @(@(Get-Calls) -match '/actions/workflows/publish\.yml/runs').Count
+    Check 'publish.yml start that fails: it fails and names publish.yml and the tag, once six looks found no run on it' ($run.Code -ne 0 -and $run.Output -match 'publish\.yml' -and $run.Output -match 'v0\.2\.0' -and $runReads -eq 6 -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0'))) "looks: $runReads; $($run.Output)"
+    # GitHub can answer a dispatch with a 500 and start the run all the same, which the runs may show only a moment later.
+    foreach ($case in @(@{ Mode = 'started'; Looks = 1 }, @{ Mode = 'late'; Looks = 3 })) {
+        $work = New-Clone "publish-dispatch-$($case.Mode)" '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith }
+        Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'runs.log'), (Join-Path $releases 'hidden-reads') -ErrorAction SilentlyContinue
+        $env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR = $case.Mode
+        try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR }
+        $calls = @(Get-Calls)
+        $looks = @($calls -match '/actions/workflows/publish\.yml/runs').Count
+        Check "publish.yml start that fails but took effect ($($case.Mode)): it finds the run on the tag, passes and starts nothing again" ($run.Code -eq 0 -and $run.Output -match 'publish\.yml has a run on the tag v0\.2\.0' -and $looks -eq $case.Looks -and @($calls -match '/dispatches').Count -eq 1) "looks: $looks; $($run.Output)"
+    }
+    $work = New-Clone 'publish-dispatch-unread' '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'runs.log') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR = '1'
+    $env:PUBLISH_RELEASE_TEST_RUNS_ERROR = '1'
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR, Env:PUBLISH_RELEASE_TEST_RUNS_ERROR }
+    Check 'publish.yml start that fails with runs that can''t be read: it fails, says that is unknown and names the read' ($run.Code -ne 0 -and $run.Output -match 'started anyway is unknown' -and $run.Output -match 'tell whether publish\.yml ran') $run.Output
 
     $changelog030 = $changelog -replace '(?m)^## \[Unreleased\]\r?$', "## [Unreleased]`n`n## [0.3.0] - 2026-12-02`n`n### Fixed`n`n- The third thing."
     $body = "Summary.`n`nRelease: v0.3.0`nCloses #9"

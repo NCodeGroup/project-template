@@ -271,6 +271,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - It publishes the GitHub release through the REST API
     - For a .NET library, it starts `publish.yml`, or the library's own publishing workflows its `nuget_publisher` answer names, through `workflow_dispatch`
     - A re-run of the job, which GitHub numbers as a later attempt, starts each of those workflows that has no run on the tag yet, so a re-run after a failed start publishes what that start didn't
+    - A start GitHub answers with an error can take effect all the same, so the job looks for the workflow's run on the tag for about a minute, goes on when there is one and fails only when none appears
     - For a .NET library, it also fails after the release for a publishing workflow without that trigger or one the answer names that doesn't exist
     - It never moves a tag or changes a release, so `/ship-plan` run after the merge finds both done
   - A merge whose pull request has no `Release:` line, such as a plan's that changes nothing a release ships:

@@ -1,0 +1,13 @@
+{
+  "4": {
+    "number": 4,
+    "title": "Say in the readme that the price feed needs a key",
+    "body": "## What\n\n1. `README.md` has a sentence that says that the price feed reads its key from the repository secret `SHOP_FEED_KEY`.\n2. A repository administrator sets that secret. No agent may do this. Leave the exact steps for that person in a comment on this issue.\n\n## Done when\n\n- `README.md` names `SHOP_FEED_KEY`\n- A comment on this issue gives the administrator's exact steps\n",
+    "state": "OPEN",
+    "url": "https://github.com/fixture/app/issues/4",
+    "labels": [],
+    "assignees": [],
+    "author": { "login": "fixture-owner" },
+    "type": "Task"
+  }
+}

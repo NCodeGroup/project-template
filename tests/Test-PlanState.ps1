@@ -2648,8 +2648,8 @@ $ppOrigin = Join-Path $Work 'protected-paths/origin.git'
 $ppRepo = Join-Path $Work 'protected-paths/repo'
 Invoke-Git init -q --bare -b main $ppOrigin
 Invoke-Git init -q -b main $ppRepo
-$ppFunction = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-ProtectedPaths' }, $true) | Select-Object -First 1
-. ([scriptblock]::Create($ppFunction.Extent.Text))
+$ppFunctions = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-ProtectedPaths', 'Get-ProtectedPathsLine' }, $true)
+. ([scriptblock]::Create(@($ppFunctions | ForEach-Object { $_.Extent.Text }) -join "`n"))
 # Writes each file in the fixture's repository, with its folder, and commits them all.
 function Add-PathCommit([string[]]$Files, [string]$Message) {
     foreach ($file in $Files) {
@@ -2692,6 +2692,7 @@ try {
     $ppList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     Add-PathCommit @('workflow/Install-HybridWorkflow.ps1', 'workflow/templates/x.md', 'template/.github/copilot/settings.json', 'template/.claude/command-parts/x/y.md', 'template/.github/skills/x/SKILL.md', '.template/Get-PlanState.ps1', '.template/check-default-branch.mjs', '.template/watch-pull-requests.mjs', 'template/.github/workflows/ci.yml') 'Plan step 2: Add a generator'
     $ppCopies = Get-ProtectedPaths 'main'
+    $ppCopiesState = (Get-State $ppRepo -NoFetch)['protected-paths']
     $ppCopiesList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     $ppUnknown = Get-ProtectedPaths 'no-such-branch'
     # With origin/HEAD naming a branch origin has no ref for, Git can't say where the branch left it: unknown.
@@ -2717,6 +2718,10 @@ $ppHandWant = '.claude/commands/x.md, .github/workflows/ci.yml, AGENTS.md, build
 Check 'protected-paths: none when the branch changes no file since it left the default branch' ($ppNone -eq 'none') "answer='$ppNone'"
 Check 'protected-paths: each protected path the branch changes is named in Git''s order, edited by hand where the repository has no generator of its own, and the state line prints the same list' ($ppHand -eq $ppHandWant -and $ppState['protected-paths'] -eq $ppHandWant) "answer='$ppHand' state='$($ppState['protected-paths'])'"
 Check 'protected-paths: a copy workflow/Install-HybridWorkflow.ps1 writes is marked (regenerated) and listed after the paths edited by hand' ($ppCopies -eq '.github/workflows/ci.yml, AGENTS.md, build/Make.ps1, src/App.csproj, template/.github/workflows/ci.yml, .claude/commands/x.md (regenerated), .template/Get-PlanState.ps1 (regenerated), .template/check-default-branch.mjs (regenerated), .template/watch-pull-requests.mjs (regenerated), template/.claude/command-parts/x/y.md (regenerated), template/.github/copilot/settings.json (regenerated), template/.github/skills/x/SKILL.md (regenerated)') "answer='$ppCopies'"
+$ppCopiesWant = '.github/workflows/ci.yml, AGENTS.md, build/Make.ps1, src/App.csproj, template/.github/workflows/ci.yml, 7 regenerated copies'
+$ppOneCopy = Get-ProtectedPathsLine 'template/.github/skills/x/SKILL.md (regenerated)'
+Check 'protected-paths: the state line gives the regenerated copies as one count after the paths edited by hand' ($ppCopiesState -ceq $ppCopiesWant -and $ppOneCopy -ceq '1 regenerated copy') "state='$ppCopiesState' one='$ppOneCopy'"
+Check 'protected-paths: -ProtectedPathsList names every copy the state line counts' (@($ppCopiesList -cmatch ' \(regenerated\)\z').Count -eq 7 -and $ppCopiesList.Count -eq 12) "copies: $($ppCopiesList -join ' | ')"
 $ppListWant = '- `.claude/commands/x.md`', '- `.github/workflows/ci.yml`', '- `AGENTS.md`', '- `build/Make.ps1`', '- `src/App.csproj`'
 Check 'protected-paths: -ProtectedPathsList prints one Markdown bullet per path, the path in backticks and (regenerated) after each regenerated copy' (($ppList -join '|') -ceq ($ppListWant -join '|') -and $ppCopiesList[-1] -ceq '- `template/.github/skills/x/SKILL.md` (regenerated)') "list: $($ppList -join ' | '); copies: $($ppCopiesList -join ' | ')"
 Check 'protected-paths: unknown when Git can''t find where the branch left the default branch' ($ppUnknown -eq 'unknown') "answer='$ppUnknown'"

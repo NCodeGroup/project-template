@@ -26,6 +26,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
 - `New-Project.ps1` passes a list answer in `-Data` to Copier
   - **For:** Always
+- `New-Project.ps1` keeps the apostrophes of a description in `-Data`, in `README.md`, `AGENTS.md` and `.copier-answers.yml`
+  - **For:** Always
 - `tests/node/check-yaml.mjs` fails an invalid YAML file and one with a tag it doesn't know, such as `!custom`
   - `check-exclude.mjs` fails:
     - an `_exclude` pattern that renders without answers

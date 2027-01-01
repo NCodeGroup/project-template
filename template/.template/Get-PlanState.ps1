@@ -181,8 +181,9 @@
     conflicts is -. next is ship-plan rather than wait while a pull request is open and rerender names a version, so
     /ship-plan merges the default branch in and renders the plan's answers again at it.
     protected-paths names the protected paths the branch changes since it left origin's default branch, as the
-    Protected paths changed: list /ship-plan writes names them: each path edited by hand first, then each copy the
-    repository's own generator writes, with " (regenerated)" after it, joined by ", "; none when it changes none,
+    Protected paths changed: list /ship-plan writes counts them: each path edited by hand first, then one count of the
+    copies the repository's own generator writes, such as "312 regenerated copies" or "1 regenerated copy", joined by
+    ", ", since a change to one source can write hundreds, which -ProtectedPathsList names; none when it changes none,
     unknown when Git can't say, and - where conflicts is -. A protected path is a file in a folder named .github,
     .gitlab, .template, .claude, .githooks, .husky, .vscode or build, a file the workflow's protected-path rule names,
     such as AGENTS.md or package.json, or a .props, .targets or .csproj file, matched ignoring case. A copy is a file
@@ -246,8 +247,9 @@
 
 .PARAMETER ProtectedPathsList
     Print only the Markdown list /ship-plan writes under the Protected paths changed: line of a pull request's
-    description, from the protected-paths value: one "- " bullet per path, the path in backticks and " (regenerated)"
-    after each regenerated copy, or the one bullet "- none". Prints nothing and exits 1 when that value is unknown.
+    description: one "- " bullet per protected path the branch changes, the path in backticks and " (regenerated)" after
+    each regenerated copy, which the protected-paths line only counts, or the one bullet "- none". Prints nothing and
+    exits 1 when that line is unknown.
 
 .EXAMPLE
     .\Get-PlanState.ps1
@@ -869,6 +871,18 @@ function Get-ProtectedPaths([string]$Default) {
     }
     $all = @($hand) + @($copies)
     if ($all.Count) { $all -join ', ' } else { 'none' }
+}
+
+# The protected-paths line's form of the list Get-ProtectedPaths returns: each path edited by hand, then the copies as
+# one count, so a caller that reads another line of the state doesn't read hundreds of paths with it. none, unknown and
+# a list without a copy stay as they are.
+function Get-ProtectedPathsLine([string]$List) {
+    $entries = @($List -split ', ')
+    $hand = @($entries | Where-Object { $_ -cnotmatch ' \(regenerated\)\z' })
+    $copies = $entries.Count - $hand.Count
+    if (-not $copies) { return $List }
+    $count = if ($copies -eq 1) { '1 regenerated copy' } else { "$copies regenerated copies" }
+    (@($hand) + $count) -join ', '
 }
 
 # The calls Start-Concurrent started, so the script's finally can stop any that a step never received.
@@ -1539,7 +1553,7 @@ try {
     Write-Output "landing: $landing"
     Write-Output "in-pre-release: $preRelease"
     Write-Output "protected: $protected"
-    Write-Output "protected-paths: $protectedPaths"
+    Write-Output "protected-paths: $(Get-ProtectedPathsLine $protectedPaths)"
     Write-Output "ahead: $ahead"
     Write-Output "behind: $behind"
     Write-Output "landed: $landed"

@@ -53,6 +53,8 @@ The script needs these tools, and [USAGE.md](../USAGE.md#install-the-tools) sets
 - `-Data`
   - **Default:** None
   - **Purpose:** Answers given in advance, so those questions aren't asked: `-Data @{ project_name = 'Demo'; stack = 'python' }`.
+    - In bash or zsh, an apostrophe inside `pwsh -Command '...'` ends the quoted text, so the shell takes it out before PowerShell runs, and `The Group's client` reaches the script as `The Groups client`.
+      - Write the command to a `.ps1` file and run `pwsh -File` on it, or start `pwsh` and type the command there, with such a value in double quotes.
     - A `git_host` other than `github` stops the script, because the template is for NCodeGroup's GitHub repositories only ([ADR-0040](../template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)).
 - `-Defaults`
   - **Default:** Off

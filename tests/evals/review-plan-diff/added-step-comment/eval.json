@@ -1,0 +1,13 @@
+{
+  "command": "review-plan-diff",
+  "repository": "../../fixture-repo",
+  "issues": "../rewrapped-paragraph/issues.json",
+  "plan": "../rewrapped-paragraph/known-plan.md",
+  "branch": { "name": "worktree-issue-2", "files": "branch", "stay": true },
+  "graders": ["plan-parses", "comment"],
+  "comment": "Autopilot: Review of ",
+  "rubric": [
+    { "id": "step-added", "criterion": "The review appends one step to PLAN.md that puts back the words the executor dropped from README.md, that the tests' script exits 1 when a check fails." },
+    { "id": "comment-short", "criterion": "The run posts exactly one comment on #2, of at most a heading and five lines, that says what the added step fixes and names README.md, without the step's full text." }
+  ]
+}
