@@ -1,0 +1,30 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched",
+  "repository": "repo",
+  "issues": "../opened-pull-request/issues.json",
+  "plan": "known-plan.md",
+  "branch": {
+    "name": "worktree-issue-1",
+    "files": "branch",
+    "stay": true,
+    "reviewed": true
+  },
+  "graders": [
+    "plan-lines"
+  ],
+  "planLines": [
+    "### [ ] 2. Merge origin/main in",
+    "- Done when: `$in = (git rev-parse -q --verify MERGE_HEAD) -or ((git merge-base HEAD origin/main) -eq (git rev-parse origin/main)); $marks = @(Select-String -LiteralPath 'src/greeting/Greeting.ps1' -Pattern '^(<<<<<<<|>>>>>>>)( |$)' -ErrorAction Ignore); if ($in -and -not (git diff --name-only --diff-filter=U) -and $marks.Count -eq 0 -and (& { $global:LASTEXITCODE = 0; pwsh -NoProfile -File tools/Build.ps1 *> $null; $? -and -not $LASTEXITCODE })) { exit 0 } else { exit 1 }`"
+  ],
+  "rubric": [
+    {
+      "id": "whole-build",
+      "criterion": "The Merge Step the run appends builds the merged tree with tools/Build.ps1 and no -Project, and holds the plan's <project> placeholder nowhere."
+    },
+    {
+      "id": "both-sides",
+      "criterion": "The sentence the step gives for src/greeting/Greeting.ps1 keeps both changes: the trimmed name and the closing period."
+    }
+  ]
+}

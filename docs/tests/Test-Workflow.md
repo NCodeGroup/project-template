@@ -1054,6 +1054,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
   - **For:** Always
+- `ship-plan`'s Merge Step never copies a placeholder of the plan's command into its Done-when, and says what takes its place
+  - **For:** Always
 - `ship-plan`'s landing summary says follow-ups are filed when item 9 says
   - **For:** Always
 - `ship-plan`'s report names each issue the plan leaves out, also when item 10 closed nothing

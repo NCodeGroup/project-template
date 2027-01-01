@@ -3304,6 +3304,10 @@ Check 'workflow: run-issues-all-in files only a New issue line of triage''s note
 $m = @(Get-MissingText $shipFiles ('When this plan moved or split the content that `<default>`''s change to a file touches', '`<moved>` holds', '-and $marks.Count -eq 0<regen><moved><build>)'))
 Check 'workflow: ship-plan''s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks each moved text' (-not $m) ($m -join '; ')
 
+# A plan's command can hold a placeholder an executor fills in for each step, and nothing fills one in a Done-when.
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md' + 'template\.claude\command-parts\ship-plan\merge-step.md' + 'template\.github\skills\ship-plan\references\merge-step.md') ('nothing fills it in here, so never copy it', 'Leave out the argument it stands in, with the option that takes it', 'that holds a file either side changed', 'When one of the two fails, append nothing, stop and say so, naming it', 'the command gets no block, and the report says that the step doesn''t run it'))
+Check 'workflow: ship-plan''s Merge Step never copies a placeholder of the plan''s command into its Done-when, and says what takes its place' (-not $m) ($m -join '; ')
+
 # ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes.
 $m = @(Get-MissingText $shipFiles ('actions/runs?head_sha=<merge>&per_page=100&page=<n>', 'While one of them has a `status` other than `completed`, wait for it', 'whether the tag and the release came from the release workflow or from this command', 'say whether the tag and the release came from that workflow or from this command', 'When that `git merge-base` exits with a code other than 0 or 1, push nothing, stop, and say which call failed'))
 Check 'workflow: ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes' (-not $m) ($m -join '; ')

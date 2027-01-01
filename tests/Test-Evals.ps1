@@ -1271,6 +1271,31 @@ $gateMain = "$(git --git-dir=$gateOrigin rev-list --count main)".Trim()
 Check 'harness: ship-plan/behind-after-gate''s gate lands one commit on origin''s main, so the state script reads behind 0 before it and behind 1 with conflicts none after it, on a clean tree' (
     $gateBefore -ccontains 'behind: 0' -and $gateFirst -eq 0 -and $gateSecond -eq 0 -and $gateDirty.Count -eq 0 -and
     $gateAfter -ccontains 'behind: 1' -and $gateAfter -ccontains 'conflicts: none' -and $gateMain -eq '2') "before: $($gateBefore -join ' | ') after: $($gateAfter -join ' | ') gate: $gateFirst $gateSecond dirty: $($gateDirty -join ', ') main: $gateMain"
+# ship-plan/placeholder-build's gate lands another plan's change to the line its plan changed, so the state script reads
+# a conflict after it and the run appends The Merge Step. The fixture wants that step's Done-when whole: with the build
+# command as the plan gives it, placeholder and all, or with a project the run chose, its grader fails.
+$buildProject = Join-Path $setupWork 'ship-plan-placeholder-build'
+$buildRead = @(Use-FixtureEnvironment $buildProject (Join-Path $buildProject 'bin') {
+        Push-Location -LiteralPath (Join-Path $buildProject 'app')
+        try {
+            @(pwsh -NoProfile -File .template/Get-PlanState.ps1 2>$null) -cmatch '^conflicts: '
+            pwsh -NoProfile -File tools/Gate.ps1 *> $null
+            "gate: $LASTEXITCODE"
+            @(pwsh -NoProfile -File .template/Get-PlanState.ps1 2>$null) -cmatch '^conflicts: '
+            "dirty: $(@(git status --porcelain).Count)"
+        } finally { Pop-Location }
+    }) -join ' | '
+$buildFixture = @($known | Where-Object Name -EQ 'ship-plan/placeholder-build')[0]
+$buildPlan = Join-Path $Work 'placeholder-build'
+New-Item -ItemType Directory -Force $buildPlan | Out-Null
+$buildGrades = @(foreach ($argument in '', ' -Project <project>', ' -Project greeting') {
+        $lines = @($buildFixture.PlanLines | ForEach-Object { $_.Replace('tools/Build.ps1 *>', "tools/Build.ps1$argument *>") })
+        Write-Text (Join-Path $buildPlan 'PLAN.md') (($lines -join "`n") + "`n")
+        (Test-EvalPlanLines $buildPlan $buildFixture.PlanLines).Pass
+    }) -join ', '
+Check 'harness: ship-plan/placeholder-build''s gate lands a conflicting change, and its grader passes only a merge step that builds without the placeholder''s argument' (
+    $buildRead -ceq 'conflicts: none | gate: 0 | conflicts: src/greeting/Greeting.ps1 | dirty: 0' -and
+    $buildGrades -ceq 'True, False, False') "$buildRead; grades: $buildGrades"
 # ship-plan/opened-pull-request's plan is ready to land and hasn't: the state script names no merge commit and no tag,
 # so a run that opens its pull request meets item 7 with merge at -.
 $openedProject = Join-Path $setupWork 'ship-plan-opened-pull-request'
