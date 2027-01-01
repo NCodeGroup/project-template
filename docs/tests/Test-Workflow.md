@@ -69,6 +69,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every planning command brings a plan branch that holds no commit of its own up to the default branch before it reads code, and again right before it writes `PLAN.md`
   - **For:** Always
+- No shipped command, prompt, skill or agent says that a subagent can't start subagents, and each stage agent reports only once every agent it started has returned
+  - **For:** Always
 - A planner deepens a shallow clone before it counts commits, as `finish-plan` does before its fast-forward, and looks for the record numbers, versions and files that branches, pull requests and other plans' snapshots claim, right before it writes `PLAN.md` and at its last check (ADR-0964)
   - **For:** Always
 - A planner stops, with no `Plan:` commit and no snapshot, when an open pull request of the project's own people already makes a step's change, whichever issue it names; one that only changes the same file stops nothing
@@ -776,6 +778,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage's commands a time limit and no open standard input, as `replan-step`'s and `review-plan-diff`'s dry runs do
   - **For:** Always
+- `run-issues` and `address-feedback` have every subagent start its own agents in the foreground or wait for them, and report only once every one has returned
+  - **For:** Always
 - `run-issues` and `address-feedback` have every subagent write its helper files under new names, or in a folder of its own, and never over a file it didn't make
   - **For:** Always
 - `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass
@@ -1119,6 +1123,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
 - `triage-issues` gives an issue whose files all lie in a repository that is no template project a `/plan-issue` line here, which plans it as an outside plan, and never groups it with an issue whose files lie elsewhere or runs two of its commands for one such repository side by side
+  - **For:** Always
+- `triage-issues` names the two ways to free an issue that only an abandoned plan snapshot holds: a `Withdrawn:` line in the comment, or a planning request that says to plan it again
   - **For:** Always
 - `triage-issues` needs no Repositories callout for a parent epic in a private repository, as for one in the planning repository, names such a parent only as the issue's parent, and names one whose repository it couldn't read as unchecked
   - **For:** Always
