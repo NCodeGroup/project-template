@@ -806,14 +806,17 @@ exit 2
     Check 'image check: a check that exits 3 fails naming it and the exit code' ($fails.Code -ne 0 -and $fails.Output.Contains('src/Dockerfile.test.ps1 failed with exit code 3')) "exit $($fails.Code); output $($fails.Output)"
 
     # publish-image.yml's release workflows check, run in a temporary folder that holds the workflows each case gives,
-    # and its dispatch step, run with a stand-in for gh that logs its calls and fails for the workflow named in
-    # PUBLISH_IMAGE_TEST_FAIL.
+    # and its dispatch step, run with a stand-in for gh that logs its calls, fails the dispatch of each workflow
+    # PUBLISH_IMAGE_TEST_FAIL names, separated by commas, and answers each read of a workflow's runs from
+    # PUBLISH_IMAGE_TEST_RUNS, such as a.yml=0,error,1;b.yml=2: a count for each read in turn, the last one again for
+    # every later read, 0 for a workflow it doesn't name, and error for a read that fails.
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('function Test-DispatchTagInput(') })
     $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"workflows=') })
     $workflowsStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
-    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$failed = @(foreach ($workflow in ') })
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l -ceq '- name: Start each release workflow on the tag' })
+    if ($first -ge 0) { $first = [Array]::FindIndex($imageLines, $first, [Predicate[string]] { param($l) $l -ceq 'run: |' }) + 1 }
     $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($failed.Count) {') })
-    $dispatchStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    $dispatchStep = if ($first -gt 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
     Check 'release workflows: publish-image.yml has the lines this test runs' ($workflowsStep.Count -gt 0 -and $dispatchStep.Count -gt 0) "lines: $($workflowsStep.Count) and $($dispatchStep.Count)"
     $functionLines = {
         param([string[]]$Lines)
@@ -868,15 +871,41 @@ exit 2
     $dispatchGh = Join-Path $temp 'dispatch-gh.ps1'
     $dispatchLog = Join-Path $temp 'dispatch-gh.log'
     Set-Content -LiteralPath $dispatchGh -Encoding utf8NoBOM -Value @'
+if ("$($args[1])" -notmatch '/actions/workflows/(?<name>[^/]+)/(?<kind>dispatches|runs)(\?|$)') { exit 1 }
+$name = $Matches.name
+$kind = $Matches.kind
+$reads = @(Get-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -ErrorAction Ignore | Where-Object { $_.Contains("/workflows/$name/runs?") }).Count
 Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
-if ($env:PUBLISH_IMAGE_TEST_FAIL -and "$($args[1])".Contains($env:PUBLISH_IMAGE_TEST_FAIL)) { exit 1 }
+if ($kind -ceq 'dispatches') {
+    if ("$env:PUBLISH_IMAGE_TEST_FAIL".Split(',') -ccontains $name) { exit 1 }
+    exit 0
+}
+$counts = @('0')
+foreach ($entry in "$env:PUBLISH_IMAGE_TEST_RUNS".Split(';')) {
+    $key, $list = $entry.Split('=')
+    if ($key -ceq $name) { $counts = @($list.Split(',')) }
+}
+$count = $counts[[Math]::Min($reads, $counts.Count - 1)]
+if ($count -ceq 'error') { '{"message":"Server Error"}'; exit 1 }
+$count
 exit 0
 '@
-    function Invoke-DispatchStep([string]$Fail = '') {
+    # The step's lines run as GitHub runs them, with its own last line, which hands on the last command's exit code, and
+    # with a Start-Sleep that only logs. Calls holds the dispatches, Reads the reads of runs and Sleeps the pauses.
+    function Invoke-DispatchStep([string]$Fail = '', [string]$Runs = '') {
         if (Test-Path -LiteralPath $dispatchLog) { Remove-Item -LiteralPath $dispatchLog }
-        $variables = @{ GH_REPO = 'o/r'; TAG = 'v1.2.3'; WORKFLOWS = '["a.yml","b.yml"]'; PUBLISH_IMAGE_TEST_LOG = $dispatchLog; PUBLISH_IMAGE_TEST_FAIL = $Fail }
-        $result = Invoke-StepLine (@($stop, "function gh { & pwsh -NoProfile -File '$dispatchGh' @args }") + $dispatchStep) $variables
-        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $dispatchLog) { Get-Content -LiteralPath $dispatchLog })
+        $variables = @{ GH_REPO = 'o/r'; TAG = 'v1.2.3'; WORKFLOWS = '["a.yml","b.yml"]'; PUBLISH_IMAGE_TEST_LOG = $dispatchLog; PUBLISH_IMAGE_TEST_FAIL = $Fail; PUBLISH_IMAGE_TEST_RUNS = $Runs }
+        $standIns = @(
+            "function gh { & pwsh -NoProfile -File '$dispatchGh' @args }"
+            'function Start-Sleep([int]$Seconds) { Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "sleep $Seconds" }'
+        )
+        $result = Invoke-StepLine (@($stop) + $standIns + $dispatchStep + 'if ((Test-Path -LiteralPath variable:\LASTEXITCODE)) { exit $LASTEXITCODE }') $variables
+        $log = @(if (Test-Path -LiteralPath $dispatchLog) { Get-Content -LiteralPath $dispatchLog })
+        $result | Add-Member -NotePropertyMembers @{
+            Calls  = @($log | Where-Object { $_.Contains('/dispatches ') })
+            Reads  = @($log | Where-Object { $_.Contains('/runs?') })
+            Sleeps = @($log | Where-Object { $_.StartsWith('sleep ') })
+        }
         $result
     }
     $started = Invoke-DispatchStep
@@ -885,6 +914,8 @@ exit 0
     Check 'dispatch step: two workflows start once each on the tag with the tag as input, each named in the summary' ($started.Code -eq 0 -and $started.Calls.Count -eq 2 -and $started.Calls[0] -ceq $callA -and $started.Calls[1] -ceq $callB -and $started.Summary.Contains('Started a.yml on v1.2.3.') -and $started.Summary.Contains('Started b.yml on v1.2.3.')) "exit $($started.Code); calls: $($started.Calls -join ' | '); $($started.Output)"
     $oneFails = Invoke-DispatchStep 'a.yml'
     Check 'dispatch step: a workflow that fails to start still lets the next start, then the step fails naming it' ($oneFails.Code -ne 0 -and $oneFails.Calls.Count -eq 2 -and $oneFails.Calls[1] -ceq $callB -and $oneFails.Output.Contains('Starting a.yml on v1.2.3 failed') -and -not $oneFails.Output.Contains('a.yml, b.yml') -and $oneFails.Summary.Contains('Started b.yml on v1.2.3.') -and -not $oneFails.Summary.Contains('Started a.yml')) "exit $($oneFails.Code); calls: $($oneFails.Calls -join ' | '); $($oneFails.Output)"
+    $shows = Invoke-DispatchStep 'a.yml' 'a.yml=1,1,2'
+    Check 'dispatch step: a failed dispatch whose run shows later passes' ($shows.Code -eq 0 -and $shows.Calls.Count -eq 2 -and $shows.Summary.Contains('Started a.yml on v1.2.3, though GitHub answered its dispatch with an error.') -and $shows.Summary.Contains('Started b.yml on v1.2.3.')) "named as failed: $($shows.Output.Contains('Starting a.yml on v1.2.3 failed')); exit $($shows.Code); calls: $($shows.Calls -join ' | '); summary: $($shows.Summary); $($shows.Output)"
 
     # The publish job's Install crane step, run with a stand-in Invoke-WebRequest that copies a local archive, so nothing
     # is downloaded: the pinned SHA-256 refuses another archive, and the archive that matches it is unpacked.
