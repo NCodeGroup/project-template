@@ -43,7 +43,8 @@
     - The release workflows step: a blank answer writes workflows=[], a workflow with a workflow_dispatch trigger and a
       tag input is listed in the answer's order, and a missing file, no trigger, no tag input, publish-image.yml, a path
       outside .github/workflows/ and a name twice are refused; the dispatch step starts each on the tag with the tag
-      as input, and lets the next start when one fails, then fails naming it.
+      as input, and lets the next start when one fails, then fails naming it, unless one of six looks, ten seconds
+      apart, finds more runs of it on the tag than before its dispatch; it says unknown when the runs can't be read.
     - container-image.yml's Container image step, which passes only for a Build and scan result of success and fails
       naming failure, cancelled or skipped.
     It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks
@@ -916,6 +917,31 @@ exit 0
     Check 'dispatch step: a workflow that fails to start still lets the next start, then the step fails naming it' ($oneFails.Code -ne 0 -and $oneFails.Calls.Count -eq 2 -and $oneFails.Calls[1] -ceq $callB -and $oneFails.Output.Contains('Starting a.yml on v1.2.3 failed') -and -not $oneFails.Output.Contains('a.yml, b.yml') -and $oneFails.Summary.Contains('Started b.yml on v1.2.3.') -and -not $oneFails.Summary.Contains('Started a.yml')) "exit $($oneFails.Code); calls: $($oneFails.Calls -join ' | '); $($oneFails.Output)"
     $shows = Invoke-DispatchStep 'a.yml' 'a.yml=1,1,2'
     Check 'dispatch step: a failed dispatch whose run shows later passes' ($shows.Code -eq 0 -and $shows.Calls.Count -eq 2 -and $shows.Summary.Contains('Started a.yml on v1.2.3, though GitHub answered its dispatch with an error.') -and $shows.Summary.Contains('Started b.yml on v1.2.3.')) "named as failed: $($shows.Output.Contains('Starting a.yml on v1.2.3 failed')); exit $($shows.Code); calls: $($shows.Calls -join ' | '); summary: $($shows.Summary); $($shows.Output)"
+    $read = 'api repos/o/r/actions/workflows/a.yml/runs?branch=v1.2.3&event=workflow_dispatch&per_page=1 --jq .total_count'
+    Check 'dispatch step: the runs on the tag are counted once before each dispatch, and a dispatch that succeeds waits for nothing' ($started.Reads.Count -eq 2 -and $started.Reads[0] -ceq $read -and $started.Reads[1] -ceq $read.Replace('a.yml', 'b.yml') -and $started.Sleeps.Count -eq 0) "reads: $($started.Reads -join ' | '); sleeps: $($started.Sleeps -join ' | ')"
+    # Each case fails a.yml's dispatch, b.yml's too where Fail names it. Looks is how many times the step pauses and
+    # looks, Unknown whether its error says that a start is unknown. No case may dispatch a workflow twice.
+    $lookCases = @(
+        @{ Name = 'only the runs of an earlier attempt'; Fail = 'a.yml'; Runs = 'a.yml=3'; Passes = $false; Looks = 6; Unknown = $false }
+        @{ Name = 'a run that shows at the last look'; Fail = 'a.yml'; Runs = 'a.yml=0,0,0,0,0,0,1'; Passes = $true; Looks = 6; Unknown = $false }
+        @{ Name = 'a run that shows after the last look'; Fail = 'a.yml'; Runs = 'a.yml=0,0,0,0,0,0,0,1'; Passes = $false; Looks = 6; Unknown = $false }
+        @{ Name = 'one failed read between two looks'; Fail = 'a.yml'; Runs = 'a.yml=0,error,1'; Passes = $true; Looks = 2; Unknown = $false }
+        @{ Name = 'every look a failed read'; Fail = 'a.yml'; Runs = 'a.yml=0,error'; Passes = $false; Looks = 6; Unknown = $true }
+        @{ Name = 'an answer without a count'; Fail = 'a.yml'; Runs = 'a.yml=0,null'; Passes = $false; Looks = 6; Unknown = $true }
+        @{ Name = 'a failed read before the dispatch'; Fail = 'a.yml'; Runs = 'a.yml=error,1'; Passes = $false; Looks = 6; Unknown = $true }
+        @{ Name = 'two failed dispatches that share the looks'; Fail = 'a.yml,b.yml'; Runs = 'a.yml=0,1;b.yml=2,2,3'; Passes = $true; Looks = 2; Unknown = $false }
+    )
+    $wrong = foreach ($case in $lookCases) {
+        $run = Invoke-DispatchStep $case.Fail $case.Runs
+        # PowerShell wraps a long error over lines that start with a bar.
+        $text = $run.Output -replace '\s*\n\s*\|?\s*', ' '
+        $named = $text.Contains('Starting a.yml on v1.2.3 failed')
+        $summed = $run.Summary.Contains('Started a.yml on v1.2.3, though GitHub answered its dispatch with an error.')
+        $ok = ($run.Code -eq 0) -eq $case.Passes -and $named -ne $case.Passes -and $summed -eq $case.Passes -and $run.Calls.Count -eq 2 -and
+            $run.Sleeps.Count -eq $case.Looks -and -not ($run.Sleeps -cne 'sleep 10') -and $text.Contains('Whether a.yml started anyway is unknown') -eq $case.Unknown
+        if (-not $ok) { "$($case.Name): exit $($run.Code); calls: $($run.Calls.Count); sleeps: $($run.Sleeps -join ' | '); summary: $($run.Summary.Trim()); $text" }
+    }
+    Check 'dispatch step: a failed dispatch counts as started only once a look finds more runs than before it, says unknown when the runs can''t be read, and is never sent twice' (-not $wrong) ($wrong -join ' || ')
 
     # The publish job's Install crane step, run with a stand-in Invoke-WebRequest that copies a local archive, so nothing
     # is downloaded: the pinned SHA-256 refuses another archive, and the archive that matches it is unpacked.
