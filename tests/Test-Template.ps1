@@ -1382,6 +1382,7 @@ foreach ($case in $cases) {
     Check "${name}: the install-dotnet action, and a .github/actions folder, only for a .NET project" ((Test-Path -LiteralPath (Join-Path $dest '.github\actions\install-dotnet\action.yml')) -eq $installActionWanted -and (Test-Path -LiteralPath (Join-Path $dest '.github\actions')) -eq $installActionWanted)
     $ciForIndex = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\ci.yml') -Raw
     Check "${name}: CI checks the decision index" ($ciForIndex.Contains('.template/Test-AdrIndex.ps1')) $ciForIndex
+    Check "${name}: CI checks that each PowerShell script gives its caller's location back" ($ciForIndex -match '(?m)^      - name: Check the scripts'' locations\r?\n        run: \./\.template/Test-ScriptLocation\.ps1\r?$') $ciForIndex
     $indexHistory = $ciForIndex -match '(?s)  build-and-test:.*?fetch-depth: 0.*?- name: Check the decision index'
     Check "${name}: CI checks the decision index with the history to tell a new record" $indexHistory $ciForIndex
     # The repository's license: the license answer.
