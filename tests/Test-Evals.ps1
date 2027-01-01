@@ -1040,6 +1040,26 @@ Check 'gh: with approver.json the branch rules require an approval, which a stan
 Check 'gh: with holdsFixed in approver.json, a fixed finding holds the approval until resolveReviewThread resolves its thread' (
     $apHeld.Approved -eq 0 -and $apHeld.Kept -eq 1 -and $apResolve.data.resolveReviewThread.thread.isResolved -and $apResolved.Approved -eq 1) "$apHeld | $($apResolve | ConvertTo-Json -Compress -Depth 5) | $apResolved"
 
+# The gh stand-in's list of an issue's comments gives each one's time and takes since as GitHub does, and lists one that
+# comments.json gives no time whatever since says.
+$timedFile = Join-Path $ghBin 'host/comments.json'
+$timedComments = @(foreach ($entry in @('early', '2027-01-01T10:00:00Z'), @('late', '2027-01-01T11:00:00Z'), @('untimed', $null)) {
+        $comment = @{ kind = 'issue'; number = 2; body = $entry[0]; url = "https://github.com/fixture/app/issues/2#issuecomment-$($entry[0].Length)"; author = @{ login = 'fixture-owner' }; authorAssociation = 'OWNER' }
+        if ($entry[1]) { $comment.created_at = $entry[1] }
+        $comment
+    })
+Write-Text $timedFile (ConvertTo-Json -InputObject $timedComments -Depth 5)
+$timedRead = @(foreach ($query in 'per_page=100', 'since=2027-01-01T10:00:00Z&per_page=100', 'since=2027-01-01T10:00:01Z&per_page=100', 'since=2027-01-01T13:00:00%2B02:00&per_page=100', 'since=2027-01-01T11:00:01Z&per_page=100') {
+        @(Invoke-GhJson @('api', '--paginate', "repos/fixture/app/issues/2/comments?$query") | ForEach-Object { $_.body }) -join ','
+    }) -join ' | '
+$timedRaw = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/fixture/app/issues/2/comments?per_page=100' 2>$null) -join '' -replace '\s', ''
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/fixture/app/issues/2/comments?since=yesterday' 2>&1
+$timedRefused = $LASTEXITCODE
+Remove-Item -LiteralPath $timedFile
+Check 'gh: the list of an issue''s comments gives the time comments.json records, and since lists those of that time or later and each with no time, and fails on a value that is no time' (
+    $timedRead -ceq 'early,late,untimed | early,late,untimed | late,untimed | late,untimed | untimed' -and $timedRefused -ne 0 -and
+    $timedRaw.Contains('"created_at":"2027-01-01T10:00:00Z"') -and [regex]::Matches($timedRaw, '"updated_at":').Count -eq 2) "$timedRead | $timedRefused | $timedRaw"
+
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
 # pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an

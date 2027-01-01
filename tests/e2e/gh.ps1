@@ -51,6 +51,8 @@ entry's author and authorAssociation keys say otherwise, and someone/app for one
 the entry's headRefOid, else, for an open one that is no fork's, the tip of its branch on origin, or null without one.
 api repos/<owner>/<repo>/actions/runs?head_sha=<sha> answers host/runs.json's runs on the commit, or one passed push run of .github/workflows/ci.yml without that file, and api repos/<owner>/<repo>/actions/workflows answers host/workflows.json's workflows, or none, paged by per_page and page.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
+That GET gives a comment's created_at and updated_at when comments.json records its time, and lists only the comments
+of since= or later, as GitHub does; a comment with no time recorded is listed whatever since= says.
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, in the repository its entry's repo key names, such as fixture/lib, else fixture/app, its user.login and author_association from its entry's author and authorAssociation keys, fixture-owner and OWNER by default, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, in the repository the parent's own entry's repo key names, else fixture/app, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails.
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
 `issue list` answers the open issues of issues.json in fixture/app that carry every `--label` it names, newest
@@ -961,9 +963,18 @@ if ("$($args[0])" -eq 'api' -and $apiPath -match '^repos/[^/]+/[^/]+/issues/(\d+
     if ($method -eq 'GET') {
         $listedPr = Get-PullRequestRecord $number
         if ($listedPr) { Add-PushReview $listedPr }
-        $list = @(@(Read-Json 'comments.json' @()) | Where-Object { "$($_.number)" -eq $number } | ForEach-Object {
-            @{ id = (Get-RestId $_.url); user = (Get-RestUser $_.author); author_association = $_.authorAssociation; body = $_.body; html_url = $_.url }
-        })
+        $since = if ($apiPath -match '[?&]since=([^&]+)') { [Uri]::UnescapeDataString($Matches[1]) } else { "$(Get-Field 'since')" }
+        $from = [DateTimeOffset]::MinValue
+        if ($since -and -not [DateTimeOffset]::TryParse($since, [cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$from)) {
+            Stop-Call UNSUPPORTED "gh stand-in: since is no time: $since"
+        }
+        $listed = @(@(Read-Json 'comments.json' @()) | Where-Object { "$($_.number)" -eq $number })
+        $list = @(foreach ($comment in $listed) {
+                if ($comment.created_at -and ([datetime]$comment.created_at).ToUniversalTime() -lt $from.UtcDateTime) { continue }
+                $entry = @{ id = (Get-RestId $comment.url); user = (Get-RestUser $comment.author); author_association = $comment.authorAssociation; body = $comment.body; html_url = $comment.url }
+                if ($comment.created_at) { $entry.created_at = $entry.updated_at = Get-Timestamp $comment.created_at }
+                $entry
+            })
         Write-Result @(Get-Page $list)
         exit 0
     }
