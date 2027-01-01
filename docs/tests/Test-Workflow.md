@@ -214,6 +214,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
   - **For:** Always
+- The plan format has a step that sets a Copier answer compare with the base commit, and no Done-when read the index, which the step's commit empties
+  - **For:** Always
+- The plan format has the dry run take a tool that the plan's own session hook installs from a scratch folder first on `PATH`, since the hook does nothing outside a cloud session
+  - **For:** Always
 - The plan format's backtick example for a Done-when, run as an executor runs it, exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test that gives `True` or `False` ends with an exit
   - **For:** Always
 - The plan format's dry run runs a Done-when from a new file in the temporary folder, under a name that doesn't exist there yet, such as `done-when-<a new GUID>.ps1`
@@ -289,6 +293,12 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` compares an `address-feedback` run's plan with its `Start:` commit, which `address-feedback` hands it
   - **For:** Always
+- `address-feedback` has a fix plan add the changelog entry an item says the pull request lacks, as that item's fix, and the plan format says the same
+  - **For:** Always
+- `address-feedback` has its planner still check what other unlanded work claims, though its worktree section is done for the branch
+  - **For:** Always
+- `address-feedback` lists a bot's item for approval by the files its fix would edit, as `run-feedback` sorts a finding, never by its thread's path alone
+  - **For:** Always
 
 ## `analyze-decision`
 
@@ -342,7 +352,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a plan comment once, `Partly planned:`, on an issue the request named and the plan does only in part
   - **For:** Always
+- The plan format has the planning session post the exact steps an issue asks for a person in a comment of its own, and keeps that issue on the `Issue:` line with a person's follow-up
+  - **For:** Always
 - `decompose-issue` links the decision records' index in place of an address of 100 characters or more, and reads each body it files back
+  - **For:** Always
+- `decompose-issue` gives a public story's `## Depends on` no reference to a private blocker, and `triage-issues` counts such a blocker's repository as no gap in a callout
   - **For:** Always
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
   - **For:** Always
@@ -590,6 +604,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `replan-step` writes a queued brief, a step with only its heading and an `- Escalation:` line, as no re-plan: it posts nothing for it, `orchestrate-plan` and `run-issues` record its writing with ` (written)` after the title, and the limit of two re-plans leaves that line or commit out
   - **For:** Always
+- `replan-step` leaves the changelog edit a brief asks for in its own step to the closing step, and records an entry of more than one line, or with a backtick, in a fenced block
+  - **For:** Always
 - `replan-step` posts no comment for a re-plan that only records its verdict on an edit the step's Change didn't ask for, or for the decisions a written brief records
   - **For:** Always
 - `replan-step` re-plans a step that passed its check and matches its Change, but whose Change misses texts, in its files or outside them, that its work makes stale: it extends the step or splits off a new one, and keeps the step done only when no added edit is left for the executor
@@ -620,6 +636,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` has a fix step change every text that describes the behavior it changes, and looks for all of them once one is stale
   - **For:** Always
 - `review-plan-diff` keeps a blank line off both ends of a fix step's text to find and of its replacement, as the script that applies them does
+  - **For:** Always
+- `review-plan-diff` posts one short comment on each issue of the steps it adds, with the files they change, as `replan-step` does for a re-plan
   - **For:** Always
 - `review-plan-diff` merges a default branch that moved into a scratch clone and runs its suites there, and its dry run applies each fix step from the plan's own `PLAN.md`
   - **For:** Always
@@ -753,6 +771,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues` and `run-issues-all-in` leave out an issue whose plan snapshot isn't stale before the run summary, naming the comment
   - **For:** Always
 - `run-issues` bounds the plan stage, writes a line before a long stage and gives each delegated stage's commands a time limit and no open standard input, as `replan-step`'s and `review-plan-diff`'s dry runs do
+  - **For:** Always
+- `run-issues` and `address-feedback` have every subagent write its helper files under new names, or in a folder of its own, and never over a file it didn't make
   - **For:** Always
 - `run-issues` checks the version of each tool the project pins before it hands the plan stage over, and gives the planner the setup line that makes it pass
   - **For:** Always
@@ -939,6 +959,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed
   - **For:** Always
+- `ship-plan`, `finish-plan` and `plan-issue` take a callout that names no blocker off only once its links list at least one issue and each is closed ([ADR-0981](../../template/docs/decisions/project-template/0981-a-public-issue-names-a-private-blocker-only-through-its-link.md))
+  - **For:** Always
+- `ship-plan`, `decompose-issue`, `plan-template-update` and `plan-issue` name a blocker in a private repository only through its link in a public issue, also when a read of either repository's visibility fails
+  - **For:** Always
 - `ship-plan` gives a partly completed issue a title that fits what remains and one `Partly completes` line in the description
   - An open pull request's description gets a missing line too, also for a follow-up marked to act on next
   - **For:** Always
@@ -985,6 +1009,8 @@ Each check is under the first command it names, or under Every Command when it n
 - A done step whose Done-when runs the gate counts as the plan's acceptance needing the gate, so the last added step ends with the gate also when no closing step follows
   - **For:** Always
 - `ship-plan` lists the follow-ups on the plan's first issue itself in a run that skips closing it
+  - **For:** Always
+- `ship-plan` lists the filed follow-ups on the plan's first issue once, whichever run filed them, and posts nothing when a comment there already lists them or can't be read
   - **For:** Always
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
   - **For:** Always
@@ -1042,7 +1068,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `ship-plan`, `run-issues`, `run-issues-all-in` and `address-feedback` settle late follow-ups, re-plan lines, the push and its review request, numbered rows both sides took, a fix step's tool setup, a pull request found landing and the findings a run declined
   - **For:** Always
-- `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
+- `ship-plan` lists the protected paths the state script's `-ProtectedPathsList` prints, edited by hand first, and stops when its `protected-paths` line, which only counts the regenerated copies, is `unknown`, and `run-issues-all-in` lists them the same way
   - **For:** Always
 - `ship-plan` rewrites an open pull request's `Protected paths changed:` list from the state script when a push changed the branch's protected paths, keeping every other line, and keeps the list when the state script's `protected-paths` line is `unknown`
   - **For:** Always
