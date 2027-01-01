@@ -72,6 +72,8 @@ $cases = @(
     @{ Name = 'two pushes and one pop'; Text = "Push-Location a`ntry {`n    Push-Location b`n    ./c`n} finally { Pop-Location }"; Lines = '3' }
     @{ Name = 'a push in a loop and one pop after it'; Text = "try {`n    foreach (`$x in 1, 2) {`n        Push-Location `$x`n    }`n} finally { Pop-Location }"; Lines = '3' }
     @{ Name = 'a push in ForEach-Object and one pop after it'; Text = 'try { 1, 2 | ForEach-Object { Push-Location $_ } } finally { Pop-Location }'; Lines = '1' }
+    @{ Name = 'a push on a condition beside one that always runs, and one pop'; Text = "try {`n    Push-Location a`n    if (`$x) { Push-Location b }`n} finally { Pop-Location }"; Lines = '3' }
+    @{ Name = 'a push in the ForEach method and one pop after it'; Text = 'try { @(1, 2).ForEach({ Push-Location $_ }) } finally { Pop-Location }'; Lines = '1' }
     @{ Name = 'an exemption without a reason'; Text = "# Moves the caller:`nSet-Location a"; Lines = '2' }
     @{ Name = 'an exemption a blank line parts from the command'; Text = "# Moves the caller: why`n`nSet-Location a"; Lines = '3' }
     @{ Name = 'an exemption at the end of a line of code'; Text = "./b # Moves the caller: why`nSet-Location a"; Lines = '2' }
@@ -83,6 +85,7 @@ $cases = @(
     @{ Name = 'a push with a try of its own in a loop'; Text = "foreach (`$x in 1, 2) {`n    Push-Location `$x`n    try { ./b } finally { Pop-Location }`n}"; Lines = '' }
     @{ Name = 'a push in each branch'; Text = 'try { if ($x) { Push-Location a } else { Push-Location b } } finally { Pop-Location }'; Lines = '' }
     @{ Name = 'two pushes and two pops'; Text = 'try { Push-Location a; Push-Location b } finally { Pop-Location; Pop-Location }'; Lines = '' }
+    @{ Name = 'a push on a condition with a pop of its own'; Text = "try {`n    Push-Location a`n    if (`$x) { Push-Location b }`n} finally { if (`$x) { Pop-Location }; Pop-Location }"; Lines = '' }
     @{ Name = 'a push and its try inside another'; Text = "try {`n    Push-Location a`n    Push-Location b`n    try { ./c } finally { Pop-Location }`n} finally { Pop-Location }"; Lines = '' }
     @{ Name = 'a location read first and set again'; Text = "`$old = Get-Location`ntry { if (`$x) { Set-Location a } } finally { Set-Location `$old }"; Lines = '' }
     @{ Name = 'a location set directly before its try'; Text = "`$old = Get-Location`nSet-Location a`ntry { ./b } finally { Set-Location `$old }"; Lines = '' }

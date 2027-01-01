@@ -6,7 +6,8 @@
   - It names, by file and line, each of these, also under an alias such as `cd`, a name such as `cd..` or a module-qualified name:
     - a `Set-Location` or `Push-Location` with no `finally` block, or with another statement between it and the `try`
     - a `Set-Location` whose `finally` block holds only a `Pop-Location` for which nothing was pushed
-    - a second push for one pop, a push in a loop with one pop after the loop, and a push in a `finally` block
+    - a second push for one pop, also one that runs only on a condition, and a push in a `finally` block
+    - a push in a loop, `ForEach-Object` or the `.ForEach()` method with one pop after it
     - a command under a `# Moves the caller:` comment without a reason, parted from it by a blank line, or at the end of a line of code
     - a command in a script that doesn't parse
   - It passes:

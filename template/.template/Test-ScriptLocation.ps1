@@ -12,15 +12,17 @@
     Push-Location and Set-Location, under an alias or a name such as cd.. too, needs a finally block that gives the
     location back, so it comes back on success and on failure alike: the command is in that block's try statement, or
     is the statement directly before it. For a Push-Location, that block runs Pop-Location, once for each push that
-    always runs, or Set-Location; a push in a loop inside the try needs a try of its own, since one Pop-Location undoes
-    one push. For a Set-Location, it runs Set-Location, such as with the location the script read first, or the
-    Pop-Location of a Push-Location that came before.
+    always runs, and a push that runs only on a condition needs a Pop-Location besides those; a Set-Location there
+    gives the location back too. A push in a loop inside the try, ForEach-Object and the .ForEach() method included,
+    needs a try of its own, since one Pop-Location undoes one push. For a Set-Location, the block runs Set-Location,
+    such as with the location the script read first, or the Pop-Location of a Push-Location that came before.
     A command that moves the caller on purpose is exempt when the comment directly above it says why, as
     "# Moves the caller: <why>". So is one that runs in a session of its own, such as in a job's script block, which
     this check can't tell from the script's own.
     It reads the script's syntax, so it doesn't see a location changed another way, such as by Invoke-Expression, by a
-    command named in a variable or in a script it dot-sources. A script that doesn't parse is read as far as
-    PowerShell's parser gets.
+    command named in a variable or in a script it dot-sources. Nor does it see where a Set-Location in a finally block
+    goes, which it takes as giving the location back, or that a switch runs a clause once for each item of a collection.
+    A script that doesn't parse is read as far as PowerShell's parser gets.
     It leaves out files in a node_modules/ or vendor/ folder, which hold other authors' code, and the files
     .template/template-owned.txt lists, which the template's own tests check; before the first template update writes
     that list, it reads the template's scripts too.
@@ -81,6 +83,7 @@ function Test-Restored($Command, [bool]$IsPush) {
     for ($child = $Command; $null -ne $child.Parent; $child = $child.Parent) {
         $parent = $child.Parent
         $isForEach = $parent -is [Management.Automation.Language.CommandAst] -and (Test-Named $parent 'ForEach-Object', 'foreach', '%')
+        if ($parent -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $parent.Member.Extent.Text -eq 'ForEach') { $isForEach = $true }
         if ($isForEach -or $parent -is [Management.Automation.Language.LoopStatementAst]) { $inLoop = $true }
         $try = if ($parent -is [Management.Automation.Language.TryStatementAst]) {
             # A Set-Location in a finally block is what gives the location back.
@@ -98,7 +101,8 @@ function Test-Restored($Command, [bool]$IsPush) {
             continue
         }
         $order = [array]::IndexOf($sure, $Command)
-        if ($order -lt 0 ? -not $inLoop : $order -lt $pops) { return $true }
+        # A push on a condition needs a pop that no push which always runs takes.
+        if ($order -lt 0 ? -not $inLoop -and $pops -gt $sure.Count : $order -lt $pops) { return $true }
     }
     $false
 }
