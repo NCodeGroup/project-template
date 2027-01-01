@@ -130,9 +130,9 @@ foreach ($name in $cases.Keys) {
     $ok = $true
     $detail = ''
     foreach ($source in $sources.Keys) {
-        Push-Location $folder
         $found = @()
         $failure = $null
+        Push-Location $folder
         try { $found = @(& $sources[$source]) }
         catch { $failure = $_.Exception.Message }
         finally { Pop-Location }

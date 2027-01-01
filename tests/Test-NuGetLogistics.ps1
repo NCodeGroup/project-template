@@ -152,9 +152,9 @@ foreach ($name in $cases.Keys) {
         else { Write-Text (Join-Path $folder $relative) $value }
     }
     foreach ($source in $sources.Keys) {
-        Push-Location $folder
         $found = @()
         $failure = $null
+        Push-Location $folder
         try { $found = @(& $sources[$source]) }
         catch { $failure = $_.Exception.Message }
         finally { Pop-Location }

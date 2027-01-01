@@ -209,6 +209,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `project-template.instructions.md` has a change amend a decision record it contradicts with a new one, never edit it
   - **For:** Every render
+- `project-template.instructions.md` has a script end with its caller in the directory the caller started in, or say why not, and names the check (ADR-0982)
+  - **For:** Every render
 - `project-template.instructions.md` gives a pre-release refactor that changes no entry of the changelog's catalog no `Release:` line, and one that changes a file a package carries the line (ADR-0961)
   - **For:** Every render
 - `project-template.instructions.md` names a split command's parts among the files the template owns exactly where the project takes Claude Code
@@ -225,6 +227,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
   - **For:** Every render; the commands where Claude Code is in `workflow_tools`
+- CI runs `.template/Test-ScriptLocation.ps1`, and every PowerShell script of the render passes it (ADR-0982)
+  - **For:** Every render
 - Common files present
   - **For:** Every stack
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
@@ -250,6 +254,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - Dependabot's docker and devcontainers entries
   - the pointers in `README.md` and `CONTRIBUTING.md`
   - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
+  - the setup, run on a Python render from a prompt in another folder, gives that folder back, also when a step fails (ADR-0982)
   - **For:** Every stack, the Ubuntu release where the stack isn't Python; the mirror and the setup's `runs-on` where Copilot is in `workflow_tools`
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other
@@ -408,6 +413,8 @@ Each section's checks are in name order: add a check at its place in that order,
 - The null-forgiving operator banned outside test projects, the public API tracked, `AssemblyVersion` pinned and `version.json` read through Nerdbank.GitVersioning only for a library, a library's builds fetching the full history, `AGENTS.md` naming the Definition of Done as the gate, CI running `build/dod.ps1` for the default commands, and CI checking the decision index
   - **For:** .NET; the decision index for every stack
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
+  - **For:** .NET
+- The template rules, the C# conventions and `CONTRIBUTING.md` name the `Script locations` stage of `build/dod.ps1`
   - **For:** .NET
 - The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` and `-Serial` switches, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
   - **For:** .NET

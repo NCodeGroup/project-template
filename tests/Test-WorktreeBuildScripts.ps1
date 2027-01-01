@@ -7,9 +7,10 @@
     node, so that nothing builds. Run from a plan's worktree, under .claude/worktrees/, dod.ps1 finds the test project
     and runs the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. dod.ps1 runs the Markdown
     stage, fails there on a broken link or when .template/Use-Node.ps1 throws, takes Node.js from that script when it
-    isn't on PATH, and skips it without Node.js or outside a Git working tree. With -Serial it tests each project of
-    the solution in turn. While it collects coverage on Linux or macOS, it gives the tests a temp folder of the run's
-    own and deletes the coverage collector's files there, and no other run's.
+    isn't on PATH, and skips it without Node.js or outside a Git working tree. It runs the Script locations stage before
+    it, fails there when a script moves its caller, and skips it outside a Git working tree. With -Serial it tests each
+    project of the solution in turn. While it collects coverage on Linux or macOS, it gives the tests a temp folder of
+    the run's own and deletes the coverage collector's files there, and no other run's.
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. In a Git repository that
     ignores a folder holding a project, Update-PublicApi.ps1 skips that project, and takes it when -Project names it.
@@ -58,9 +59,10 @@ function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Format', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'LocationExit', Justification = 'pwsh, a nested stand-in, reads it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Test', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Solution', Justification = 'dotnet, a nested stand-in, runs it.')]
-    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format, [scriptblock]$Test, [scriptblock]$Solution)
+    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [int]$LocationExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format, [scriptblock]$Test, [scriptblock]$Solution)
     $calls = [Collections.Generic.List[string]]::new()
     function dotnet {
         $calls.Add("dotnet $args")
@@ -73,7 +75,7 @@ function Invoke-Stubbed {
         elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }
         $global:LASTEXITCODE = $code
     }
-    function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
+    function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = if ("$args".EndsWith('Test-ScriptLocation.ps1')) { $LocationExit } else { 0 } }
     if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
     $path = $env:PATH
     if ($NoNode) { $env:PATH = '' }
@@ -106,6 +108,11 @@ Check "dod.ps1 outside a worktree: skips test projects under the repository's ow
 ($run.Output.Contains('Definition of Done: PASSED') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1')
 Check 'dod.ps1 checks the Markdown links with .template/check-markdown.mjs before the build' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.IndexOf('== Markdown') -ge 0 -and $run.Output.IndexOf('== Markdown') -lt $run.Output.IndexOf('== Build')) $run.Output
+Check 'dod.ps1 checks that the scripts give their caller''s location back before the build, as CI does' ($run.Calls -contains 'pwsh -NoProfile -File .template/Test-ScriptLocation.ps1' -and $run.Output.IndexOf('== Script locations') -ge 0 -and $run.Output.IndexOf('== Script locations') -lt $run.Output.IndexOf('== Build')) $run.Output
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -LocationExit 1
+Check 'dod.ps1 fails at the Script locations stage when a script moves its caller' ($run.ExitCode -eq 1 -and $run.Output.Contains('Definition of Done: FAILED at Script locations') -and -not $run.Output.Contains('== Build')) $run.Output
+$run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
+Check 'dod.ps1 skips the Script locations stage, saying so, outside a Git working tree' ($run.Output.Contains('it has no scripts Git lists') -and -not ($run.Calls -match 'Test-ScriptLocation') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $library = Join-Path $Work 'library'
 New-Fixture $library @('src/Demo/Demo.csproj')
 Write-Text (Join-Path $library '.copier-answers.yml') "coverage_gate: true`nnuget_package: true`n"

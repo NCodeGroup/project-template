@@ -116,6 +116,9 @@ jobs:
 {%- endset %}
       - name: Check the decision index
         run: ./.template/Test-AdrIndex.ps1
+      # Each PowerShell script ends with its caller where the caller started, or says why not (ADR-0982).
+      - name: Check the scripts' locations
+        run: ./.template/Test-ScriptLocation.ps1
 {%- if file_headers is defined and file_headers and stack != 'dotnet' %}
       # Each source file starts with the copyright line and the SPDX license line (ADR-0027).
       - name: Check the file headers

@@ -8,11 +8,12 @@
     - `dod.ps1 -Serial` runs `dotnet test` for each C#, F# and Visual Basic project of the solution in turn, leaving out other kinds such as a `.shproj`, with the same arguments, goes on after one that fails and then fails at the Test stage naming it, passes a `-Filter` that matches a test of any project, and fails when `dotnet sln list` fails or names no .NET project
     - `dod.ps1 -SkipCoverage` runs the tests without collecting coverage and skips the Coverage stage
     - `dod.ps1`, collecting coverage on Linux or macOS, deletes the `CodeCoverage.*` files the collector leaves in the temp folder and the `dotnet-diagnostic-*` and `clr-debug-pipe-*` files a killed .NET process leaves there, after a failed test too, keeps another run's, and keeps a file the tests themselves left, naming its folder
+    - `dod.ps1` runs `.template/Test-ScriptLocation.ps1` in its Script locations stage before the build, and fails there when a script moves its caller
     - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
     - `Update-PublicApi.ps1` records the packable project
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
     - `dod.ps1` skips the test projects in all four
-    - `dod.ps1` skips the Markdown stage, saying so, outside a Git working tree
+    - `dod.ps1` skips the Script locations and Markdown stages, saying so, outside a Git working tree
     - `dod.ps1 -Fast` runs the Markdown stage too
     - `dod.ps1` checks a library's README layout with `.template/Test-Readme.ps1` before the build, as CI does, and runs no README stage for another project
     - `dod.ps1` takes Node.js from `.template/Use-Node.ps1` when it isn't on `PATH`, and fails at the Markdown stage when that script throws

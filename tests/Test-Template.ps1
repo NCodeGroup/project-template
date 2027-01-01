@@ -225,7 +225,7 @@ foreach ($linkCase in $linkCases.Keys) {
 }
 
 $common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig', '.github\copilot\settings.json',
-    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\check-instructions.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
+    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\Test-ScriptLocation.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\check-instructions.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
@@ -433,23 +433,29 @@ New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'vendor/brand'), (J
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[gone](missing.md)`n")
 Invoke-Git -C $markdownRepo init -q
 Push-Location $markdownRepo
-$fixtureOutput = node $markdownScript 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
 Check 'check-markdown.mjs: with no file, leaves out the files under a vendor/ folder, in any case' ($fixtureExit -eq 1 -and $fixtureOutput -notmatch '(?m)(^|/)vendor/') $fixtureOutput.Trim()
 Check 'check-markdown.mjs: with no file, still checks a folder whose name only ends in vendor' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/revendor/notes.md:1: link to a missing file: missing.md')) $fixtureOutput.Trim()
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[guide](../guide.md)`n")
 Push-Location $markdownRepo
-$fixtureOutput = node $markdownScript 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
 Push-Location $markdownRepo
-$fixtureOutput = node $markdownScript vendor/brand/TRADEMARKS.md 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript vendor/brand/TRADEMARKS.md 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: a file under vendor/ named on the command line is still checked' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('vendor/brand/TRADEMARKS.md:1: link to a missing file: logo/README.md')) $fixtureOutput.Trim()
 $markdownRoot = Join-Path $nodeFixture 'markdown-root'
 New-Item -ItemType Directory -Force (Join-Path $markdownRoot 'docs') | Out-Null
@@ -461,9 +467,11 @@ $markdownRootLines = @(
 )
 [IO.File]::WriteAllText((Join-Path $markdownRoot 'a.md'), ($markdownRootLines -join "`n") + "`n")
 Push-Location $markdownRoot
-$fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: resolves a leading / against the repository root, matches an anchor whatever its case and skips a // link' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('a.md:3: link to a missing heading: docs/b.md#gone') -and $fixtureOutput.Contains('a.md:3: link to a missing file: /docs/none.md') -and -not $fixtureOutput.Contains('a.md:2:') -and -not $fixtureOutput.Contains('example.com')) $fixtureOutput.Trim()
 $markdownEntries = Join-Path $nodeFixture 'markdown-entries'
 New-Item -ItemType Directory -Force (Join-Path $markdownEntries 'docs'), (Join-Path $markdownEntries 'changelog.d') | Out-Null
@@ -472,9 +480,11 @@ New-Item -ItemType Directory -Force (Join-Path $markdownEntries 'docs'), (Join-P
 [IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/a.md'), "- A ([x](docs/x.md))`n")
 [IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/b.md'), "- B ([x](../docs/x.md))`n")
 Push-Location $markdownEntries
-$fixtureOutput = node $markdownScript changelog.d/README.md changelog.d/a.md changelog.d/b.md 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript changelog.d/README.md changelog.d/a.md changelog.d/b.md 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: resolves an entry file''s links from the repository root' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('changelog.d/b.md:1: link to a missing file: ../docs/x.md') -and -not $fixtureOutput.Contains('changelog.d/a.md') -and -not $fixtureOutput.Contains('changelog.d/README.md')) $fixtureOutput.Trim()
 $markdownFences = Join-Path $nodeFixture 'markdown-fences'
 New-Item -ItemType Directory -Force $markdownFences | Out-Null
@@ -720,11 +730,15 @@ foreach ($case in $cases) {
         $env:GIT_WORK_TREE = $dest
         $instructionOut = node .template/check-instructions.mjs 2>&1 | Out-String
         $instructionExit = $LASTEXITCODE
+        # The render has no .template/template-owned.txt yet, so the check reads the scripts the template ships too.
+        $locationOut = & ./.template/Test-ScriptLocation.ps1 2>&1 | Out-String
+        $locationExit = $LASTEXITCODE
     } finally {
         Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE -ErrorAction SilentlyContinue
         Pop-Location
         Remove-Item -LiteralPath $instructionGit -Recurse -Force
     }
+    Check "${name}: every PowerShell script of the render gives its caller's location back, as CI checks" ($locationExit -eq 0 -and $locationOut.StartsWith('Script locations: PASSED (')) $locationOut
     Check "${name}: the instruction files load within the limits of .template/check-instructions.mjs" ($instructionExit -eq 0 -and $instructionOut.Contains('Instruction files: every session loads')) $instructionOut
     # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
     # may write it without the heading (#674).
@@ -905,6 +919,7 @@ foreach ($case in $cases) {
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
     Check "${name}: project-template.instructions.md says a list of decision records gives each one's title, and a citation in a sentence says its decision" ($rulesText.Contains('a list of records gives each one''s title after its link') -and $rulesText.Contains('a citation in a sentence says the decision in words beside its link')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md has a script end with its caller where the caller started, or say why not" ($rulesText.Contains('- A script, in any language, ends with its caller in the directory the caller started in, on success and on failure') -and $rulesText.Contains('`Push-Location`, then `try` and a `finally` block with `Pop-Location`') -and $rulesText.Contains('`# Moves the caller: <why>`. `.template/Test-ScriptLocation.ps1`, which CI runs')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md has a change amend a decision record it contradicts with a new one, never edit it" ($rulesText.Contains('A decision record it contradicts is amended by a new record, never edited beyond its status line') -and -not $rulesText.Contains('update the comments, docs and decision records it touches')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md retires a plan at a push by hand only once its Reviewed: line names the pushed commit" ($rulesText.Contains('and its `Reviewed:` line names the commit you push, delete `PLAN.md`') -and $rulesText.Contains('When every step is done and no `Reviewed:` line names that commit, keep it too')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md closes no issue the plan's Out of scope names, by ship-plan or a push by hand" ($rulesText.Contains('comments on and closes each of the plan''s issues, but none that its `## Out of scope` names') -and $rulesText.Contains('note the issues on the `Issue:` and `Completes:` lines, but none that its `## Out of scope` names') -and $rulesText.Contains('line per issue on the `Issue:` line, none for one its `## Out of scope` names as left out or planned only in part')) 'project-template.instructions.md'
@@ -1267,6 +1282,8 @@ foreach ($case in $cases) {
         $dropInRule = 'so, from the first stable release, a minor or patch upgrade is a drop-in replacement'
         Check "${name}: the C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release" ($efRule.Contains($dropInRule) -and $efRule.Contains('any version, a patch included, may change or remove public API')) $dropInRule
         Check "${name}: the template rules and the C# conventions say build/dod.ps1 checks the Markdown links" ($rulesText.Contains('checks the Markdown links as CI') -and $efRule.Contains('checks the Markdown links as CI')) ''
+        $locationStage = 'checks that each PowerShell script gives its caller''s location back'
+        Check "${name}: the template rules, the C# conventions and CONTRIBUTING.md name the Script locations stage of build/dod.ps1" ($dodBullet.Contains($locationStage) -and $csharpRules.Contains($locationStage) -and (Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains($locationStage)) $locationStage
         Check "${name}: CONTRIBUTING.md says build/dod.ps1 checks the Markdown links" ((Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains('checks the Markdown links as CI')) ''
         if ($library) {
             $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
@@ -1368,6 +1385,7 @@ foreach ($case in $cases) {
     Check "${name}: the install-dotnet action, and a .github/actions folder, only for a .NET project" ((Test-Path -LiteralPath (Join-Path $dest '.github\actions\install-dotnet\action.yml')) -eq $installActionWanted -and (Test-Path -LiteralPath (Join-Path $dest '.github\actions')) -eq $installActionWanted)
     $ciForIndex = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\ci.yml') -Raw
     Check "${name}: CI checks the decision index" ($ciForIndex.Contains('.template/Test-AdrIndex.ps1')) $ciForIndex
+    Check "${name}: CI checks that each PowerShell script gives its caller's location back" ($ciForIndex -match '(?m)^      - name: Check the scripts'' locations\r?\n        run: \./\.template/Test-ScriptLocation\.ps1\r?$') $ciForIndex
     $indexHistory = $ciForIndex -match '(?s)  build-and-test:.*?fetch-depth: 0.*?- name: Check the decision index'
     Check "${name}: CI checks the decision index with the history to tell a new record" $indexHistory $ciForIndex
     # The repository's license: the license answer.
@@ -1539,6 +1557,17 @@ foreach ($case in $cases) {
             $codeOk = if ($runCase.WantCode -eq 0) { $runCode -eq 0 } else { $runCode -ne 0 }
             Check "${name}: the setup script, run, $($runCase.Name)" ($codeOk -and ($runLog -join '|') -eq ($runCase.WantLog -join '|')) "exit=$runCode log=[$($runLog -join '|')] $runOutput"
         }
+        # Run from a prompt in another folder, on the last case's fixture, the setup gives that folder back.
+        $savedEnv = @{ PATH = $env:PATH; STUB_LOG = $env:STUB_LOG; STUB_EXIT = $env:STUB_EXIT; SETUP_SCRIPT = $env:SETUP_SCRIPT }
+        try {
+            $env:PATH = "$stubFolder$([IO.Path]::PathSeparator)$env:PATH"; $env:STUB_LOG = $stubLog; $env:SETUP_SCRIPT = Join-Path $runProject '.template/Initialize-DevContainer.ps1'
+            $promptRuns = @(foreach ($stubExit in '0', '3') {
+                    $env:STUB_EXIT = $stubExit
+                    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -WorkingDirectory $stubFolder -Command '$start = (Get-Location).ProviderPath; $end = try { & $env:SETUP_SCRIPT *> $null; "ran" } catch { "threw" }; "$end, back: $((Get-Location).ProviderPath -ceq $start)"'
+                })
+        }
+        finally { foreach ($key in $savedEnv.Keys) { [Environment]::SetEnvironmentVariable($key, $savedEnv[$key]) } }
+        Check "${name}: the setup script, run from a prompt in another folder, gives that folder back, also when a step fails" (($promptRuns -join '|') -ceq 'ran, back: True|threw, back: True') ($promptRuns -join '|')
     }
     if (Test-Path -LiteralPath $copilotSetup) {
         $driftOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $dest 2>&1 | Out-String
