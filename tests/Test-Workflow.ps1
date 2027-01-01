@@ -3019,6 +3019,8 @@ Check 'workflow: the dry run gets a tool the plan installs with a session hook f
 $m = @(Get-MissingText $planFormatFiles ('An item that asks for the entry the pull request lacks is a fix like any other'))
 $m += @(Get-MissingText (@($addressFiles) + @($copilotAddressFiles)) ('When an item asks for the entry the pull request lacks and the branch holds none for its work, that item is a `fix` like any other', 'in an entry file named from the pull request''s branch, `<head>`, or under `## [Unreleased]`'))
 Check 'workflow: a fix plan adds the changelog entry an item says the pull request lacks' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@($addressFiles) + @($copilotAddressFiles)) ('tell it that the section''s check of what other unlanded work claims still runs, its `git fetch --prune origin` and its `gh api` reads included', 'covers only a command that judges an item'))
+Check 'workflow: address-feedback has its planner still look for what other open work claims' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('The whole of `PLAN-CONTEXT.md` stays under 40,000 characters, and a loosely related issue gets one line in it', 'cut the longest quotations first, each to its file and line'))
 Check 'workflow: the Fable planners keep PLAN-CONTEXT.md within a budget and a loosely related issue to one line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $decomposeFiles ('When a record''s address is 100 characters or longer, which a session''s proxy can rewrite into a broken link, link the records'' index instead', 'After each create or rewrite of a body, read it back'))
