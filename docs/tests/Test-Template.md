@@ -250,6 +250,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - Dependabot's docker and devcontainers entries
   - the pointers in `README.md` and `CONTRIBUTING.md`
   - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
+  - the setup, run on a Python render from a prompt in another folder, gives that folder back, also when a step fails (ADR-0982)
   - **For:** Every stack, the Ubuntu release where the stack isn't Python; the mirror and the setup's `runs-on` where Copilot is in `workflow_tools`
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other

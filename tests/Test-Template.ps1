@@ -1539,6 +1539,17 @@ foreach ($case in $cases) {
             $codeOk = if ($runCase.WantCode -eq 0) { $runCode -eq 0 } else { $runCode -ne 0 }
             Check "${name}: the setup script, run, $($runCase.Name)" ($codeOk -and ($runLog -join '|') -eq ($runCase.WantLog -join '|')) "exit=$runCode log=[$($runLog -join '|')] $runOutput"
         }
+        # Run from a prompt in another folder, on the last case's fixture, the setup gives that folder back.
+        $savedEnv = @{ PATH = $env:PATH; STUB_LOG = $env:STUB_LOG; STUB_EXIT = $env:STUB_EXIT; SETUP_SCRIPT = $env:SETUP_SCRIPT }
+        try {
+            $env:PATH = "$stubFolder$([IO.Path]::PathSeparator)$env:PATH"; $env:STUB_LOG = $stubLog; $env:SETUP_SCRIPT = Join-Path $runProject '.template/Initialize-DevContainer.ps1'
+            $promptRuns = @(foreach ($stubExit in '0', '3') {
+                    $env:STUB_EXIT = $stubExit
+                    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -WorkingDirectory $stubFolder -Command '$start = (Get-Location).ProviderPath; $end = try { & $env:SETUP_SCRIPT *> $null; "ran" } catch { "threw" }; "$end, back: $((Get-Location).ProviderPath -ceq $start)"'
+                })
+        }
+        finally { foreach ($key in $savedEnv.Keys) { [Environment]::SetEnvironmentVariable($key, $savedEnv[$key]) } }
+        Check "${name}: the setup script, run from a prompt in another folder, gives that folder back, also when a step fails" (($promptRuns -join '|') -ceq 'ran, back: True|threw, back: True') ($promptRuns -join '|')
     }
     if (Test-Path -LiteralPath $copilotSetup) {
         $driftOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $dest 2>&1 | Out-String
