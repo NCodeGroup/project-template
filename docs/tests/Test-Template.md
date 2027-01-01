@@ -414,6 +414,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET; the decision index for every stack
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
   - **For:** .NET
+- The template rules, the C# conventions and `CONTRIBUTING.md` name the `Script locations` stage of `build/dod.ps1`
+  - **For:** .NET
 - The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` and `-Serial` switches, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
   - **For:** .NET
 - `csharp.instructions.md` lists each topic file with the change that needs it, and keeps the heading of each section that moved to one, with a line that names the file (ADR-0976)

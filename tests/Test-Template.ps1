@@ -1282,6 +1282,8 @@ foreach ($case in $cases) {
         $dropInRule = 'so, from the first stable release, a minor or patch upgrade is a drop-in replacement'
         Check "${name}: the C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release" ($efRule.Contains($dropInRule) -and $efRule.Contains('any version, a patch included, may change or remove public API')) $dropInRule
         Check "${name}: the template rules and the C# conventions say build/dod.ps1 checks the Markdown links" ($rulesText.Contains('checks the Markdown links as CI') -and $efRule.Contains('checks the Markdown links as CI')) ''
+        $locationStage = 'checks that each PowerShell script gives its caller''s location back'
+        Check "${name}: the template rules, the C# conventions and CONTRIBUTING.md name the Script locations stage of build/dod.ps1" ($dodBullet.Contains($locationStage) -and $csharpRules.Contains($locationStage) -and (Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains($locationStage)) $locationStage
         Check "${name}: CONTRIBUTING.md says build/dod.ps1 checks the Markdown links" ((Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains('checks the Markdown links as CI')) ''
         if ($library) {
             $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
