@@ -26,6 +26,8 @@
     - The image check step, run from the same lines in both workflows, passes when no `<Dockerfile>.test.ps1` exists, saying there is nothing to check, runs one that exits 0 with `-Image` and `-Platform`, and fails naming one that exits non-zero and its exit code
     - The release workflows check writes `workflows=[]` for a blank answer and the file names in the answer's order for workflows with a `workflow_dispatch` trigger and a `tag` input, and refuses, writing nothing, a missing file, no trigger, no `tag` input, `publish-image.yml`, a path outside `.github/workflows/` and a name twice
     - The dispatch step starts each workflow once on the tag with the tag as its `tag` input and names it in the summary; when one fails to start, the next still starts, and the step then fails naming the one that failed
+    - After a failed dispatch, the step looks for the run up to six times, ten seconds apart, and passes once the workflow has more runs on the tag than right before the dispatch, so an earlier attempt's runs count for nothing
+      - Two failed dispatches share the looks, no workflow is dispatched twice, and when the runs can't be read the step fails saying that the start is unknown
   - The gates of `publish-image.yml` before and at the push, run from its lines:
     - Its version step passes a run on the tag and refuses one on a branch, saying to set Use workflow from to the tag
     - In a temporary repository, its commit check passes a tag on `main`, writing the commit it checked and saying `The tagged commit is on main.`, reads no rules for it, and names `git merge-base`'s exit code when git can't compare
