@@ -1709,8 +1709,8 @@ $newerPin = & {
         }
         # Set-Variable: only the loaded functions read project, which the script analyzer can't see.
         Set-Variable -Name project -Value $folder
-        Push-Location $folder
         $thrown = ''
+        Push-Location $folder
         try {
             try { $got = @(Restore-NewerPin 'f.yml' $(if ($case.ContainsKey('Throws')) { 'e' * 40 } else { $reset }) $head) }
             catch { $got = @(); $thrown = "$_" }
