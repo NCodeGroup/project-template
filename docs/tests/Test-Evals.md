@@ -42,6 +42,7 @@
   - The `gh` stand-in's list of pull requests gives each one's author, association and head repository: `fixture-owner` and `OWNER` unless its entry's `author` and `authorAssociation` keys say otherwise, and `someone/app` for one with `isCrossRepository`
     - Its head commit is the entry's `headRefOid`, else the tip of an open one's branch on `origin`, and null when `origin` lacks the branch, the pull request is closed or a fork's, or the fixture has no `origin`
   - The `gh` stand-in's `commits/<sha>/pulls` route answers the pull requests merged as that commit, or none
+  - The `gh` stand-in's list of an issue's comments gives each one's `created_at` and `updated_at` when `comments.json` records its time, and `since=` lists those of that time or later and each with no time, and fails on a value that is no time
   - The `gh` stand-in's GraphQL read of a pull request pages its `comments`, `reviews` and `reviewThreads` by each one's `first:` and `after:`, so `run-issues`' own read in Review the Pull Request, run again with each last `endCursor`, gets each past the hundredth; a cursor it never gave fails the call, naming its connection, as does its own with a non-ASCII digit, a line break or capitals
   - The `gh` stand-in's GraphQL read of a pull request answers a connection the query gives no `first:` whole, every node on one page, with `hasNextPage` false and no `endCursor`
   - The `gh` stand-in's review seed gives a thread's `copies` that many threads alike, resolved with `isResolved`, so a fixture seeds more threads than one page holds in a few lines
@@ -59,6 +60,7 @@
   - `ship-plan/opened-pull-request`'s plan is reviewed and not landed: the state script reads its tag as absent, no merge commit, its issue as open and one follow-up to file
   - `triage-issues/private-parent`'s `gh` stand-in names #8's parent epic in `fixture/roadmap`, which it answers as private, answers `fixture/app` as public, and lists #8 alone for `label:enhancement`
   - `triage-issues/snapshot-left-out`'s `gh` stand-in serves #9's one seeded `Autopilot: Plan snapshot.` comment, by `fixture-owner` with the association `OWNER`, through `issue view --json comments` and the REST comments route, and lists #9 alone for `label:enhancement`
+  - `review-plan-diff/plain-snapshot`'s `gh` stand-in serves, from the date of the branch's commit on, #2's one comment, its plan's snapshot with no `Autopilot:` prefix, which holds a step `PLAN.md` lacks
   - `plan-issue/duplicate-pull-request`'s `gh` stand-in lists one open pull request, #10, by `fixture-owner` with the association `OWNER`, for #9, whose head commit is its branch's tip on `origin` and adds the switch #2 asks for
   - With a stand-in for `claude`, the harness:
     - passes the command, its stage's model and the budget left, in the fixture's project

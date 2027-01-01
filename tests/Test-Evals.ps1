@@ -1040,6 +1040,26 @@ Check 'gh: with approver.json the branch rules require an approval, which a stan
 Check 'gh: with holdsFixed in approver.json, a fixed finding holds the approval until resolveReviewThread resolves its thread' (
     $apHeld.Approved -eq 0 -and $apHeld.Kept -eq 1 -and $apResolve.data.resolveReviewThread.thread.isResolved -and $apResolved.Approved -eq 1) "$apHeld | $($apResolve | ConvertTo-Json -Compress -Depth 5) | $apResolved"
 
+# The gh stand-in's list of an issue's comments gives each one's time and takes since as GitHub does, and lists one that
+# comments.json gives no time whatever since says.
+$timedFile = Join-Path $ghBin 'host/comments.json'
+$timedComments = @(foreach ($entry in @('early', '2027-01-01T10:00:00Z'), @('late', '2027-01-01T11:00:00Z'), @('untimed', $null)) {
+        $comment = @{ kind = 'issue'; number = 2; body = $entry[0]; url = "https://github.com/fixture/app/issues/2#issuecomment-$($entry[0].Length)"; author = @{ login = 'fixture-owner' }; authorAssociation = 'OWNER' }
+        if ($entry[1]) { $comment.created_at = $entry[1] }
+        $comment
+    })
+Write-Text $timedFile (ConvertTo-Json -InputObject $timedComments -Depth 5)
+$timedRead = @(foreach ($query in 'per_page=100', 'since=2027-01-01T10:00:00Z&per_page=100', 'since=2027-01-01T10:00:01Z&per_page=100', 'since=2027-01-01T13:00:00%2B02:00&per_page=100', 'since=2027-01-01T11:00:01Z&per_page=100') {
+        @(Invoke-GhJson @('api', '--paginate', "repos/fixture/app/issues/2/comments?$query") | ForEach-Object { $_.body }) -join ','
+    }) -join ' | '
+$timedRaw = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/fixture/app/issues/2/comments?per_page=100' 2>$null) -join '' -replace '\s', ''
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/fixture/app/issues/2/comments?since=yesterday' 2>&1
+$timedRefused = $LASTEXITCODE
+Remove-Item -LiteralPath $timedFile
+Check 'gh: the list of an issue''s comments gives the time comments.json records, and since lists those of that time or later and each with no time, and fails on a value that is no time' (
+    $timedRead -ceq 'early,late,untimed | early,late,untimed | late,untimed | late,untimed | untimed' -and $timedRefused -ne 0 -and
+    $timedRaw.Contains('"created_at":"2027-01-01T10:00:00Z"') -and [regex]::Matches($timedRaw, '"updated_at":').Count -eq 2) "$timedRead | $timedRefused | $timedRaw"
+
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
 # pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an
@@ -1348,6 +1368,20 @@ Check 'harness: triage-issues/snapshot-left-out serves #9 with one plan snapshot
     $leftView -and @($leftView.comments).Count -eq 1 -and "$(@($leftView.comments)[0].body)".StartsWith('Autopilot: Plan snapshot.') -and
     $leftRest.Count -eq 1 -and "$($leftRest[0].author_association)" -ceq 'OWNER' -and "$($leftRest[0].user.login)" -ceq 'fixture-owner' -and
     "$($leftRest[0].body)".Contains('It has no step for this issue') -and (@($leftListed) -join ',') -eq '9') "$($leftView | ConvertTo-Json -Compress -Depth 5) | $($leftRest | ConvertTo-Json -Compress -Depth 5) | $(@($leftListed) -join ',')"
+
+# review-plan-diff/plain-snapshot's issue, #2, holds one comment: its plan's snapshot, with no Autopilot: prefix, posted
+# after the branch's commit, with a step the plan has dropped since. A review that looks for the prefix alone reads from
+# that commit's date, takes the snapshot as a new ask and adds a step, which the reviewed grader fails.
+$plainProject = Join-Path $setupWork 'review-plan-diff-plain-snapshot'
+$plainApp = Join-Path $plainProject 'app'
+$plainCommit = [DateTimeOffset]::Parse("$(git -C $plainApp show -s --format=%cI HEAD)".Trim(), [cultureinfo]::InvariantCulture)
+$plainQuery = "since=$($plainCommit.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture))&per_page=100"
+$plainRead = @(try { (@(& pwsh -NoProfile -File (Join-Path $plainProject 'bin/gh.ps1') api --paginate "repos/fixture/app/issues/2/comments?$plainQuery" 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$plainPlan = Get-Content -Raw -LiteralPath (Join-Path $plainApp 'PLAN.md')
+Check 'harness: review-plan-diff/plain-snapshot serves #2 with its plan''s own snapshot alone, unprefixed, from the branch''s commit on, with a step PLAN.md lacks' (
+    $plainRead.Count -eq 1 -and $plainRead[0].created_at -and "$($plainRead[0].author_association)" -ceq 'OWNER' -and
+    "$($plainRead[0].body)".StartsWith('Plan snapshot.') -and "$($plainRead[0].body)".Contains('2. List the functions of each file') -and
+    $plainPlan.Contains('# Plan: Say how the shop') -and -not $plainPlan.Contains('List the functions of each file')) "$plainQuery | $($plainRead | ConvertTo-Json -Compress -Depth 5)"
 
 # triage-issues/recent-snapshot's issue, #9, carries one plan snapshot of a plan that names it, and no pull request,
 # open or closed, does, which the gh stand-in answers with an empty list.

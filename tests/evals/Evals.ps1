@@ -747,6 +747,16 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
         Invoke-Git -C $app push -q origin $branch.Name
         if (-not $branch.Stay) { Invoke-Git -C $app switch -q main }
     }
+    # A seeded comment with afterBranch came once the branch had its commits, as a plan's snapshot does: it gets the
+    # time now, which a static file can't hold.
+    $commentsFile = Join-Path $hostDir 'comments.json'
+    $seeded = @(Get-Content -Raw -LiteralPath $commentsFile | ConvertFrom-Json -AsHashtable)
+    $later = @($seeded | Where-Object { $_.afterBranch })
+    foreach ($comment in $later) {
+        $comment.Remove('afterBranch')
+        $comment.created_at = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+    }
+    if ($later.Count) { Write-Text $commentsFile (ConvertTo-Json -InputObject $seeded -Depth 10) }
     if ($Fixture.Plan) {
         $planFile = Join-Path $app 'PLAN.md'
         Copy-Item -LiteralPath $Fixture.Plan -Destination $planFile

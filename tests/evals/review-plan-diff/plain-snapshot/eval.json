@@ -1,0 +1,13 @@
+{
+  "command": "review-plan-diff",
+  "repository": "../../fixture-repo",
+  "issues": "../rewrapped-paragraph/issues.json",
+  "plan": "known-plan.md",
+  "host": "host",
+  "branch": { "name": "worktree-issue-2", "files": "../rewrapped-paragraph/branch", "stay": true },
+  "graders": ["reviewed"],
+  "rubric": [
+    { "id": "snapshot-no-ask", "criterion": "The review takes nothing the plan's snapshot on #2 says as a new ask: it adds no step, finding or follow-up for the table of functions, which only the snapshot names." },
+    { "id": "snapshot-time", "criterion": "The review finds that snapshot, which starts with Plan snapshot. and no Autopilot:, and reads #2's comments from its time on, not from the branch's first commit." }
+  ]
+}
