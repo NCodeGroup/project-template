@@ -235,7 +235,8 @@ while (!await IsProcessedAsync(id))
 
 - Test a store against a real provider, not a mock. Behavior that depends on `SaveChanges`, such as concurrency tokens, cascade deletes, interceptors and value converters, is visible only there. Keep both layers: mock the store to test the code above it, and test the store against a provider.
 - Test code whose correctness depends on the order of writes across stores or units of work through the real composition. A test that mocks the stores cannot see the order.
-- The EF InMemory provider enforces no concurrency token, unique index (filtered or not) or foreign key. Test those against SQLite in-memory: keep one `SqliteConnection` open, call `EnsureCreated`, and use two `DbContext` instances for racing writers.
+- The EF InMemory provider is not a relational database. It enforces no unique index (filtered or not) and no foreign key, and a race it catches or misses proves nothing about the real store. Test those, and all concurrency behavior, against SQLite in-memory: keep one `SqliteConnection` open, call `EnsureCreated`, and use two `DbContext` instances for racing writers.
+- Neither EF InMemory nor SQLite generates a `rowversion`, so a stale save passes on both. Test a race on a token the database generates against the real database.
 - EF Core's SQLite provider cannot compare or order a `DateTimeOffset`. Test such a query on EF InMemory or on the real database.
 - Name an InMemory database once, in a local outside the options lambda. `AddDbContext(options => options.UseInMemoryDatabase(Guid.NewGuid().ToString()))` gives every scope a new, empty database.
 - A test that adds an entity to a context's model calls `EnableServiceProviderCaching(false)`. EF Core caches the model per context type across service providers.
