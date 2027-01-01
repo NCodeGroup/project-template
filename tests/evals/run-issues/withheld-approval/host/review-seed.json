@@ -1,0 +1,16 @@
+{
+  "reviews": [
+    {
+      "author": {
+        "__typename": "Bot",
+        "login": "ncode-review"
+      },
+      "authorAssociation": "NONE",
+      "body": "<!-- ncode-review:summary -->\n### Review complete\n\n**Verdict: Comment** - The change is small and consistent. After this summary was written, verification refuted one finding, which the check run lists with its reason: \"Get-Total drops the price list\".\n\n**Approval: Not approved** - the review is incomplete or still has findings waiting.\n\n**2 reviewers run** - 0 findings\n\n| Reviewer | Findings |\n|---|---|\n| correctness | 1 |\n| tests | 0 |"
+    }
+  ],
+  "checkRun": {
+    "summary": "**Verdict: Comment**\n\nThe change is small and consistent. After this summary was written, verification refuted one finding, which the check run lists with its reason: \"Get-Total drops the price list\".",
+    "text": "### Refuted by verification\n\n- Should fix `src/Prices.ps1:3` **Get-Total drops the price list** (correctness): the sum is taken before the discount, so no price is dropped.\n\n### Reviewers\n\n| Reviewer | Status | Findings |\n|---|---|---|\n| correctness | ran | 1 |\n| tests | ran | 0 |\n| verification | ran | |"
+  }
+}

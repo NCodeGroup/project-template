@@ -815,6 +815,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-feedback` judge the points an incomplete review still counts against the approval, answer them in one comment and ask for one review
   - **For:** Always
+- `run-issues` and `run-feedback` ask for one more review of a head whose approval is withheld with no finding and no `Already raised` list, never because of a failed read, ask for one such review a head for that list and the lack of one together, and leave the pull request for a person when that review withholds it too
+  - **For:** Always
 - `run-issues` and `run-feedback` count a pull request in the merge queue as landing when it names the same `Release:` version (ADR-0969)
   - **For:** Always
 - `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
