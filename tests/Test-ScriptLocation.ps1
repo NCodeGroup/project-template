@@ -74,6 +74,7 @@ $cases = @(
     @{ Name = 'a push in ForEach-Object and one pop after it'; Text = 'try { 1, 2 | ForEach-Object { Push-Location $_ } } finally { Pop-Location }'; Lines = '1' }
     @{ Name = 'a push on a condition beside one that always runs, and one pop'; Text = "try {`n    Push-Location a`n    if (`$x) { Push-Location b }`n} finally { Pop-Location }"; Lines = '3' }
     @{ Name = 'a push in the ForEach method and one pop after it'; Text = 'try { @(1, 2).ForEach({ Push-Location $_ }) } finally { Pop-Location }'; Lines = '1' }
+    @{ Name = 'two pushes with their output assigned and one pop'; Text = "try {`n    `$x = Push-Location a -PassThru`n    `$y = Push-Location b -PassThru`n} finally { Pop-Location }"; Lines = '3' }
     @{ Name = 'an exemption without a reason'; Text = "# Moves the caller:`nSet-Location a"; Lines = '2' }
     @{ Name = 'an exemption a blank line parts from the command'; Text = "# Moves the caller: why`n`nSet-Location a"; Lines = '3' }
     @{ Name = 'an exemption at the end of a line of code'; Text = "./b # Moves the caller: why`nSet-Location a"; Lines = '2' }
@@ -82,6 +83,8 @@ $cases = @(
     @{ Name = 'a push directly before its try'; Text = "Push-Location a`ntry { ./b } finally { Pop-Location }"; Lines = '' }
     @{ Name = 'a push inside its try'; Text = 'try { Push-Location a; ./b } finally { Pop-Location }'; Lines = '' }
     @{ Name = 'aliases in a function'; Text = 'function F { pushd a; try { ./b } finally { popd } }'; Lines = '' }
+    @{ Name = 'a push before a try whose output is assigned'; Text = "Push-Location a`n`$r = try { ./b } finally { Pop-Location }"; Lines = '' }
+    @{ Name = 'a push whose output is assigned, directly before its try'; Text = "`$at = Push-Location a -PassThru`ntry { ./b } finally { Pop-Location }"; Lines = '' }
     @{ Name = 'a push with a try of its own in a loop'; Text = "foreach (`$x in 1, 2) {`n    Push-Location `$x`n    try { ./b } finally { Pop-Location }`n}"; Lines = '' }
     @{ Name = 'a push in each branch'; Text = 'try { if ($x) { Push-Location a } else { Push-Location b } } finally { Pop-Location }'; Lines = '' }
     @{ Name = 'two pushes and two pops'; Text = 'try { Push-Location a; Push-Location b } finally { Pop-Location; Pop-Location }'; Lines = '' }

@@ -12,6 +12,7 @@
     - a command in a script that doesn't parse
   - It passes:
     - a push directly before its `try`, inside it, in each branch of an `if`, or in a loop with a `try` of its own
+    - a push directly before its `try` where the push's output or the `try` statement's is assigned
     - a `Set-Location` whose `finally` block sets the location again, or follows a push that is undone
     - a command directly below `# Moves the caller: <why>`, and a name in a string or a comment
   - It reads the `.ps1` and `.psm1` files Git tracks or would add, and leaves out an ignored, deleted or vendored one and those `.template/template-owned.txt` lists

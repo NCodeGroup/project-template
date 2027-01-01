@@ -11,7 +11,8 @@
     folder, and the next command typed there fails. In each .ps1 and .psm1 file Git tracks or would add, every
     Push-Location and Set-Location, under an alias or a name such as cd.. too, needs a finally block that gives the
     location back, so it comes back on success and on failure alike: the command is in that block's try statement, or
-    is the statement directly before it. For a Push-Location, that block runs Pop-Location, once for each push that
+    is the statement directly before it, also where the command's output or the try statement's is assigned. For a
+    Push-Location, that block runs Pop-Location, once for each push that
     always runs, and a push that runs only on a condition needs a Pop-Location besides those; a Set-Location there
     gives the location back too. A push in a loop inside the try, ForEach-Object and the .ForEach() method included,
     needs a try of its own, since one Pop-Location undoes one push. For a Set-Location, the block runs Set-Location,
@@ -21,7 +22,8 @@
     this check can't tell from the script's own.
     It reads the script's syntax, so it doesn't see a location changed another way, such as by Invoke-Expression, by a
     command named in a variable or in a script it dot-sources. Nor does it see where a Set-Location in a finally block
-    goes, which it takes as giving the location back, or that a switch runs a clause once for each item of a collection.
+    goes, which it takes as giving the location back, that a switch runs a clause once for each item of a collection, or
+    that two pushes on conditions can both run, for which it takes one Pop-Location.
     A script that doesn't parse is read as far as PowerShell's parser gets.
     It leaves out files in a node_modules/ or vendor/ folder, which hold other authors' code, and the files
     .template/template-owned.txt lists, which the template's own tests check; before the first template update writes
@@ -64,15 +66,27 @@ function Get-Neighbor($Statement) {
     }
 }
 
+# The statement a try statement or a command's pipeline stands as: the assignment of its output, where there is one.
+function Get-Statement($Node) {
+    if ($Node.Parent -is [Management.Automation.Language.AssignmentStatementAst]) { $Node.Parent } else { $Node }
+}
+
+# The try statement a statement is, or assigns the output of; $null for any other.
+function Get-TryOf($Statement) {
+    if ($Statement -is [Management.Automation.Language.AssignmentStatementAst]) { $Statement = $Statement.Right }
+    $Statement -as [Management.Automation.Language.TryStatementAst]
+}
+
 # The pushes a try statement's finally block undoes that always run, in order: the one that is the statement directly
 # before the try, and each one that is a statement of the try block itself.
 function Get-SurePush($Try) {
-    foreach ($statement in @((Get-Neighbor $Try).Before) + @($Try.Body.Statements)) {
-        if ($statement -isnot [Management.Automation.Language.PipelineAst]) { continue }
-        $push = @(Get-NamedCommand $statement $pushNames | Where-Object { $_.Parent -eq $statement })
+    foreach ($statement in @((Get-Neighbor (Get-Statement $Try)).Before) + @($Try.Body.Statements)) {
+        $pipeline = $statement -is [Management.Automation.Language.AssignmentStatementAst] ? $statement.Right : $statement
+        if ($pipeline -isnot [Management.Automation.Language.PipelineAst]) { continue }
+        $push = @(Get-NamedCommand $pipeline $pushNames | Where-Object { $_.Parent -eq $pipeline })
         # A push directly before a try of its own inside the block belongs to that one.
-        $next = (Get-Neighbor $statement).After
-        if ($push -and $next -is [Management.Automation.Language.TryStatementAst] -and $next -ne $Try -and $next.Finally -and (Get-NamedCommand $next.Finally $popNames)) { continue }
+        $next = Get-TryOf (Get-Neighbor $statement).After
+        if ($push -and $next -and $next -ne $Try -and $next.Finally -and (Get-NamedCommand $next.Finally $popNames)) { continue }
         $push
     }
 }
@@ -90,7 +104,7 @@ function Test-Restored($Command, [bool]$IsPush) {
             if ($child -eq $parent.Finally -and -not $IsPush) { return $true }
             if ($child -ne $parent.Finally) { $parent }
         }
-        elseif ($child -eq $Command.Parent) { (Get-Neighbor $child).After -as [Management.Automation.Language.TryStatementAst] }
+        elseif ($child -eq (Get-Statement $Command.Parent)) { Get-TryOf (Get-Neighbor $child).After }
         if (-not $try -or -not $try.Finally) { continue }
         if (Get-NamedCommand $try.Finally $setNames) { return $true }
         $pops = @(Get-NamedCommand $try.Finally $popNames).Count
