@@ -227,6 +227,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
   - **For:** Every render; the commands where Claude Code is in `workflow_tools`
+- CI runs `.template/Test-ScriptLocation.ps1`, and every PowerShell script of the render passes it (ADR-0982)
+  - **For:** Every render
 - Common files present
   - **For:** Every stack
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
@@ -297,8 +299,6 @@ Each section's checks are in name order: add a check at its place in that order,
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
   - **For:** Every render
 - Each render's instruction files pass `.template/check-instructions.mjs`, and the template rules say where a rule goes and what the check bounds (ADR-0976)
-  - **For:** Every render
-- CI runs `.template/Test-ScriptLocation.ps1`, and every PowerShell script of the render passes it (ADR-0982)
   - **For:** Every render
 - `AGENTS.md` and `CLAUDE.md` import no file, and `.claude/rules/agents.md` imports `AGENTS.md` and the template rules where the project takes Claude Code (ADR-0970)
   - **For:** Every render
