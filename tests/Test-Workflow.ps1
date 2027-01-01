@@ -4083,6 +4083,8 @@ $m = @(Get-MissingText (@(Get-CommandCopies 'replan-step') + '.claude\commands\r
 Check 'workflow: replan-step leaves a changelog edit a brief asks for to the closing step and records the entry in a fenced block' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('also post one short comment on each issue the added steps'' `- Issue:` lines name', '`Autopilot: Review of <the plan''s title>: <n> steps added`', 'neither does one of a plan without an `Issue:` line'))
 Check 'workflow: review-plan-diff comments on the issues of the steps it adds, as a re-plan does' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@(Get-CommandCopies 'run-issues') + @(Get-CommandCopies 'address-feedback')) ('under a new name no file has yet, such as one with a new GUID, or in a folder of its own, and never over a file it didn''t make', 'Do the same yourself.'))
+Check 'workflow: a coordinator has every subagent write its helper files under new names' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) ('none of them takes the gate, the last one included, since `ship-plan` runs it on the plan as it lands', 'may share one run of a command both need'))
 $m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'tell the subagent to leave that command to you: it makes the edits, leaves the step `[ ]` and says so in its report, and item 2 runs the command once.')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'when the task that handed you the step says to leave its Done-when to the coordinator')
