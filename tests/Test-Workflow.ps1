@@ -4100,6 +4100,15 @@ $m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('also post one sh
 Check 'workflow: review-plan-diff comments on the issues of the steps it adds, as a re-plan does' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (@(Get-CommandCopies 'run-issues') + @(Get-CommandCopies 'address-feedback')) ('under a new name no file has yet, such as one with a new GUID, or in a folder of its own, and never over a file it didn''t make', 'Do the same yourself.'))
 Check 'workflow: a coordinator has every subagent write its helper files under new names' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@(Get-CommandCopies 'run-issues') + @(Get-CommandCopies 'address-feedback')) ('Tell it too to start any agent of its own in the foreground, or to wait for each one where the tool runs it in the background, and to report only once every one has returned, with what each found.', 'because not every tool and setting lets a subagent start subagents of its own'))
+Check 'workflow: a coordinator has every subagent report only once each agent it started has returned' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@(foreach ($tree in 'template\', '') { foreach ($agent in 'planning-stage', 'workflow-stage', 'copilot-runner', 'hybrid-runner') { "$tree.github\agents\$agent.agent.md" } })) 'When you start an agent to help with your stage, run it in the foreground, or wait for it where the tool runs it in the background, and report only once every one has returned, with what each found.')
+$m += @(foreach ($tree in 'template\.claude', 'template\.github', '.claude\commands', '.claude\command-parts', '.github') {
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot $tree) -Recurse -File -Filter '*.md') {
+            if ((Get-Content -Raw -LiteralPath $f.FullName) -match "can't start subagents") { "$($f.FullName.Substring($repoRoot.Length).TrimStart('\', '/')): says a subagent can't start subagents" }
+        }
+    })
+Check 'workflow: a stage agent reports only once each agent it started has returned, and no shipped text says that a subagent can''t start subagents' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) ('none of them takes the gate, the last one included, since `ship-plan` runs it on the plan as it lands', 'may share one run of a command both need'))
 $m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'tell the subagent to leave that command to you: it makes the edits, leaves the step `[ ]` and says so in its report, and item 2 runs the command once.')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'when the task that handed you the step says to leave its Done-when to the coordinator')
@@ -4111,6 +4120,8 @@ $m += @(Get-MissingText ((Get-CommandCopies 'address-feedback') + (Get-CommandCo
 Check 'workflow: only a Done-when''s own text keeps off the network, and a run that a download alone failed runs once more' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('or the snapshot is stale, as Open Pull Requests below says', 'and a pull request of this repository that names it merged or closed after the comment was posted.', 'A snapshot that isn''t stale keeps its issue planned, also when nothing here shows its plan'))
 Check 'workflow: triage-issues takes a plan snapshot as stale only on the three conditions plan-issue checks' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('When the first two conditions hold and only the third doesn''t, the plan''s session may have ended without withdrawing it, and no later triage frees the issue by itself: its notes then also give a person''s two ways to free it, once they know that nobody works on that plan.', 'add a line `Withdrawn: <why>` after its first line, with a blank line between them', 'such as `/plan-issue #<number> plan it again`.'))
+Check 'workflow: triage-issues names the two ways to free an issue that only an abandoned plan snapshot holds' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'triage-issues')) ('`/plan-issue <owner/repo>#<a> <owner/repo>#<b> <owner/repo>#<c>`, to run there too, with at most three issues each'))
 Check 'workflow: triage-issues bundles issues whose files lie in another template project as plan-issue lines of at most three' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'decompose-issue')) ('Then read again each open issue that a row''s body or table cell names', 'when one changed in a way that alters a row, change nothing, show the changed rows and ask again'))

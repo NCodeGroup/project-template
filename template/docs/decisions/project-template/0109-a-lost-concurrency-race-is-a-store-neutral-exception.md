@@ -1,6 +1,6 @@
 # 0109. A lost concurrency race surfaces as a store-neutral exception
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0163)
 - **Date:** 2026-10-31
 
 ## Context

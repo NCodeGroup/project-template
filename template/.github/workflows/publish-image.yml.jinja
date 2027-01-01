@@ -35,7 +35,9 @@
 #     index's, and the platforms in the answer's order;
 #   - dispatch starts each of the container_release_workflows answer's workflows on the tag, with the tag as its tag
 #     input, once record succeeded, and also starts publish-chart.yml where the helm_chart answer names charts (the
-#     template's ADR-0076). It holds actions: write only.
+#     template's ADR-0076). GitHub can answer a dispatch with an error and start the run all the same, so the job then
+#     looks for a new run on the tag, and fails when none shows or when it can't read the workflow's runs there. It
+#     holds actions: write only.
 #
 # Each name is ghcr.io/<owner>/<name>, lowercased: the container_image answer gives one <name> for each Dockerfile, in
 # the same order, and is blank only for one image, whose <name> is the repository's; the owner is always the
@@ -739,11 +741,34 @@ jobs:{% raw %}
           TAG: ${{ needs.check.outputs.tag }}
           WORKFLOWS: ${{ needs.check.outputs.workflows }}
         run: |
+          # GitHub can answer a dispatch with an error and start the run all the same, which can take a moment to show.
+          # A full rerun finds an earlier attempt's runs on the tag, so a failed dispatch has started its workflow only
+          # once the workflow has more runs there than right before it. A count that can't be read answers nothing.
+          function Get-TagRunCount([string]$Name) {
+            $count = gh api "repos/$env:GH_REPO/actions/workflows/$Name/runs?branch=$env:TAG&event=workflow_dispatch&per_page=1" --jq .total_count
+            if (-not $LASTEXITCODE -and "$count" -match '^[0-9]+\z') { [int]$count }
+          }
+          $before = @{}
           $failed = @(foreach ($workflow in @($env:WORKFLOWS | ConvertFrom-Json)) {
+            $before[$workflow] = Get-TagRunCount $workflow
             gh api "repos/$env:GH_REPO/actions/workflows/$workflow/dispatches" -f "ref=$env:TAG" -f "inputs[tag]=$env:TAG" --silent
             if ($LASTEXITCODE) { $workflow; continue }
             "Started $workflow on $env:TAG." >> $env:GITHUB_STEP_SUMMARY
           })
-          if ($failed.Count) { throw "Starting $($failed -join ', ') on $env:TAG failed: every image is recorded, so run each from the Actions tab with Use workflow from set to $env:TAG and the tag as input." }
+          # Every failed dispatch shares these looks, so they take about a minute however many fail.
+          $looks = 6
+          $unread = @()
+          for ($look = 1; $failed.Count -and $look -le $looks; $look++) {
+            Start-Sleep -Seconds 10
+            $unread = @()
+            $failed = @(foreach ($workflow in $failed) {
+              $now = Get-TagRunCount $workflow
+              if ($null -eq $before[$workflow] -or $null -eq $now) { $unread += $workflow; $workflow; continue }
+              if ($now -le $before[$workflow]) { $workflow; continue }
+              "Started $workflow on $env:TAG, though GitHub answered its dispatch with an error." >> $env:GITHUB_STEP_SUMMARY
+            })
+          }
+          $unknown = if ($unread.Count) { " Whether $($unread -join ', ') started anyway is unknown, since its runs on the tag couldn't be read: look for one on the Actions tab first." }
+          if ($failed.Count) { throw "Starting $($failed -join ', ') on $env:TAG failed: every image is recorded, so run each from the Actions tab with Use workflow from set to $env:TAG and the tag as input.$unknown" }
 
 # The template's ADR-0071 says why each job holds only the permissions it lists.{% endraw %}

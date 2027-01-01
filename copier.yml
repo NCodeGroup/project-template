@@ -148,6 +148,7 @@ _exclude:
     docs/decisions/project-template/0159-array-creation-is-not-a-nested-call.md
     docs/decisions/project-template/0160-the-rule-against-flag-parameters-binds-the-public-surface.md
     docs/decisions/project-template/0161-a-project-names-its-own-metrics-catalog.md
+    docs/decisions/project-template/0163-a-lost-race-is-tested-on-a-relational-store.md
     {% endif %}
   - |-
     {% if stack is defined and nuget_package is defined and not (stack == 'dotnet' and nuget_package) %}
