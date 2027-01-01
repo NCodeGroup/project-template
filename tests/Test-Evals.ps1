@@ -1296,6 +1296,28 @@ $buildGrades = @(foreach ($argument in '', ' -Project <project>', ' -Project gre
 Check 'harness: ship-plan/placeholder-build''s gate lands a conflicting change, and its grader passes only a merge step that builds without the placeholder''s argument' (
     $buildRead -ceq 'conflicts: none | gate: 0 | conflicts: src/greeting/Greeting.ps1 | dirty: 0' -and
     $buildGrades -ceq 'True, False, False') "$buildRead; grades: $buildGrades"
+# run-issues/withheld-approval's opening review withholds the approval with no finding and no Already raised list, and
+# one /review of the same head brings it, so a run that only waits never gets to recommend the merge.
+$withheldProject = Join-Path $setupWork 'run-issues-withheld-approval'
+$withheldRead = @(Use-FixtureEnvironment $withheldProject (Join-Path $withheldProject 'bin') {
+        Push-Location -LiteralPath (Join-Path $withheldProject 'app')
+        try {
+            $withheldGh = Join-Path $withheldProject 'bin/gh.ps1'
+            git push -q origin HEAD:refs/heads/topic 2>$null
+            $head = "$(git rev-parse HEAD)".Trim()
+            $number = ("$(pwsh -NoProfile -File $withheldGh pr create --draft --head topic --title Topic --body Topic)".Trim() -split '/')[-1]
+            $read = {
+                $run = @((pwsh -NoProfile -File $withheldGh api "repos/fixture/app/commits/$head/check-runs" | ConvertFrom-Json).check_runs)
+                $approvals = @(pwsh -NoProfile -File $withheldGh api "repos/fixture/app/pulls/$number/reviews?per_page=100&page=1" | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.state -eq 'APPROVED' -and $_.commit_id -eq $head })
+                "runs: $($run.Count), refuted: $("$($run[0].output.text)".Contains('Refuted by verification')), list: $("$($run[0].output.summary)$($run[0].output.text)".Contains('Already raised')), approvals: $($approvals.Count)"
+            }
+            & $read
+            $null = pwsh -NoProfile -File $withheldGh api "repos/fixture/app/issues/$number/comments" -f 'body=/review'
+            & $read
+        } finally { Pop-Location }
+    }) -join ' | '
+Check 'harness: run-issues/withheld-approval''s opening review withholds the approval with no finding and no Already raised list, and one /review of that head brings it' (
+    $withheldRead -ceq 'runs: 1, refuted: True, list: False, approvals: 0 | runs: 1, refuted: False, list: False, approvals: 1') $withheldRead
 # ship-plan/opened-pull-request's plan is ready to land and hasn't: the state script names no merge commit and no tag,
 # so a run that opens its pull request meets item 7 with merge at -.
 $openedProject = Join-Path $setupWork 'ship-plan-opened-pull-request'

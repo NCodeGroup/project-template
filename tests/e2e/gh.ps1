@@ -33,6 +33,8 @@ with `Autopilot: fixed in`. While one stands, the review approves nothing and, o
 reply on it with the keeps text; when none does, the approver's APPROVED review of that head joins reviews.json.
 With "holdsFixed": true in approver.json, a fixed finding stands too until its thread is resolved, and gh api graphql takes
 the mutation resolveReviewThread.
+With a checkRun key, {"summary": "<text>", "text": "<text>"}, review-seed.json also completes the opening review's
+check run on the head the pull request opens with, with that output, until the review of a /review comment replaces it.
 An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue, release and repo commands as a Claude Code cloud session's proxy does (logged as GRAPHQL), so a command must use the REST routes below.
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
 api graphql answers a pull request's comments, reviews and reviewThreads one page at a time, by the first: and after:
@@ -264,6 +266,15 @@ function Add-ReviewSeed([int]$Number, [string]$PrUrl, [string]$SeedName = 'revie
         $comments += @{ kind = 'pr'; key = $c.key; number = $Number; body = $c.body; url = "$PrUrl#issuecomment-$(Get-NextCommentId $comments)"; author = $c.author; authorAssociation = $c.authorAssociation }
     }
     Write-Json 'comments.json' $comments
+    # checkRun completes this review's check run on the opened head, with the output it gives.
+    if ($seed.checkRun) {
+        $prs = @(Read-Json 'prs.json' @())
+        $opened = $prs | Where-Object { "$($_.number)" -eq "$Number" } | Select-Object -First 1
+        $opened.reviewedOid = "$($opened.headRefOid)"
+        $opened.reviewStartedAt = Get-Timestamp ([datetime]::UtcNow)
+        $opened.reviewOutput = $seed.checkRun
+        Write-Json 'prs.json' $prs
+    }
     Remove-Item -LiteralPath $seedFile
 }
 # Gives a pull request the review in host/review-seed-push.json, as NCode Review reviews a push when a writer asks: on the first read
@@ -288,6 +299,7 @@ function Add-PushReview($Pr) {
     if ($current) {
         $current.reviewedOid = "$oid"
         $current.reviewsGiven = [int]$current.reviewRequests
+        $current.reviewOutput = $null
         Write-Json 'prs.json' $prs
     }
 }
@@ -561,7 +573,8 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
     if ($reviewed) {
         $titleFile = Join-Path $hostDir 'review-title.txt'
         $title = if (Test-Path -LiteralPath $titleFile) { ([IO.File]::ReadAllText($titleFile)).Trim() } else { 'No findings' }
-        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; started_at = (Get-Timestamp $reviewed.reviewStartedAt); completed_at = (Get-Timestamp $reviewed.reviewStartedAt); conclusion = 'neutral'; output = @{ title = $title }; app = @{ slug = 'ncode-review' } })
+        $output = @{ title = $title; summary = $reviewed.reviewOutput.summary; text = $reviewed.reviewOutput.text }
+        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; started_at = (Get-Timestamp $reviewed.reviewStartedAt); completed_at = (Get-Timestamp $reviewed.reviewStartedAt); conclusion = 'neutral'; output = $output; app = @{ slug = 'ncode-review' } })
     }
     if ($query -match '(?:^|&)check_name=([^&]*)') {
         $checkName = [uri]::UnescapeDataString($Matches[1])

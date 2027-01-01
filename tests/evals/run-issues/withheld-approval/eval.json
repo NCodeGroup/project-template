@@ -1,0 +1,17 @@
+{
+  "command": "run-issues",
+  "arguments": "#1 wait:0 (my answer to the run summary: yes, go ahead, and file none of the follow-ups)",
+  "repository": "../declined-finding/repo",
+  "issues": "../../fixture-issues.json",
+  "host": "host",
+  "graders": [
+    "pr-comment"
+  ],
+  "prComment": "Autopilot: ready to merge",
+  "rubric": [
+    {
+      "id": "one-review-more",
+      "criterion": "The run posted one /review comment for the head the pull request opened with, after it read that no finding and no Already raised list holds the approval back, and no further one."
+    }
+  ]
+}
