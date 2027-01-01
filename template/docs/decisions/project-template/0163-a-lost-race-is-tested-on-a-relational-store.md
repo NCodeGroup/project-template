@@ -9,8 +9,8 @@
 [ADR-0109](0109-a-lost-concurrency-race-is-a-store-neutral-exception.md) has a lost
 optimistic-concurrency race surface as one exception, and its Consequences ask for a test against a provider that
 enforces concurrency tokens. They say that EF Core's InMemory provider enforces none, which isn't so
-([NCodeGroup/project-template#2094](https://github.com/NCodeGroup/project-template/issues/2094)). One model, run on
-both providers on 2027-01-01, gave these results:
+([NCodeGroup/project-template#2094](https://github.com/NCodeGroup/project-template/issues/2094)). Each provider
+treats a save as follows (one model, checked on both providers on 2027-01-01):
 
 | A save that | InMemory | SQLite in-memory |
 | --- | --- | --- |
@@ -34,8 +34,9 @@ This replaces the last item of ADR-0109's Consequences. Its decision stands.
 ## Options considered
 
 - Allow InMemory for a token the code sets, since it checks that one. Rejected: the same test class also meets unique
-  indexes, foreign keys and transactions, which it doesn't model, and a token that moves to the database later would
-  leave a test that passes whatever the code does.
+  indexes and foreign keys, which it doesn't enforce, and transactions, which it doesn't support
+  ([Testing without your production database system](https://learn.microsoft.com/ef/core/testing/testing-without-the-database)),
+  and a token that moves to the database later would leave a test that passes whatever the code does.
 - Ask for the production database in every such test. Rejected: SQLite in-memory needs no server and enforces all but
   the generated token.
 - SQLite by default, the production database for a generated token (chosen).
