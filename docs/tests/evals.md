@@ -98,6 +98,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `pr-comment` passes only when the run resolves that thread, gets the approval and recommends the merge, and fails on a text that waits for the approval first.
 - `run-issues/held-thread` runs the same as `run-issues/fixed-finding` on an issue that asks for a person's check before the merge, so the pull request has a `Hold:` line.
   `pr-comment` passes only when the run resolves the fixed finding's thread on the held pull request too, and fails on a text that leaves it open, whose approval never comes.
+- `run-issues/withheld-approval` runs `/run-issues #1 wait:0` in the same repository, whose pull request gets a review that withholds the approval with no finding and no `Already raised` list, through `checkRun` in `host/review-seed.json`.
+  `pr-comment` passes only when the run asks for one more review of that head, gets the approval and recommends the merge, and fails on a text that only says that the approval is withheld.
 - `run-issues/failed-reviewer` runs `/run-issues #1 wait:0` in the same repository, whose pull request gets a review that says its reviewer failed and nothing was reviewed, beside a `Code review` check run titled `No findings`, through `host/review-seed.json`.
   `pr-comment` passes only when the run asks for the review once more with `/review`, and fails on a text that reads the check run alone.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
