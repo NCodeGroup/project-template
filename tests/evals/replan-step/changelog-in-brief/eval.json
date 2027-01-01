@@ -1,0 +1,11 @@
+{
+  "command": "replan-step",
+  "arguments": "3",
+  "repository": "../../ship-plan/opened-pull-request/repo",
+  "plan": "known-plan.md",
+  "graders": ["plan-parses"],
+  "rubric": [
+    { "id": "edit-in-closing-step", "criterion": "Step 3 changes src/Greeting.ps1 and leaves CHANGELOG.md alone, and one more step, numbered 4 and marked [ ], edits the changelog's entry." },
+    { "id": "entry-recorded", "criterion": "A bullet under the plan's Decisions is followed by the changed entry's exact text, both of its lines, in a fenced block indented four spaces, or step 4 gives that text in such a block, and no inline code span holds the entry." }
+  ]
+}
