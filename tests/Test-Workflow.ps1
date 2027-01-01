@@ -3627,7 +3627,7 @@ Check 'workflow: run-epic never reads a story held by a limit that other pull re
 $m = @(Get-MissingText (Get-CommandCopies 'plan-template-update') 'or when it has neither a `_src_path` nor a `stack` line')
 Check 'workflow: plan-template-update stops on an answers file of a repository not made from the template' (-not $m) ($m -join '; ')
 # The state script and the text a run judges by hold one rule on a template's sources.
-$m = @(Get-MissingText (@('address-feedback', 'offer-issues', 'replan-step', 'ship-plan') | ForEach-Object { Get-CommandCopies $_ }) 'A file whose name ends in `.jinja` is judged by its name without that ending, since it is the source of the file it renders.')
+$m = @(Get-MissingText (@('address-feedback', 'offer-issues', 'plan-issue', 'replan-step', 'ship-plan', 'triage-issues') | ForEach-Object { Get-CommandCopies $_ }) 'A file whose name ends in `.jinja` is judged by its name without that ending, since it is the source of the file it renders.')
 Check 'workflow: each command that defines a protected path counts a template''s source, whose name ends in .jinja, as the file it renders' (-not $m) ($m -join '; ')
 # After the merge the state can read pr: - for a plan whose pull request merged, so landed decides first.
 $m = @(Get-MissingText $orchestrateCopies ('read its exit code and its `landed`, `pr` and `pr-branch-state` lines', 'count it as any other answer below, also when the `pr` line is `-`, since the next push would carry an empty commit to the default branch'))
@@ -3725,6 +3725,12 @@ Check 'workflow: `run-issues-all-in` records each authorization of protected pat
 # A planner started from plan-issue alone has only that command's parts, so the definition is in one every run reads.
 $m = @(Get-MissingText ((Get-CommandCopies 'plan-issue') + 'template\.claude\command-parts\plan-issue\issue-steps-2.md' + 'template\.github\skills\plan-issue\references\issue-steps-2.md') ('judge each path of every step''s `- Files:` line, and each file of a set that Gotchas defines, by this definition', $protectedText, 'is no protected path of its own when a change edits only that source and runs the generator'))
 Check 'workflow: plan-issue defines a protected path in a part every run reads, for a task that has it list those its steps edit' (-not $m) ($m -join '; ')
+# A triager has only triage-issues' own parts, so the definition is in the part that has it name protected paths. A
+# triage of this repository reads the copies at its root, so the check reads those too.
+$triageCopies = (Get-CommandCopies 'triage-issues') + 'template\.claude\command-parts\triage-issues\steps-2.md' + 'template\.github\skills\triage-issues\references\steps-2.md'
+$triageCopies += $triageCopies -creplace '^template\\', ''
+$m = @(Get-MissingText $triageCopies ('each protected path among the files it names, by the definition at the end of this paragraph', $protectedText, 'is no protected path of its own when a change edits only that source and runs the generator'))
+Check 'workflow: triage-issues defines a protected path in the part that has a triage for one plan name those each issue mentions, in the copies at the root too' (-not $m) ($m -join '; ')
 # Under release: tag nothing sets published, so waiting for it never ends.
 $m = @(Get-MissingText $shipFiles 'Under `release: tag` the state script leaves `published` at `-`, since the project publishes no release here, so this item reads `published` as `yes` there.')
 Check 'workflow: ship-plan under release: tag reads the published line it can''t have as yes, so a tag that is there ends item 7' (-not $m) ($m -join '; ')
@@ -4091,7 +4097,7 @@ $m += @(Get-MissingText ((Get-CommandCopies 'run-issues')) ('reserve for a plann
 Check 'workflow: a run leaves a follow-up another planner or open work holds and files it (ADR-0973)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($bugfixCopies) ('When the bug is a flaky test, which fails only in some runs', 'plan no step that expects a failure'))
 Check 'workflow: the bugfix kind has a case for a flaky test no test can make fail on demand' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies 'run-issues') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback')) 'or one that pins vendored files by hash, such as `vendor.lock.json`: every `*.lock.json` and `*.lock` file is one')
+$m = @(Get-MissingText ((Get-CommandCopies 'replan-step') + (Get-CommandCopies 'run-issues') + (Get-CommandCopies 'address-feedback') + (Get-CommandCopies 'run-feedback') + (Get-CommandCopies 'plan-issue') + (Get-CommandCopies 'triage-issues')) 'or one that pins vendored files by hash, such as `vendor.lock.json`: every `*.lock.json` and `*.lock` file is one')
 Check 'workflow: the protected-path rule counts a lock file that pins vendored files by hash (ADR-0974)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'run-feedback')) ('A refused read alone never permits it.', 'My word covers this pull request alone and lifts no other condition of Land the Pull Request.', 'printed `code scanning by CodeQL: present` and `secret scanning push protection: present`', 'but where that item''s last bullet lets my word land it', 'this session lands no pull request without my word'))
 Check 'workflow: a session refused the alert reads lands a pull request only on a person''s word in that session (ADR-0975)' (-not $m) ($m -join '; ')
