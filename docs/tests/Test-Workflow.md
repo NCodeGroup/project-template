@@ -494,6 +494,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format stop on an issue when only one of its repository and the one whose files the plan changes is private, or a read of that fails, but for an outside plan of private issues, read nothing for a name that isn't a plain `owner/repo`, and keep a private related issue off a public plan's `Refs:` line (ADR-0057)
   - **For:** Always
+- `plan-issue` defines a protected path in a part every run reads, for a task that has it list those its steps edit
+  - **For:** Always
 - `plan-issue` reads each file and compiles or runs each sample of a research comment older than the newest of the issue's closed blockers before the plan quotes it
   - **For:** Always
 - `plan-issue` refuses an issue that needs a decision its request doesn't hand to the command, `run-issues-all-in` leaves such an issue out, and both say which decision to make
