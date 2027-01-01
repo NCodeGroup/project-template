@@ -3046,7 +3046,7 @@ $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line bef
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for'))
+$m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for', 'is named in none of them', 'and the comment says only that the issue now waits on what its "blocked by" links name'))
 Check 'workflow: decompose-issue links an open issue a new story blocks to that story and names it in the issue' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, as the executor does, from a new file in the folder `[IO.Path]::GetTempPath()` names'))

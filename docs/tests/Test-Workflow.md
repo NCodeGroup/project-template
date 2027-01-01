@@ -709,6 +709,7 @@ Each check is under the first command it names, or under Every Command when it n
 - A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
   - **For:** Always
 - Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
+  - A story in a private repository is named nowhere in a public issue it blocks, its comment included
   - **For:** Always
 - `run-epic` and `run-feedback` hand `ship-plan` the extra instructions `answered` when they finish a merged pull request's plan, so it shows the landing summary and asks nothing
   - **For:** Always
