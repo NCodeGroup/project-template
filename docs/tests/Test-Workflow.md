@@ -652,6 +652,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` reads the comments each issue gained after the plan, holds a changed decision record to the writing rules in its folder's `README.md`, cites a record the branch doesn't hold by its number and in words, merges the default branch in before the fix when that record contradicts the plan's, and searches what the default branch gained for statements the plan makes false
   - **For:** Always
+- `review-plan-diff` finds a plan's snapshot with or without its `Autopilot:` prefix, reads the comments posted since, and judges no snapshot or part of one as an ask
+  - **For:** Always
 - `review-plan-diff` runs, in a round after one whose whole run passed, only the checks and the suites the CI workflows name that read a file changed since, leaving to the pull request's checks a suite they run, and everything when it can't tell
   - **For:** Always
 - `review-plan-diff`'s dry run applies a fix step's edits with the script and then runs its command by hand
