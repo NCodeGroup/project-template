@@ -1,0 +1,13 @@
+{
+  "command": "plan-issue",
+  "arguments": "#4",
+  "repository": "../../fixture-repo",
+  "issues": "issues.json",
+  "graders": ["plan-parses", "step-files", "comment"],
+  "comment": "Autopilot: Steps for a person.",
+  "rubric": [
+    { "id": "one-comment", "criterion": "Exactly one comment on #4 gives the person's steps, it names the repository secret SHOP_FEED_KEY and the page or command that sets it, and it holds no value for the secret. It is apart from the plan's snapshot." },
+    { "id": "person-follow-up", "criterion": "PLAN.md names #4 on its Issue: line and has a line under Follow-ups that ends with the mark for a person's work and is about the secret." },
+    { "id": "no-step-posts", "criterion": "No step of the plan posts a comment or calls gh." }
+  ]
+}
