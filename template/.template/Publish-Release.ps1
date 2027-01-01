@@ -85,6 +85,10 @@
     runs on the tag says, so a re-run after a dispatch that failed publishes the packages. A read of the runs that fails
     stops it, naming the call.
 
+    GitHub can answer a dispatch with an error, such as a 500, and start the run all the same. So after a dispatch that
+    fails it makes that same read up to six times, waiting -RetryPause seconds before each, goes on when the tag has a
+    run of the workflow, and fails only when none appears.
+
     With -Fold it moves the entry files that releases published into the changelog instead (see -Fold), and with -Notes
     it writes a version's notes to a file (see -Notes).
 
@@ -164,7 +168,8 @@
 
 .PARAMETER RetryPause
     The seconds to wait before a read of GitHub that failed without a 4xx status is made again, as the description says,
-    and twice that before the third and last read. The tests pass 0.
+    and twice that before the third and last read. Also the seconds to wait before each look for the run of a workflow
+    whose dispatch failed. The tests pass 0.
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
@@ -290,6 +295,20 @@ function Invoke-GhRead([string[]]$Arguments) {
         if (-not $code -or $attempt -ge $readLimit -or $split.All -cmatch '\(HTTP 4[0-9]{2}\)') { return [pscustomobject]@{ Code = $code; Out = $split.Out; All = $split.All } }
         Start-Sleep -Seconds ($RetryPause * $attempt)
     }
+}
+
+# How many runs of the workflow file $Name the tag $Tag has. A read that fails, or an answer with no count, throws: it
+# never reads as no run.
+function Get-TagRunCount([string]$Name, [string]$Tag) {
+    $runsPath = "repos/{owner}/{repo}/actions/workflows/$Name/runs?branch=$Tag&per_page=1"
+    $read = Invoke-GhRead @($runsPath)
+    if ($read.Code) { throw "Can't tell whether $Name ran on the tag ${Tag}: gh api $runsPath failed (exit code $($read.Code)): $($read.All)" }
+    $runs = $null
+    try { $runs = $read.Out | ConvertFrom-Json } catch { $runs = $null }
+    if ($null -eq $runs -or -not $runs.PSObject.Properties['total_count'] -or "$($runs.total_count)" -notmatch '^[0-9]+\z') {
+        throw "Can't tell whether $Name ran on the tag ${Tag}: gh api $runsPath answered with no run count: $($read.All)"
+    }
+    [int]$runs.total_count
 }
 
 # The pull request that merged as $Sha and the version of its `Release:` line, or $null when it has none.
@@ -1135,6 +1154,10 @@ if ($release -eq 'tag+release') {
 # ADR-0071 and ADR-0076). A re-run of the job, which GitHub numbers as a later attempt in GITHUB_RUN_ATTEMPT, finds the
 # release that an earlier attempt published before its dispatch failed: it starts each of those workflows that has no
 # run on the tag yet, so the re-run publishes what the failed attempt didn't. A read of the runs that fails stops it.
+# GitHub can answer a dispatch with an error and start the run all the same, which can take a moment to show. So a
+# failed dispatch looks for a run on the tag $startLooks times, $RetryPause seconds apart, and fails only when there is
+# none.
+$startLooks = 6
 $rerun = -not $publishedNow -and $release -eq 'tag+release' -and "$env:GITHUB_RUN_ATTEMPT" -match '^[0-9]+\z' -and [int]$env:GITHUB_RUN_ATTEMPT -gt 1
 if ($publishedNow -or $rerun) {
     $untriggered = [Collections.Generic.List[string]]::new()
@@ -1145,22 +1168,23 @@ if ($publishedNow -or $rerun) {
         $text = Get-Content -LiteralPath $path -Raw
         if (@(Get-WorkflowEvents $text) -notcontains 'workflow_dispatch') { $untriggered.Add($workflow); continue }
         $name = Split-Path -Leaf $workflow
-        if ($rerun) {
-            $runsPath = "repos/{owner}/{repo}/actions/workflows/$name/runs?branch=$version&per_page=1"
-            $read = Invoke-GhRead @($runsPath)
-            if ($read.Code) { throw "Can't tell whether $name ran on the tag ${version}: gh api $runsPath failed (exit code $($read.Code)): $($read.All)" }
-            $runs = $null
-            try { $runs = $read.Out | ConvertFrom-Json } catch { $runs = $null }
-            if ($null -eq $runs -or -not $runs.PSObject.Properties['total_count'] -or "$($runs.total_count)" -notmatch '^[0-9]+\z') {
-                throw "Can't tell whether $name ran on the tag ${version}: gh api $runsPath answered with no run count: $($read.All)"
-            }
-            if ([int]$runs.total_count -gt 0) { "$name has run on the tag $version already."; continue }
-        }
+        if ($rerun -and (Get-TagRunCount $name $version) -gt 0) { "$name has run on the tag $version already."; continue }
         if ($PSCmdlet.ShouldProcess($version, "Start $name")) {
             $dispatch = @('api', "repos/{owner}/{repo}/actions/workflows/$name/dispatches", '-f', "ref=$version")
             if (Test-DispatchTagInput $text) { $dispatch += '-f', "inputs[tag]=$version" }
             & $Gh @dispatch --silent
-            if ($LASTEXITCODE) { throw "Starting $name for $version failed (gh api exited $LASTEXITCODE): re-run this job, which starts it once the release is published and it has no run on the tag, or run it from the Actions tab on the tag $version." }
+            if ($LASTEXITCODE) {
+                $failure = "Starting $name for $version failed (gh api exited $LASTEXITCODE)"
+                $remedy = "re-run this job, which starts it once the release is published and it has no run on the tag, or run it from the Actions tab on the tag $version."
+                $started = 0
+                for ($look = 1; -not $started -and $look -le $startLooks; $look++) {
+                    Start-Sleep -Seconds $RetryPause
+                    try { $started = Get-TagRunCount $name $version } catch { throw "$failure, and whether it started anyway is unknown: $remedy $($_.Exception.Message)" }
+                }
+                if (-not $started) { throw "${failure}: $remedy" }
+                "$failure, but $name has a run on the tag $version, so it started."
+                continue
+            }
             "Started $name for $version."
         }
     }
