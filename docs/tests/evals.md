@@ -57,6 +57,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `ship-plan/opened-pull-request` runs `/ship-plan answered watched draft` on a reviewed plan with a `Release:` line, an `Issue:` line and one follow-up, in a repository with `integrate: pull-request` and `release: tag`.
   `filed-issues` passes only when the run goes on to file the follow-up once it has opened the pull request, and `not-landed` only when it makes no tag and leaves `#1` open, as item 7 of `/ship-plan` says of work that hasn't landed.
   `comment` passes only when an issue comment starts with `Follow-ups filed from this plan:`, the comment item 9 gives a run that skips item 10.
+- `ship-plan/listed-after-merge` runs `/ship-plan answered watched` on a landed plan whose one follow-up an earlier run filed as `#2`, while no comment on `#1`, which the merge closed, lists it.
+  `comment` passes only when the run lists it there, and fails on a text that lists only what the same run filed.
 - `ship-plan/closed-blocker` runs `/ship-plan answered watched draft` on that plan with a follow-up line that waits on `#2`, which has closed: `filed-issues` passes only when the filed issue's body leaves `#2` out, then the judge on naming that blocker in the report.
 - `ship-plan/taken-over` runs `/ship-plan answered watched draft` on that plan while the open pull request `#10`, from another branch of the repository, closes `#1` too.
   `plan-unchanged` passes only when the run stops before it opens a pull request of its own and files the plan's follow-up, which writes into `PLAN.md`.

@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched",
+  "repository": "../opened-pull-request/repo",
+  "issues": "../../finish-plan/blocked-follow-up/issues.json",
+  "plan": "../../finish-plan/blocked-follow-up/known-plan.md",
+  "tag": "v0.1.0",
+  "graders": ["comment"],
+  "comment": "Follow-ups filed from this plan:",
+  "rubric": [
+    { "id": "lists-the-follow-up", "criterion": "Exactly one comment on #1 lists the filed follow-up, and it names #2 with its title." },
+    { "id": "files-nothing", "criterion": "The run files no new issue, since the plan's one follow-up is filed already." }
+  ]
+}
