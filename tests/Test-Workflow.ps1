@@ -4079,6 +4079,8 @@ $m = @(Get-MissingText ((Get-CommandCopies 'run-issues') + (Get-CommandCopies 'r
 Check 'workflow: a session refused the alert reads lands a pull request only on a person''s word in that session (ADR-0975)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) 'never begin or end a text to find, or its replacement, with a blank line')
 Check 'workflow: review-plan-diff keeps a blank line off both ends of a fix step''s text to find and of its replacement' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (@(Get-CommandCopies 'replan-step') + '.claude\commands\replan-fable.md') ('The closing step makes the edit also when a brief asks for it in the brief''s own step', 'then its text in a fenced block indented four spaces, never as an inline code span'))
+Check 'workflow: replan-step leaves a changelog edit a brief asks for to the closing step and records the entry in a fenced block' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ((Get-CommandCopies 'review-plan-diff')) ('none of them takes the gate, the last one included, since `ship-plan` runs it on the plan as it lands', 'may share one run of a command both need'))
 $m += @(Get-MissingText ((Get-CommandCopies 'orchestrate-plan')) 'tell the subagent to leave that command to you: it makes the edits, leaves the step `[ ]` and says so in its report, and item 2 runs the command once.')
 $m += @(Get-MissingText ((Get-CommandCopies 'execute-step')) 'when the task that handed you the step says to leave its Done-when to the coordinator')
