@@ -1369,6 +1369,20 @@ Check 'harness: triage-issues/snapshot-left-out serves #9 with one plan snapshot
     $leftRest.Count -eq 1 -and "$($leftRest[0].author_association)" -ceq 'OWNER' -and "$($leftRest[0].user.login)" -ceq 'fixture-owner' -and
     "$($leftRest[0].body)".Contains('It has no step for this issue') -and (@($leftListed) -join ',') -eq '9') "$($leftView | ConvertTo-Json -Compress -Depth 5) | $($leftRest | ConvertTo-Json -Compress -Depth 5) | $(@($leftListed) -join ',')"
 
+# review-plan-diff/plain-snapshot's issue, #2, holds one comment: its plan's snapshot, with no Autopilot: prefix, posted
+# after the branch's commit, with a step the plan has dropped since. A review that looks for the prefix alone reads from
+# that commit's date, takes the snapshot as a new ask and adds a step, which the reviewed grader fails.
+$plainProject = Join-Path $setupWork 'review-plan-diff-plain-snapshot'
+$plainApp = Join-Path $plainProject 'app'
+$plainCommit = [DateTimeOffset]::Parse("$(git -C $plainApp show -s --format=%cI HEAD)".Trim(), [cultureinfo]::InvariantCulture)
+$plainQuery = "since=$($plainCommit.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture))&per_page=100"
+$plainRead = @(try { (@(& pwsh -NoProfile -File (Join-Path $plainProject 'bin/gh.ps1') api --paginate "repos/fixture/app/issues/2/comments?$plainQuery" 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$plainPlan = Get-Content -Raw -LiteralPath (Join-Path $plainApp 'PLAN.md')
+Check 'harness: review-plan-diff/plain-snapshot serves #2 with its plan''s own snapshot alone, unprefixed, from the branch''s commit on, with a step PLAN.md lacks' (
+    $plainRead.Count -eq 1 -and $plainRead[0].created_at -and "$($plainRead[0].author_association)" -ceq 'OWNER' -and
+    "$($plainRead[0].body)".StartsWith('Plan snapshot.') -and "$($plainRead[0].body)".Contains('2. List the functions of each file') -and
+    $plainPlan.Contains('# Plan: Say how the shop') -and -not $plainPlan.Contains('List the functions of each file')) "$plainQuery | $($plainRead | ConvertTo-Json -Compress -Depth 5)"
+
 # triage-issues/recent-snapshot's issue, #9, carries one plan snapshot of a plan that names it, and no pull request,
 # open or closed, does, which the gh stand-in answers with an empty list.
 $recentGh = Join-Path $setupWork 'triage-issues-recent-snapshot/bin/gh.ps1'
