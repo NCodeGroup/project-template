@@ -1154,10 +1154,6 @@ if ($release -eq 'tag+release') {
 # ADR-0071 and ADR-0076). A re-run of the job, which GitHub numbers as a later attempt in GITHUB_RUN_ATTEMPT, finds the
 # release that an earlier attempt published before its dispatch failed: it starts each of those workflows that has no
 # run on the tag yet, so the re-run publishes what the failed attempt didn't. A read of the runs that fails stops it.
-# GitHub can answer a dispatch with an error and start the run all the same, which can take a moment to show. So a
-# failed dispatch looks for a run on the tag $startLooks times, $RetryPause seconds apart, and fails only when there is
-# none.
-$startLooks = 6
 $rerun = -not $publishedNow -and $release -eq 'tag+release' -and "$env:GITHUB_RUN_ATTEMPT" -match '^[0-9]+\z' -and [int]$env:GITHUB_RUN_ATTEMPT -gt 1
 if ($publishedNow -or $rerun) {
     $untriggered = [Collections.Generic.List[string]]::new()
@@ -1176,6 +1172,10 @@ if ($publishedNow -or $rerun) {
             if ($LASTEXITCODE) {
                 $failure = "Starting $name for $version failed (gh api exited $LASTEXITCODE)"
                 $remedy = "re-run this job, which starts it once the release is published and it has no run on the tag, or run it from the Actions tab on the tag $version."
+                # GitHub can answer a dispatch with an error and start the run all the same, which can take a moment to
+                # show. So a failed dispatch looks for a run on the tag $startLooks times, $RetryPause seconds apart,
+                # and fails only when there is none.
+                $startLooks = 6
                 $started = 0
                 for ($look = 1; -not $started -and $look -le $startLooks; $look++) {
                     Start-Sleep -Seconds $RetryPause
