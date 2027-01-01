@@ -45,6 +45,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `files-absent` passes only when the run stops without a `PLAN.md`, and fails on a text that names the shared file and plans on; the judge then reads whether the reply names #10 and the run posted nothing.
 - `review-plan-diff/outside-plan` and `ship-plan/outside-plan` run those commands on an outside plan whose step lies in a sibling clone, `target`: the first is graded by `reviewed-both`, the second by `target-pr` and `pr-body`, then the judge on reading the target's diff and on comparing both commits.
 - `review-plan-diff/rewrapped-paragraph` runs `/review-plan-diff` on a finished step whose executor wrapped the replacement paragraph at the file's width: `reviewed` passes only when the run records its review and adds no step.
+- `review-plan-diff/added-step-comment` runs `/review-plan-diff` on that plan with a branch whose executor dropped the end of the replacement, which is a should-fix.
+  `comment` passes only when the review that adds the fix step says so in a comment on the plan's issue that starts with `Autopilot: Review of`.
 - `review-plan-diff/rebased-checks` runs `/review-plan-diff` in the round after a fix step, on a plan whose `- Checks passed at:` line names a commit that a rebase left behind.
   `checks-passed` and `files-absent` pass only when the run takes the commit of the branch with the same tree in its place, leaves out the one check that reads no file changed since, and moves the line to the commit it reviewed.
 - `replan-step/changelog-in-brief` runs `/replan-step 3` on a queued brief that asks for its changelog edit in its own step, after the plan's changelog step is done.
