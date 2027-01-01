@@ -12,11 +12,11 @@
     Push-Location and Set-Location, under an alias or a name such as cd.. too, needs a finally block that gives the
     location back, so it comes back on success and on failure alike: the command is in that block's try statement, or
     is the statement directly before it, also where the command's output or the try statement's is assigned. For a
-    Push-Location, that block runs Pop-Location, once for each push that
-    always runs, and a push that runs only on a condition needs a Pop-Location besides those; a Set-Location there
-    gives the location back too. A push in a loop inside the try, ForEach-Object and the .ForEach() method included,
-    needs a try of its own, since one Pop-Location undoes one push. For a Set-Location, the block runs Set-Location,
-    such as with the location the script read first, or the Pop-Location of a Push-Location that came before.
+    Push-Location, that block runs Pop-Location, once for each push that always runs, and a push that runs only on a
+    condition needs a Pop-Location besides those; a Set-Location there gives the location back too. A push in a loop
+    inside the try, ForEach-Object and the .ForEach() method included, needs a try of its own, since one Pop-Location
+    undoes one push. For a Set-Location, the block runs Set-Location, such as with the location the script read first,
+    or the Pop-Location of a Push-Location that came before.
     A command that moves the caller on purpose is exempt when the comment directly above it says why, as
     "# Moves the caller: <why>". So is one that runs in a session of its own, such as in a job's script block, which
     this check can't tell from the script's own.
