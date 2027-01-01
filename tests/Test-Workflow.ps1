@@ -3012,6 +3012,8 @@ $m = @(Get-MissingText $planFormatFiles ('`Partly planned: <the plan''s title>, 
 Check 'workflow: the plan format gives an issue planned only in part one short comment that is no plan snapshot' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('It stays on the `Issue:` line, with the person''s work as a follow-up that ends with ` — person`', 'no step posts them: the planning session does, right after the snapshot.', 'It starts with `Autopilot: Steps for a person.`', 'and never a secret''s value.'))
 Check 'workflow: a planning session posts the exact steps an issue asks for a person, and the issue stays on the Issue line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('that `git diff <base> -- .copier-answers.yml` changes that answer''s line, and no other but one an earlier step''s answer changed', 'No Done-when reads the index, as `git diff --cached` does'))
+Check 'workflow: a Done-when never reads the index, and an update step compares with the base commit' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('The whole of `PLAN-CONTEXT.md` stays under 40,000 characters, and a loosely related issue gets one line in it', 'cut the longest quotations first, each to its file and line'))
 Check 'workflow: the Fable planners keep PLAN-CONTEXT.md within a budget and a loosely related issue to one line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $decomposeFiles ('When a record''s address is 100 characters or longer, which a session''s proxy can rewrite into a broken link, link the records'' index instead', 'After each create or rewrite of a body, read it back'))
