@@ -1,6 +1,6 @@
 # 0050. An issue names the repositories its work needs
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0981)
 - **Date:** 2026-11-28
 - **Amends:** 0049
 
