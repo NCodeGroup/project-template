@@ -3014,6 +3014,8 @@ $m = @(Get-MissingText $planFormatFiles ('It stays on the `Issue:` line, with th
 Check 'workflow: a planning session posts the exact steps an issue asks for a person, and the issue stays on the Issue line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('that `git diff <base> -- .copier-answers.yml` changes that answer''s line, and no other but one an earlier step''s answer changed', 'No Done-when reads the index, as `git diff --cached` does'))
 Check 'workflow: a Done-when never reads the index, and an update step compares with the base commit' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('For the dry run alone, put the version the hook pins, checked as the hook checks it, in a new folder outside the repository', 'Running the copy''s hook instead gives the tool only in a cloud session'))
+Check 'workflow: the dry run gets a tool the plan installs with a session hook from a scratch folder' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md') ('The whole of `PLAN-CONTEXT.md` stays under 40,000 characters, and a loosely related issue gets one line in it', 'cut the longest quotations first, each to its file and line'))
 Check 'workflow: the Fable planners keep PLAN-CONTEXT.md within a budget and a loosely related issue to one line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $decomposeFiles ('When a record''s address is 100 characters or longer, which a session''s proxy can rewrite into a broken link, link the records'' index instead', 'After each create or rewrite of a body, read it back'))
