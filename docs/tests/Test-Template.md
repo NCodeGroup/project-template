@@ -209,6 +209,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `project-template.instructions.md` has a change amend a decision record it contradicts with a new one, never edit it
   - **For:** Every render
+- `project-template.instructions.md` has a script end with its caller in the directory the caller started in, or say why not, and names the check (ADR-0982)
+  - **For:** Every render
 - `project-template.instructions.md` gives a pre-release refactor that changes no entry of the changelog's catalog no `Release:` line, and one that changes a file a package carries the line (ADR-0961)
   - **For:** Every render
 - `project-template.instructions.md` names a split command's parts among the files the template owns exactly where the project takes Claude Code
