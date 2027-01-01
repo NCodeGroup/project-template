@@ -35,8 +35,9 @@
 #     index's, and the platforms in the answer's order;
 #   - dispatch starts each of the container_release_workflows answer's workflows on the tag, with the tag as its tag
 #     input, once record succeeded, and also starts publish-chart.yml where the helm_chart answer names charts (the
-#     template's ADR-0076). GitHub can answer a dispatch with an error and start the run all the same, so the job fails
-#     only when no new run shows on the tag. It holds actions: write only.
+#     template's ADR-0076). GitHub can answer a dispatch with an error and start the run all the same, so the job then
+#     looks for a new run on the tag, and fails when none shows or when it can't read the workflow's runs there. It
+#     holds actions: write only.
 #
 # Each name is ghcr.io/<owner>/<name>, lowercased: the container_image answer gives one <name> for each Dockerfile, in
 # the same order, and is blank only for one image, whose <name> is the repository's; the owner is always the
