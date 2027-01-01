@@ -225,7 +225,7 @@ foreach ($linkCase in $linkCases.Keys) {
 }
 
 $common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig', '.github\copilot\settings.json',
-    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\check-instructions.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
+    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', 'changelog.d\README.md', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\Test-ScriptLocation.ps1', '.template\check-default-branch.mjs', '.template\watch-pull-requests.mjs', '.template\check-markdown.mjs', '.template\check-instructions.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
@@ -433,23 +433,29 @@ New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'vendor/brand'), (J
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[gone](missing.md)`n")
 Invoke-Git -C $markdownRepo init -q
 Push-Location $markdownRepo
-$fixtureOutput = node $markdownScript 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
 Check 'check-markdown.mjs: with no file, leaves out the files under a vendor/ folder, in any case' ($fixtureExit -eq 1 -and $fixtureOutput -notmatch '(?m)(^|/)vendor/') $fixtureOutput.Trim()
 Check 'check-markdown.mjs: with no file, still checks a folder whose name only ends in vendor' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/revendor/notes.md:1: link to a missing file: missing.md')) $fixtureOutput.Trim()
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[guide](../guide.md)`n")
 Push-Location $markdownRepo
-$fixtureOutput = node $markdownScript 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
 Push-Location $markdownRepo
-$fixtureOutput = node $markdownScript vendor/brand/TRADEMARKS.md 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript vendor/brand/TRADEMARKS.md 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: a file under vendor/ named on the command line is still checked' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('vendor/brand/TRADEMARKS.md:1: link to a missing file: logo/README.md')) $fixtureOutput.Trim()
 $markdownRoot = Join-Path $nodeFixture 'markdown-root'
 New-Item -ItemType Directory -Force (Join-Path $markdownRoot 'docs') | Out-Null
@@ -461,9 +467,11 @@ $markdownRootLines = @(
 )
 [IO.File]::WriteAllText((Join-Path $markdownRoot 'a.md'), ($markdownRootLines -join "`n") + "`n")
 Push-Location $markdownRoot
-$fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: resolves a leading / against the repository root, matches an anchor whatever its case and skips a // link' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('a.md:3: link to a missing heading: docs/b.md#gone') -and $fixtureOutput.Contains('a.md:3: link to a missing file: /docs/none.md') -and -not $fixtureOutput.Contains('a.md:2:') -and -not $fixtureOutput.Contains('example.com')) $fixtureOutput.Trim()
 $markdownEntries = Join-Path $nodeFixture 'markdown-entries'
 New-Item -ItemType Directory -Force (Join-Path $markdownEntries 'docs'), (Join-Path $markdownEntries 'changelog.d') | Out-Null
@@ -472,9 +480,11 @@ New-Item -ItemType Directory -Force (Join-Path $markdownEntries 'docs'), (Join-P
 [IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/a.md'), "- A ([x](docs/x.md))`n")
 [IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/b.md'), "- B ([x](../docs/x.md))`n")
 Push-Location $markdownEntries
-$fixtureOutput = node $markdownScript changelog.d/README.md changelog.d/a.md changelog.d/b.md 2>&1 | Out-String
-$fixtureExit = $LASTEXITCODE
-Pop-Location
+try {
+    $fixtureOutput = node $markdownScript changelog.d/README.md changelog.d/a.md changelog.d/b.md 2>&1 | Out-String
+    $fixtureExit = $LASTEXITCODE
+}
+finally { Pop-Location }
 Check 'check-markdown.mjs: resolves an entry file''s links from the repository root' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('changelog.d/b.md:1: link to a missing file: ../docs/x.md') -and -not $fixtureOutput.Contains('changelog.d/a.md') -and -not $fixtureOutput.Contains('changelog.d/README.md')) $fixtureOutput.Trim()
 $markdownFences = Join-Path $nodeFixture 'markdown-fences'
 New-Item -ItemType Directory -Force $markdownFences | Out-Null
@@ -720,11 +730,15 @@ foreach ($case in $cases) {
         $env:GIT_WORK_TREE = $dest
         $instructionOut = node .template/check-instructions.mjs 2>&1 | Out-String
         $instructionExit = $LASTEXITCODE
+        # The render has no .template/template-owned.txt yet, so the check reads the scripts the template ships too.
+        $locationOut = & ./.template/Test-ScriptLocation.ps1 2>&1 | Out-String
+        $locationExit = $LASTEXITCODE
     } finally {
         Remove-Item Env:GIT_DIR, Env:GIT_WORK_TREE -ErrorAction SilentlyContinue
         Pop-Location
         Remove-Item -LiteralPath $instructionGit -Recurse -Force
     }
+    Check "${name}: every PowerShell script of the render gives its caller's location back, as CI checks" ($locationExit -eq 0 -and $locationOut.StartsWith('Script locations: PASSED (')) $locationOut
     Check "${name}: the instruction files load within the limits of .template/check-instructions.mjs" ($instructionExit -eq 0 -and $instructionOut.Contains('Instruction files: every session loads')) $instructionOut
     # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
     # may write it without the heading (#674).

@@ -15,4 +15,5 @@
     - a command directly below `# Moves the caller: <why>`, and a name in a string or a comment
   - It reads the `.ps1` and `.psm1` files Git tracks or would add, and leaves out an ignored, deleted or vendored one and those `.template/template-owned.txt` lists
   - It exits 0 when it finds nothing, and 2 for a folder that doesn't exist or is no Git repository
+  - Every script of this repository passes it, those the template ships and its tests included; `tests/Test-Template.ps1` runs it on each render
   - **For:** Always

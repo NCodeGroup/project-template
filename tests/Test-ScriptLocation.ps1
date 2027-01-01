@@ -13,6 +13,7 @@
                    or vendor/, or listed in .template/template-owned.txt, whose scripts it reads without that list.
       result       It exits 0 and counts the scripts when none fails, and exits 2 with the reason for a folder that
                    doesn't exist or is no Git repository.
+      own          Every script of this repository passes, those the template ships and its tests included.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-script-location-test-<process ID> in the
@@ -132,6 +133,10 @@ $plain = Join-Path $Work 'plain'
 New-Item -ItemType Directory -Force $plain | Out-Null
 $run = Invoke-Location $plain
 Check 'result: a folder that is no Git repository exits 2 with the reason' ($run.ExitCode -eq 2 -and $run.Output.Contains('git ls-files failed with exit code ')) $run.Output
+
+# own: the scripts of this repository, those the template ships and its tests included.
+$run = Invoke-Location $repoRoot
+Check 'own: every script of this repository gives its caller''s location back, or says why not' ($run.ExitCode -eq 0 -and $run.Output -cmatch '^Script locations: PASSED \([1-9][0-9]+ scripts\)\z') $run.Output
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Script location tests: FAILED ($($failures.Count))"; exit 1 }
