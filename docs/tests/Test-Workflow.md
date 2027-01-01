@@ -1114,6 +1114,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` counts no plan snapshot as planned whose plan has no step for the issue, or that is stale, and judges no such issue when the plan worktrees can't be read
   - **For:** Always
+- `triage-issues` defines a protected path in the part that has a triage for one plan name those each issue mentions, in the copies at the repository root too
+  - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
 - `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
