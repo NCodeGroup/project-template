@@ -18,6 +18,8 @@
     3. Decisions: .template/Test-AdrIndex.ps1 checks that docs/decisions/README.md indexes every decision record.
        README, for a library: .template/Test-Readme.ps1 then checks the README's layout; CI checks it only here, through
        this stage.
+       Script locations: .template/Test-ScriptLocation.ps1 then checks that each PowerShell script gives its caller's
+       location back, as CI does; outside a Git working tree, the stage is skipped, saying why.
     4. Markdown: node .template/check-markdown.mjs checks each relative link and heading anchor in the Markdown files
        Git lists, as CI's Markdown checks job does. Node.js comes from PATH, or from .template/Use-Node.ps1 where the
        project has it; without it, or outside a Git working tree, the stage is skipped, saying why.
@@ -34,8 +36,8 @@
        project exists.
     8. Pack: for a library (the nuget_package answer), every packable project into artifacts/packages, with its symbols.
 
-    -Fast is the local gate: Debug, no pack, no test results, and advisories as warnings; the Format, README and
-    Markdown stages run there too. CI runs the full gate.
+    -Fast is the local gate: Debug, no pack, no test results, and advisories as warnings; the Format, README, Script
+    locations and Markdown stages run there too. CI runs the full gate.
 
 .PARAMETER Fast
     Build in Debug and skip the pack stage.
@@ -91,6 +93,11 @@ try {
     Invoke-Stage 'Decisions' { pwsh -NoProfile -File .template/Test-AdrIndex.ps1 }
     # A library's README and package readmes follow the template's layout, which CI checks only here, through this gate.
     if ($library) { Invoke-Stage 'README' { pwsh -NoProfile -File .template/Test-Readme.ps1 } }
+    # CI runs the same check in a step of its own (the template's ADR-0982).
+    Invoke-Stage 'Script locations' {
+        if (-not (Test-Path -LiteralPath .git)) { 'Skipped: this folder is not a Git working tree, so it has no scripts Git lists.'; return }
+        pwsh -NoProfile -File .template/Test-ScriptLocation.ps1
+    }
     # CI's required Markdown checks job runs the same check (the template's ADR-0064), so a broken relative link or
     # heading anchor fails here first.
     Invoke-Stage 'Markdown' {
