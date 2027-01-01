@@ -3331,10 +3331,10 @@ Check 'workflow: replan-step and review-plan-diff try a step whose Change gives 
 $m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one it gives to a later session, such as the one that lands the plan, included'))
 Check 'workflow: review-plan-diff runs the generator and the suites one after another, and runs every command the plan''s Review checklist names' (-not $m) ($m -join '; ')
 
-# ship-plan lists the protected paths the state script's protected-paths line names, and stops when it is unknown.
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('The state script''s `protected-paths` line names them, as item 1 read it', 'When the line is `unknown`, the list can''t be built: write no description'))
-$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'as the state script''s `protected-paths` line names them and `ship-plan` item 6 lists them')
-Check 'workflow: ship-plan and run-issues-all-in list the protected paths the state script''s protected-paths line names, and ship-plan stops when the line is unknown' (-not $m) ($m -join '; ')
+# ship-plan lists the protected paths the state script's -ProtectedPathsList prints, and stops when its line is unknown.
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('where the state script''s `protected-paths` line only counts the regenerated copies', 'each as the output writes it', 'When the state script''s `protected-paths` line, as item 1 read it, is `unknown`, the list can''t be built: write no description'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'as the state script''s `-ProtectedPathsList` prints them and `ship-plan` item 6 lists them')
+Check 'workflow: ship-plan and run-issues-all-in list the protected paths the state script''s -ProtectedPathsList prints, and ship-plan stops when the protected-paths line is unknown' (-not $m) ($m -join '; ')
 
 # ship-plan takes the extra instruction answered for its landing question, which run-issues gives it.
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('unless the extra instructions say `answered`, which a coordinating run that answers for me adds', 'The extra instructions'' `answered` counts as my yes here.'))
